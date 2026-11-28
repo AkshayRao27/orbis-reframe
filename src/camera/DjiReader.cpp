@@ -538,6 +538,16 @@ CameraReader::Result DjiReader::read(const std::vector<orbiscore::InsvStreamInfo
     out.projection = Projection::DualFisheye;
     if (out.lensWidth == out.lensHeight)
         out.captureMode = modeName(*model, out.lensWidth);
+    // A product we haven't measured opens on the Avata 360's values (clipMeta
+    // logs which schema read it); a measured one at a lens size none of its
+    // modes is, on the values of its other modes. Both said by the app.
+    out.untestedModel = model == &kUnknown;
+    if (!out.untestedModel && out.captureMode.empty()) {
+        out.untestedMode = LensSizeMode(out.lensWidth, out.lensHeight);
+        std::fprintf(stderr, "[camera] %s: no %s mode at %s in the table; its values taken from "
+                             "the measured modes, untested\n",
+                     out.path.c_str(), out.model.c_str(), out.untestedMode.c_str());
+    }
 
     // The master lens is lens 0, wherever its stream is.
     const int master = model->masterTrack, slave = 1 - model->masterTrack;

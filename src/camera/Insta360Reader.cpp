@@ -686,6 +686,14 @@ CameraReader::Result Insta360Reader::read(const std::vector<orbiscore::InsvStrea
     out.lensCorrection = model.lensCorrection;
     if (streams[0].width == streams[0].height)
         out.captureMode = model.captureMode(streams[0].width);
+    // A model we have measured, filmed at a lens size none of its rows is:
+    // its values come from the other modes. Said like an untested model.
+    if (known && out.captureMode.empty()) {
+        out.untestedMode = LensSizeMode(streams[0].width, streams[0].height);
+        std::fprintf(stderr, "[camera] %s: no %s mode at %s in the table; its values taken from "
+                             "the measured modes, untested\n",
+                     out.path.c_str(), notes->model.c_str(), out.untestedMode.c_str());
+    }
 
     readLensProfiles(out, *notes, model);
     const std::optional<std::string> heldName = orbiscore::ReadInsvHeldName(out.path);

@@ -3825,29 +3825,53 @@ void testImportAcrossProjects(const Ctx &c)
     CHECK(!gate->probed.contains(QStringLiteral("a-held3.insv")));
 }
 
-// Clips from a camera orbis-reframe opens untested (stitch::ClipProbe::
-// untested_model) are told about once the import is done: one dialog for
-// every such camera in it, with the sample-clips link, once per camera
-// while the app runs; Don't show this again keeps a camera quiet for good.
-// A known camera's clip says nothing.
+// Clips from a camera orbis-reframe opens untested, or from a camera it
+// knows filmed in a mode it doesn't (stitch::ClipProbe::untested_model /
+// untested_mode), are told about once the import is done: one dialog for
+// every such camera and mode in it, with the sample-clips link, once per
+// camera or mode while the app runs; Don't show this again keeps that
+// camera, or that mode, quiet for good. A known camera's clip says nothing.
 void testUntestedCamera(const Ctx &c)
 {
     std::printf("  untested camera notice\n");
-    // Which models are told about, and the notice's words.
+    using untestedcamera::Untested;
+    const Untested x4{QStringLiteral("Insta360 X4"), {}};
+    const Untested x3{QStringLiteral("Insta360 X3"), {}};
+    const Untested x5At{QStringLiteral("Insta360 X5"), QStringLiteral("3200 px a lens")};
+    const Untested x5At2{QStringLiteral("Insta360 X5"), QStringLiteral("2400 px a lens")};
+    // Which cameras and modes are told about, by what, and the notice's
+    // words.
     {
+        CHECK(x4.key() == QLatin1String("Insta360 X4") &&
+              x5At.key() == QLatin1String("Insta360 X5 at 3200 px a lens"));
         QSet<QString> told;
-        CHECK(untestedcamera::toTell({QStringLiteral("Insta360 X4"), QString(),
-                                      QStringLiteral("Insta360 X4"), QStringLiteral("Insta360 X3")},
-                                     {QStringLiteral("Insta360 X3")}, told) ==
-              QStringList{QStringLiteral("Insta360 X4")});
-        CHECK(untestedcamera::toTell({QStringLiteral("Insta360 X4")}, {}, told).isEmpty());
-        const QString one = untestedcamera::noticeText({QStringLiteral("Insta360 X4")});
+        CHECK((untestedcamera::toTell({x4, Untested{}, x4, x3}, {x3.key()}, told) ==
+               QList<Untested>{x4}));
+        CHECK(untestedcamera::toTell({x4}, {}, told).isEmpty());
+        // A mode hidden or told keeps quiet only that mode.
+        CHECK((untestedcamera::toTell({x5At, x5At2}, {x5At.key()}, told) ==
+               QList<Untested>{x5At2}));
+        CHECK((untestedcamera::toTell({x5At2, Untested{x5At.model, {}}}, {}, told) ==
+               QList<Untested>{Untested{x5At.model, {}}}));
+        const QString one = untestedcamera::noticeText({x4});
         CHECK(one.contains(QLatin1String("<b>Insta360 X4</b> isn't supported yet")) &&
+              one.contains(QLatin1String("with this camera")) &&
               one.contains(untestedcamera::sampleClipsUrl().toString()));
-        const QString two = untestedcamera::noticeText(
-            {QStringLiteral("Insta360 X4"), QStringLiteral("A <b> Cam")});
+        const QString two = untestedcamera::noticeText({x4, Untested{QStringLiteral("A <b> Cam"), {}}});
         CHECK(two.contains(QLatin1String("aren't supported yet")) &&
+              two.contains(QLatin1String("these cameras.")) &&
               two.contains(QLatin1String("A &lt;b&gt; Cam")));
+        const QString mode = untestedcamera::noticeText({x5At});
+        CHECK(mode.contains(QLatin1String("<b>Insta360 X5</b> at <b>3200 px a lens</b> isn't "
+                                          "supported yet")) &&
+              mode.contains(QLatin1String("in this mode")) &&
+              mode.contains(QLatin1String("other modes")) &&
+              mode.contains(untestedcamera::sampleClipsUrl().toString()));
+        const QString mixed = untestedcamera::noticeText({x4, x5At});
+        CHECK(mixed.contains(QLatin1String("aren't supported yet")) &&
+              mixed.contains(QLatin1String("these cameras or modes")) &&
+              mixed.contains(QLatin1String("<b>Insta360 X4</b>")) &&
+              mixed.contains(QLatin1String("<b>3200 px a lens</b>")));
     }
 
     const ClipProbeFn base = standIns().probe;
@@ -3856,10 +3880,14 @@ void testUntestedCamera(const Ctx &c)
         if (!base(path, out, err))
             return false;
         const QString name = QFileInfo(QString::fromStdString(path)).fileName();
-        if (name.startsWith(QLatin1String("x4-")))
+        if (name.startsWith(QLatin1String("x4-"))) {
             out.untested_model = "Insta360 X4";
-        else if (name.startsWith(QLatin1String("x3-")))
+        } else if (name.startsWith(QLatin1String("x3-"))) {
             out.untested_model = "Insta360 X3";
+        } else if (name.startsWith(QLatin1String("x5mode-"))) {
+            out.untested_model = "Insta360 X5";
+            out.untested_mode = "3200 px a lens";
+        }
         return true;
     };
     const QString dir = QDir(c.dir).filePath(QStringLiteral("untested"));
@@ -3912,6 +3940,31 @@ void testUntestedCamera(const Ctx &c)
             .toStringList();
     CHECK(hidden.contains(QStringLiteral("Insta360 X4")) &&
           hidden.contains(QStringLiteral("Insta360 X3")));
+
+    // A known camera in a mode it hasn't been measured in: its own dialog,
+    // naming the mode, hidden for that mode only.
+    text.clear();
+    QString checkLabel;
+    whenDialog([&](QWidget *w) {
+        if (auto *box = qobject_cast<QMessageBox *>(w)) {
+            text = box->text();
+            if (box->checkBox()) {
+                checkLabel = box->checkBox()->text();
+                box->checkBox()->setChecked(true);
+            }
+        }
+        w->close();
+    });
+    importer.import({file("x5mode-1.insv")});
+    CHECK(waitFor([&] { return !text.isEmpty(); }));
+    CHECK(text.contains(QLatin1String("<b>Insta360 X5</b> at <b>3200 px a lens</b>")) &&
+          checkLabel.contains(QLatin1String("this mode")));
+    const QStringList hiddenNow =
+        QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
+            .value(QStringLiteral("untestedCameras/hidden"))
+            .toStringList();
+    CHECK(hiddenNow.contains(QStringLiteral("Insta360 X5 at 3200 px a lens")) &&
+          !hiddenNow.contains(QStringLiteral("Insta360 X5")));
 }
 
 // A file replaced in place is read again (forget()); a read of the old file

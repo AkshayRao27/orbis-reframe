@@ -17,6 +17,7 @@
 #include <orbis-core/stitch/EacCubeStitcher.h>
 #include "NativeStitchSource.h"
 #include "ProbeClip.h"
+#include "ReaderUtil.h"
 #include <orbis-core/stab/GyroStabilizer.h>
 #include <orbis-core/media/FisheyeDemux.h>
 #include <orbis-core/insta360/InsvModels.h>
@@ -954,7 +955,13 @@ void testUntestedModel(const std::filesystem::path& dir)
     CHECK(writeX5Part(video, 10, 50));
     appendTo(video, x5PartTrailer(serial, 1000000, 0, "", 1000000, 1400000, 0.1, 0.0, 0.0, model));
     const auto v = camera::ReadClipMetadata(video, &err);
+    // The model is what's untested, not the mode: one notice, by the model.
     CHECK(v && v->untestedModel && v->mayContinueIn.empty());
+    {
+        stitch::ClipProbe probe;
+        CHECK(stitch::ProbeClip(video, probe, err) && probe.untested_model == model &&
+              probe.untested_mode.empty());
+    }
     std::filesystem::remove_all(sub);
 }
 
@@ -993,6 +1000,18 @@ void testSplitRecording(const std::filesystem::path& dir)
     if (!clip) {
         std::printf("  %s\n", err.c_str());
         return;
+    }
+    // The X5, measured, but filmed at a lens size none of its modes has:
+    // untested in that mode, and the probe says so for the notice.
+    CHECK(!clip->untestedModel && clip->captureMode.empty() &&
+          clip->untestedMode == "64 px a lens");
+    {
+        stitch::ClipProbe probe;
+        CHECK(stitch::ProbeClip(p1, probe, err) && probe.untested_model == "Insta360 X5" &&
+              probe.untested_mode == "64 px a lens");
+        camera::MediaInfo info;
+        CHECK(camera::ProbeMediaInfo(p1, info, err) && !info.untestedModel &&
+              info.untestedMode == "64 px a lens");
     }
     CHECK(clip->parts.size() == 2);
     if (clip->parts.size() != 2)
@@ -1247,7 +1266,7 @@ void testDjiAvata360(const std::filesystem::path& osv, const std::filesystem::pa
     CHECK(clip->firmware == "01.00.06.00" && !clip->serial.empty());
     CHECK(clip->calibrated && clip->lenses.size() == 2);
     CHECK(clip->lensWidth == 1920 && clip->lensHeight == 1920 && std::abs(clip->fps - 100) < 1e-6);
-    CHECK(clip->captureMode == "4K");
+    CHECK(clip->captureMode == "4K" && !clip->untestedModel && clip->untestedMode.empty());
     // The cover picture isn't a lens; the master lens is the first track.
     CHECK(clip->lenses[0].source.stream == 0 && clip->lenses[1].source.stream == 1);
     for (const camera::Lens& l : clip->lenses) {
@@ -1384,8 +1403,10 @@ void testDjiAvata360(const std::filesystem::path& osv, const std::filesystem::pa
 // The GoPro reader's table and the file's own layout, with no clip: the
 // MAX's 5.6K is a row (any case in the model's name); another model or
 // size isn't, and gets the MAX's IMU axes and lag with no layout or mode
-// name -- the clip then opens untested. PMOD gives the layout a strip can
-// hold, and nothing for one it can't.
+// name -- the clip then opens untested: another size of the MAX as an
+// untested mode, named by the strip's size, another model as an untested
+// model. PMOD gives the layout a strip can hold, and nothing for one it
+// can't.
 void testGoproModes()
 {
     bool known = false;
@@ -1398,6 +1419,8 @@ void testGoproModes()
     CHECK(std::string(max2.imuAxes) == "-y,x,z" && max2.pictureLagSec == 0.010);
     camera::FindGoproMode("GoPro Max", 2944, 960, &known);
     CHECK(!known);
+    CHECK(camera::GoproModelMeasured("GoPro MAX") && !camera::GoproModelMeasured("GoPro Max2"));
+    CHECK(camera::StripSizeMode(2944, 960) == "2944×960 px a strip");
 
     const auto stated = camera::LayoutFromPmod({32, 1408, 1376}, 4096, 1344);
     CHECK(stated && (*stated == orbiscore::EacLayout{1344, 1376, 64}));

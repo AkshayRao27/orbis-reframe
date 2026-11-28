@@ -92,10 +92,17 @@ struct ClipMetadata {
     std::string firmware;
     std::string serial;
     // A model the reader knows the family of but has measured nothing on
-    // (orbiscore::FindInsvModel's general row): the clip opens with the
-    // family's general values, and its seam, level and stabilization may be
-    // off. The app says so.
+    // (orbiscore::FindInsvModel's general row, a DJI product not in the
+    // DJI reader's table): the clip opens with the family's general values,
+    // and its seam, level and stabilization may be off. The app says so.
     bool untestedModel = false;
+    // A model the reader has measured, filmed in a mode it hasn't (a lens
+    // size its table has no row for): the mode as the app names it -- the
+    // camera's name for it, or the lens picture's size ("3200 px a lens",
+    // LensSizeMode). Empty otherwise. The clip opens with the values
+    // measured in the model's other modes, which may not hold; the app says
+    // so, as for an untested model.
+    std::string untestedMode;
 
     Projection projection = Projection::DualFisheye;
     // Projection::EquiAngularCube: where each stream's faces are along its

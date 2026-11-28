@@ -259,6 +259,11 @@ void MediaInfoPanel::setInfo(const camera::MediaInfo &m, bool previewed,
     } else {
         const camera::MediaVideoStream &v = m.video.front();
         const QString mode = QString::fromStdString(m.captureMode);
+        const QString untestedModeTip =
+            tr("orbis-reframe hasn't been tested with clips this camera filmed in this mode "
+               "yet. They open with the values measured in the camera's other modes, so the "
+               "stitch seam, the horizon and stabilization may not look right. Short sample "
+               "clips filmed in this mode help add it (the manual's Getting started says how).");
         if (m.photoCount > 0) {
             // Both lenses side by side in each photo.
             const int side = v.height;
@@ -270,11 +275,16 @@ void MediaInfoPanel::setInfo(const camera::MediaInfo &m, bool previewed,
             addValue(tr("Sphere"), QStringLiteral("%1×%2").arg(2 * side).arg(side),
                      tr("The whole 360° picture once the two are stitched together, as a flat "
                         "world-map image."));
-        } else if (!mode.isEmpty() && m.cubeFace > 0) {
+        } else if (m.cubeFace > 0 && (!mode.isEmpty() || !m.untestedMode.empty())) {
             // Stitched by the camera: two strips of three cube faces, and the
             // sphere four faces around (as NativeStitchSource makes it).
-            addValue(tr("Mode"), tr("%1 360°").arg(mode),
-                     tr("Read from the size of the camera's cube strips."));
+            if (!mode.isEmpty())
+                addValue(tr("Mode"), tr("%1 360°").arg(mode),
+                         tr("Read from the size of the camera's cube strips."));
+            else
+                addValue(tr("Mode"),
+                         tr("%1\n⚠ Untested").arg(QString::fromStdString(m.untestedMode)),
+                         untestedModeTip);
             addValue(tr("Cube strips"),
                      tr("2 × %1×%2, three faces each").arg(v.width).arg(v.height),
                      tr("The camera stitched the picture itself, into a cube of six faces. "
@@ -290,6 +300,11 @@ void MediaInfoPanel::setInfo(const camera::MediaInfo &m, bool previewed,
             addValue(tr("Sphere"), QStringLiteral("%1×%2").arg(2 * v.width).arg(v.width),
                      tr("The whole 360° picture once the two are stitched together, as a flat "
                         "world-map image."));
+        } else if (!m.untestedMode.empty()) {
+            addValue(tr("Mode"),
+                     tr("%1\n⚠ Untested").arg(QString::fromStdString(m.untestedMode)),
+                     untestedModeTip);
+            addValue(tr("Lenses"), tr("2 × %1×%2 fisheye").arg(v.width).arg(v.height));
         } else {
             addValue(tr("Streams"), QString::number(m.video.size()));
             addValue(tr("Resolution"), QStringLiteral("%1×%2").arg(v.width).arg(v.height));

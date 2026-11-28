@@ -31,6 +31,10 @@ struct GoproMode {
 const GoproMode& FindGoproMode(const std::string& model, int width, int height,
                                bool* known = nullptr);
 
+// Whether the table has a row for `model` (any case) in any mode: a clip
+// from it in a mode with no row is an untested mode, not an untested model.
+bool GoproModelMeasured(const std::string& model);
+
 // The cube layout the global settings' PMOD states for `width` x `height`
 // strips, if they can hold it with the centre face square (as measured).
 std::optional<orbiscore::EacLayout> LayoutFromPmod(const std::vector<int64_t>& pmod, int width,

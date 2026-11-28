@@ -1327,6 +1327,16 @@ void testMediaInfoParts(SettingsSidebar &bar)
     m.untestedModel = true;
     panel->setInfo(m);
     CHECK(shows("Insta360 X4\n⚠ Untested"));
+    // A measured camera filmed in a mode it wasn't measured in: said under
+    // the mode, not the model.
+    camera::MediaVideoStream v;
+    v.width = v.height = 3200;
+    m.video = {v, v};
+    m.untestedModel = false;
+    m.untestedMode = "3200 px a lens";
+    panel->setInfo(m);
+    CHECK(shows("3200 px a lens\n⚠ Untested") && shows("2 × 3200×3200 fisheye") &&
+          !shows("Insta360 X4\n⚠ Untested"));
     panel->setNoClip();
 }
 
@@ -1358,6 +1368,12 @@ void testMediaInfoCubemap(SettingsSidebar &bar)
     panel->setInfo(m);
     CHECK(shows("5.6K 360°") && shows("2 × 4096×1344, three faces each") && shows("5376×2688"));
     CHECK(!shows("2 × 4096×1344 fisheye") && !shows("8192×4096"));
+    // In a mode nobody measured: said under the mode, and still strips.
+    m.captureMode.clear();
+    m.untestedMode = "4096×1344 px a strip";
+    panel->setInfo(m);
+    CHECK(shows("4096×1344 px a strip\n⚠ Untested") && shows("2 × 4096×1344, three faces each"));
+    CHECK(!shows("2 × 4096×1344 fisheye"));
     panel->setNoClip();
 }
 

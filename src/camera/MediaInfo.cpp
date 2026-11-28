@@ -109,6 +109,7 @@ bool ProbeMediaInfo(const std::string& path, MediaInfo& out, std::string& err) {
         out.cameraClip = true;
         out.cameraModel = clip->model;
         out.untestedModel = clip->untestedModel;
+        out.untestedMode = clip->untestedModel ? std::string() : clip->untestedMode;
         out.recordedLocal = clip->recordedLocal;
         out.serialNumber = clip->serial;
         out.firmware = clip->firmware;

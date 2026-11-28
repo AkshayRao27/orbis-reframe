@@ -1,6 +1,7 @@
 #include "ReaderUtil.h"
 
 #include <algorithm>
+#include <string>
 
 namespace camera {
 
@@ -48,6 +49,16 @@ std::string LocalTimeFromDigits(const std::string& digits) {
         return {};
     return digits.substr(0, 4) + '-' + digits.substr(4, 2) + '-' + digits.substr(6, 2) + 'T' +
            digits.substr(8, 2) + ':' + digits.substr(10, 2) + ':' + digits.substr(12, 2);
+}
+
+std::string LensSizeMode(int width, int height) {
+    if (width == height)
+        return std::to_string(width) + " px a lens";
+    return std::to_string(width) + "×" + std::to_string(height) + " px a lens";
+}
+
+std::string StripSizeMode(int width, int height) {
+    return std::to_string(width) + "×" + std::to_string(height) + " px a strip";
 }
 
 } // namespace camera

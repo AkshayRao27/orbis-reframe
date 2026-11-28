@@ -39,13 +39,17 @@ struct ClipProbe {
     // The highlight marks set while recording, video ms in time order
     // (camera::ClipMetadata::highlightMs).
     std::vector<int64_t> highlight_ms;
-    // The camera as the file names it ("Insta360 X4") when it's one the
-    // reader opens untested (camera::ClipMetadata::untestedModel); empty
-    // otherwise.
+    // The camera as the file names it ("Insta360 X4") when the reader opens
+    // it, or the mode it was filmed in, untested
+    // (camera::ClipMetadata::untestedModel / untestedMode); empty otherwise.
     std::string untested_model;
     // The camera stitched the picture itself (camera::Projection::
     // EquiAngularCube, the GoPro MAX): no lenses to stitch here.
     bool camera_stitched = false;
+    // With untested_model: the untested mode ("3200 px a lens",
+    // camera::ClipMetadata::untestedMode); empty when it's the camera that is
+    // untested.
+    std::string untested_mode;
 };
 
 // Probes the clip `clip_path` is, or is part of.

@@ -404,6 +404,13 @@ const GoproMode& FindGoproMode(const std::string& model, int width, int height, 
     return kUnmeasured;
 }
 
+bool GoproModelMeasured(const std::string& model) {
+    for (const GoproMode& m : kModes)
+        if (lower(model) == lower(m.model))
+            return true;
+    return false;
+}
+
 std::optional<orbiscore::EacLayout> LayoutFromPmod(const std::vector<int64_t>& pmod, int width,
                                                    int height) {
     // PMOD = [32, 1408, 1376] on every 5.6K file: half the overlap, then
@@ -438,12 +445,19 @@ CameraReader::Result GoproReader::read(const std::vector<orbiscore::InsvStreamIn
     out.projection = Projection::EquiAngularCube;
     bool known = false;
     const GoproMode& mode = FindGoproMode(out.model, out.lensWidth, out.lensHeight, &known);
-    out.untestedModel = !known;
     out.captureMode = mode.name;
-    if (!known)
-        std::fprintf(stderr, "[camera] %s: no table entry for the %s at %dx%d; its IMU axes and "
+    if (!known && GoproModelMeasured(out.model)) {
+        // A measured model at a strip size none of its rows has.
+        out.untestedMode = StripSizeMode(out.lensWidth, out.lensHeight);
+        std::fprintf(stderr, "[camera] %s: no %s mode at %s in the table; its IMU axes and "
                              "timing taken as the MAX's 5.6K, untested\n",
-                     out.path.c_str(), out.model.c_str(), out.lensWidth, out.lensHeight);
+                     out.path.c_str(), out.model.c_str(), out.untestedMode.c_str());
+    } else if (!known) {
+        out.untestedModel = true;
+        std::fprintf(stderr, "[camera] %s: no table entry for the %s; its IMU axes and timing "
+                             "taken as the MAX's 5.6K, untested\n",
+                     out.path.c_str(), out.model.c_str());
+    }
 
     // Where the faces are: the file's own numbers (PMOD, in the global
     // settings), else the table's, else the relations the 5.6K layout keeps

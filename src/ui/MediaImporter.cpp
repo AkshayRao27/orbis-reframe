@@ -120,8 +120,10 @@ void MediaImporter::import(const QStringList &paths)
             QString error;
             stitch::ClipProbe clipProbe;
             const std::optional<MediaItem> item = probeMedia(file, &error, probe, &clipProbe);
-            const QString untested = item ? QString::fromStdString(clipProbe.untested_model)
-                                          : QString();
+            const untestedcamera::Untested untested =
+                item ? untestedcamera::Untested{QString::fromStdString(clipProbe.untested_model),
+                                                QString::fromStdString(clipProbe.untested_mode)}
+                     : untestedcamera::Untested{};
             QMetaObject::invokeMethod(
                 qApp,
                 [self, session, file, item, error, untested] {
@@ -129,7 +131,7 @@ void MediaImporter::import(const QStringList &paths)
                         return;
                     if (item) {
                         self->m_project->mediaPool()->add(*item);
-                        if (!untested.isEmpty() && !self->m_untested.contains(untested))
+                        if (!untested.model.isEmpty() && !self->m_untested.contains(untested))
                             self->m_untested << untested;
                     } else
                         self->m_failures << QFileInfo(file).fileName() + QStringLiteral(": ") + error;
@@ -144,7 +146,8 @@ void MediaImporter::import(const QStringList &paths)
                         QMessageBox::warning(self->m_window, tr("Could not import"),
                                              tr("These files can't be read:\n%1").arg(failed));
                     }
-                    const QStringList untestedNow = std::exchange(self->m_untested, {});
+                    const QList<untestedcamera::Untested> untestedNow =
+                        std::exchange(self->m_untested, {});
                     untestedcamera::tell(self->m_window, untestedNow);
                 },
                 Qt::QueuedConnection);

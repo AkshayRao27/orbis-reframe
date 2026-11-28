@@ -18,4 +18,13 @@ Thumbnail ThumbnailFromRgb(const orbiscore::Image& rgb);
 // make a date and time.
 std::string LocalTimeFromDigits(const std::string& digits);
 
+// A mode named by its lens picture's size, for one the reader has no name
+// for (ClipMetadata::untestedMode): "3200 px a lens", or "3200×2400 px a
+// lens" when the picture isn't square.
+std::string LensSizeMode(int width, int height);
+
+// The same for a camera that stitched the picture into cube strips (the
+// GoPro MAX): "2944×960 px a strip".
+std::string StripSizeMode(int width, int height);
+
 } // namespace camera

@@ -90,12 +90,16 @@ Other Insta360 models, such as the X4 and X3, aren't supported
 yet, and orbis-reframe hasn't been tested with them. Their clips may open,
 with general values for Insta360's cameras instead of ones measured on that
 model, so the stitch seam, the horizon and stabilization may not look right.
-When you add a clip from one, a notice says so, once per camera while
-orbis-reframe runs, with a link to the sample clips wanted; tick **Don't show
-this again for this camera** to stop it for good. Media information shows
-*⚠ Untested* under the model. Other cameras (the
-DJI Osmo 360 family) don't open yet. If you have one, short clips
-from it help add it:
+Other DJI 360 cameras, such as the Osmo 360 family, are the same: their
+clips open on the Avata 360's values if orbis-reframe can read them, and
+untested. So is a supported camera filmed in a mode orbis-reframe hasn't
+measured (a picture size it doesn't know): its clips open with the values
+of the camera's other modes. When you add a clip like that, a notice says
+so, once per camera or mode while orbis-reframe runs, with a link to the
+sample clips wanted; tick **Don't show this again for this camera** (or
+**for this mode**) to stop it for good. Media information shows
+*⚠ Untested* under the model, or under the mode. If you have one of these
+cameras, short clips from it help add it:
 [sample clips wanted](../formats/README.md#sample-clips-wanted).
 
 > **Early software.** orbis-reframe has been built and tested on one computer
@@ -490,9 +494,9 @@ exports you save yourself, it only writes:
   and the projects folder. Deleting it empties the list (projects in the
   projects folder still show up); no project is deleted.
 - `~/.config/orbis-reframe/orbis-reframe.conf`: your settings, such as the
-  theme, the window's size and layout, and which startup warnings and
-  untested-camera notices you've chosen not to see again. Delete it to go
-  back to the defaults.
+  theme, the window's size and layout, and which startup warnings,
+  untested-camera and untested-mode notices you've chosen not to see again.
+  Delete it to go back to the defaults.
 
 ## If it doesn't start
 

@@ -34,7 +34,9 @@ bool ProbeClip(const std::string& clip_path, ClipProbe& out, std::string& err)
     out.lens_guards = {clip->standardGuard.has_value(), clip->premiumGuard.has_value(),
                        clip->guardFitted};
     out.highlight_ms = clip->highlightMs;
-    out.untested_model = clip->untestedModel ? clip->model : std::string();
+    const bool untested = clip->untestedModel || !clip->untestedMode.empty();
+    out.untested_model = untested ? clip->model : std::string();
+    out.untested_mode = clip->untestedModel ? std::string() : clip->untestedMode;
     out.camera_stitched = clip->projection == camera::Projection::EquiAngularCube;
     return true;
 }
