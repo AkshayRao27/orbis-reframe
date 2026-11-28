@@ -317,6 +317,14 @@ public:
     }
 };
 
+// Delete or Backspace, unmodified (the keypad's Delete too): Remove from
+// project. Shift / Ctrl+Shift+Delete stay with the trash and delete actions.
+bool isRemoveKey(const QKeyEvent *k)
+{
+    return (k->key() == Qt::Key_Delete || k->key() == Qt::Key_Backspace) &&
+           (k->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier;
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -391,11 +399,15 @@ QString MediaPoolList::previewPath() const
 bool MediaPoolList::event(QEvent *e)
 {
     // Space previews the current file here rather than play the timeline
-    // (the window's shortcut).
+    // (the window's shortcut). Delete and Backspace with something selected
+    // remove it rather than edit the timeline: the window's Delete matches
+    // everywhere, so the view claims the key -- two shortcuts matching would
+    // run neither.
     if (e->type() == QEvent::ShortcutOverride) {
         const auto *k = static_cast<QKeyEvent *>(e);
-        if (k->key() == Qt::Key_Space && k->modifiers() == Qt::NoModifier &&
-            !previewPath().isEmpty()) {
+        if ((k->key() == Qt::Key_Space && k->modifiers() == Qt::NoModifier &&
+             !previewPath().isEmpty()) ||
+            (isRemoveKey(k) && !selectedItems().isEmpty())) {
             e->accept();
             return true;
         }
@@ -405,6 +417,11 @@ bool MediaPoolList::event(QEvent *e)
 
 void MediaPoolList::keyPressEvent(QKeyEvent *e)
 {
+    if (isRemoveKey(e) && !selectedItems().isEmpty()) {
+        emit removeKeyPressed();
+        e->accept();
+        return;
+    }
     if (e->key() == Qt::Key_Space && e->modifiers() == Qt::NoModifier) {
         if (const QString path = previewPath(); !path.isEmpty()) {
             if (!e->isAutoRepeat())
@@ -573,11 +590,13 @@ QString MediaPoolGrid::previewPath() const
 bool MediaPoolGrid::event(QEvent *e)
 {
     // Space previews the current file here rather than play the timeline
-    // (the window's shortcut), as in the list.
+    // (the window's shortcut), and Delete / Backspace remove the selection,
+    // as in the list.
     if (e->type() == QEvent::ShortcutOverride) {
         const auto *k = static_cast<QKeyEvent *>(e);
-        if (k->key() == Qt::Key_Space && k->modifiers() == Qt::NoModifier &&
-            !previewPath().isEmpty()) {
+        if ((k->key() == Qt::Key_Space && k->modifiers() == Qt::NoModifier &&
+             !previewPath().isEmpty()) ||
+            (isRemoveKey(k) && !selectedItems().isEmpty())) {
             e->accept();
             return true;
         }
@@ -587,6 +606,11 @@ bool MediaPoolGrid::event(QEvent *e)
 
 void MediaPoolGrid::keyPressEvent(QKeyEvent *e)
 {
+    if (isRemoveKey(e) && !selectedItems().isEmpty()) {
+        emit removeKeyPressed();
+        e->accept();
+        return;
+    }
     if (e->key() == Qt::Key_Space && e->modifiers() == Qt::NoModifier) {
         if (const QString path = previewPath(); !path.isEmpty()) {
             if (!e->isAutoRepeat())
@@ -763,6 +787,7 @@ MediaPoolPanel::MediaPoolPanel(MediaPool *pool, QWidget *parent) : QWidget(paren
     connect(m_list, &MediaPoolList::filesDropped, this, &MediaPoolPanel::filesDropped);
     connect(m_list, &MediaPoolList::previewClicked, this, &MediaPoolPanel::previewRequested);
     connect(m_list, &MediaPoolList::previewKeyPressed, this, &MediaPoolPanel::previewRequested);
+    connect(m_list, &MediaPoolList::removeKeyPressed, this, &MediaPoolPanel::removeSelected);
     connect(m_list, &MediaPoolList::thumbScaleChanged, this, [this](double scale) {
         m_thumbnailTimer->start();
         emit listScaleChanged(scale);
@@ -804,6 +829,7 @@ MediaPoolPanel::MediaPoolPanel(MediaPool *pool, QWidget *parent) : QWidget(paren
     connect(m_grid, &MediaPoolGrid::filesDropped, this, &MediaPoolPanel::filesDropped);
     connect(m_grid, &MediaPoolGrid::previewClicked, this, &MediaPoolPanel::previewRequested);
     connect(m_grid, &MediaPoolGrid::previewKeyPressed, this, &MediaPoolPanel::previewRequested);
+    connect(m_grid, &MediaPoolGrid::removeKeyPressed, this, &MediaPoolPanel::removeSelected);
     connect(m_grid, &MediaPoolGrid::thumbScaleChanged, this, [this](double scale) {
         m_thumbnailTimer->start();
         emit gridScaleChanged(scale);
@@ -848,6 +874,9 @@ MediaPoolPanel::MediaPoolPanel(MediaPool *pool, QWidget *parent) : QWidget(paren
     m_removeAction = new QAction(theme::icon(QStringLiteral("x")), tr("&Remove from project"),
                                  this);
     m_removeAction->setObjectName(QStringLiteral("mediaRemoveAction"));
+    // The keys show in the menu; the views handle them (removeKeyPressed),
+    // also when a file in use leaves the action off, so Delete never falls
+    // through to the timeline.
     m_removeAction->setShortcuts({QKeySequence(Qt::Key_Delete), QKeySequence(Qt::Key_Backspace)});
     m_removeAction->setShortcutContext(Qt::WidgetShortcut);
     connect(m_removeAction, &QAction::triggered, this, &MediaPoolPanel::removeSelected);
@@ -876,7 +905,7 @@ MediaPoolPanel::MediaPoolPanel(MediaPool *pool, QWidget *parent) : QWidget(paren
     separator->setSeparator(true);
     auto *fileSeparator = new QAction(this);
     fileSeparator->setSeparator(true);
-    // The same actions on both views: context menu and keys (Delete)
+    // The same actions on both views: context menu and keys (Shift+Delete)
     // follow whichever is shown.
     const QList<QAction *> actions{m_addAction,     m_locateAction, m_showAction,   separator,
                                    m_removeAction, fileSeparator,  m_trashAction, m_deleteAction};

@@ -45,6 +45,8 @@ signals:
     void previewClicked(const QString &path);
     // Space, with a file current (Qt's current item).
     void previewKeyPressed(const QString &path);
+    // Delete or Backspace, with something selected: remove it from the project.
+    void removeKeyPressed();
     // Return or Enter, with an item current: add it, as a double-click does.
     // A click itself can be an activation when the desktop asks for one
     // (KDE's single-click setting), which here would add a file the user meant
@@ -97,6 +99,7 @@ signals:
     void filesDropped(const QStringList &paths);
     void previewClicked(const QString &path);
     void previewKeyPressed(const QString &path);
+    void removeKeyPressed();
     void thumbScaleChanged(double scale);
 
 protected:

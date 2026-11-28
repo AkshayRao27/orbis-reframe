@@ -20,6 +20,9 @@ TimelineWidget::TimelineWidget(QWidget *parent)
     : QWidget(parent)
 {
     setMouseTracking(true);
+    // A click here edits the timeline, so the keys follow it: a Media list
+    // left with the focus would keep Delete and Space for its own files.
+    setFocusPolicy(Qt::ClickFocus);
     setContextMenuPolicy(Qt::DefaultContextMenu);
     // Takes the height it's given (the window's splitter); rows that don't
     // fit scroll under the ruler.

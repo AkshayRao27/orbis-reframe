@@ -86,6 +86,7 @@
 #include <QTreeWidget>
 #include <QWindow>
 
+#include <algorithm>
 #include <atomic>
 #include <clocale>
 #include <condition_variable>
@@ -102,6 +103,19 @@
 namespace {
 
 int g_failures = 0;
+
+// Set when Qt reports two shortcuts matching one key, while a key press
+// watches the messages (pressWatched).
+bool g_ambiguousShortcut = false;
+QtMessageHandler g_previousMessageHandler = nullptr;
+
+void watchAmbiguousShortcut(QtMsgType type, const QMessageLogContext &context, const QString &msg)
+{
+    if (msg.contains(QLatin1String("Ambiguous shortcut overload")))
+        g_ambiguousShortcut = true;
+    if (g_previousMessageHandler)
+        g_previousMessageHandler(type, context, msg);
+}
 
 #define CHECK(cond)                                                                                 \
     do {                                                                                           \
@@ -2522,6 +2536,99 @@ void testMediaPool(const Ctx &c)
     CHECK(c.timeline->trackCount() == tracks);
 }
 
+// Delete and Backspace follow the focus: in the Media tab's list or grid they
+// remove the selected files, on the timeline they edit it. The view claims
+// the keys, so Qt sees one match, not the window's Delete as well (an
+// "Ambiguous shortcut overload" that runs neither). A file used on the
+// timeline stays, and the key doesn't fall through to the timeline. A click
+// on the timeline gives it the keys back.
+void testDeleteKeyFollowsFocus(const Ctx &c)
+{
+    auto *panel = find<MediaPoolPanel>(c.w, "mediaPoolPanel");
+    auto *sources = find<TabSidebar>(c.w, "sourcesSidebar");
+    MediaPoolList *list = panel ? panel->list() : nullptr;
+    MediaPoolGrid *grid = panel ? panel->grid() : nullptr;
+    if (!panel || !sources || !list || !grid)
+        return;
+    sources->setOpen(true);
+    sources->setCurrentIndex(0); // Media
+    QStringList files;
+    for (const char *name : {"VID_20260101_140000_00_004.insv", "VID_20260101_141000_00_005.insv",
+                             "VID_20260101_142000_00_006.insv", "VID_20260101_143000_00_007.insv"})
+        files << QDir(c.dir).filePath(QLatin1String(name));
+    for (const QString &path : files)
+        writeFile(path);
+    MediaPool *pool = c.project->mediaPool();
+    const auto allIn = [&] {
+        return std::all_of(files.begin(), files.end(),
+                           [&](const QString &f) { return pool->contains(f); });
+    };
+    emit panel->filesDropped(files);
+    CHECK(waitFor(allIn));
+    if (!allIn())
+        return;
+
+    c.w->activateWindow();
+    (void)QTest::qWaitForWindowActive(c.w);
+    const auto pressWatched = [&](int k) {
+        g_ambiguousShortcut = false;
+        g_previousMessageHandler = qInstallMessageHandler(watchAmbiguousShortcut);
+        key(c, k);
+        qInstallMessageHandler(g_previousMessageHandler);
+        g_previousMessageHandler = nullptr;
+        return !g_ambiguousShortcut;
+    };
+    const auto focusOn = [&](QWidget *view, MediaPoolPanel::ViewMode mode, const QString &path) {
+        panel->setViewMode(mode);
+        panel->selectPaths({path});
+        CHECK(waitFor([&] { return panel->selectedPaths() == QStringList{path}; }));
+        view->setFocus();
+        CHECK(waitFor([&] { return view->hasFocus(); }));
+    };
+    const int clips = c.timeline->count();
+
+    // List and grid, Delete and Backspace: the file goes, the timeline stays.
+    focusOn(list, MediaPoolPanel::ViewMode::List, files[0]);
+    CHECK(pressWatched(Qt::Key_Delete));
+    CHECK(waitFor([&] { return !pool->contains(files[0]); }));
+    CHECK(c.timeline->count() == clips);
+    focusOn(grid, MediaPoolPanel::ViewMode::Grid, files[1]);
+    CHECK(pressWatched(Qt::Key_Delete));
+    CHECK(waitFor([&] { return !pool->contains(files[1]); }));
+    CHECK(c.timeline->count() == clips);
+    focusOn(list, MediaPoolPanel::ViewMode::List, files[2]);
+    CHECK(pressWatched(Qt::Key_Backspace));
+    CHECK(waitFor([&] { return !pool->contains(files[2]); }));
+    CHECK(c.timeline->count() == clips);
+
+    // A file on the timeline can't be removed; Delete must not delete the
+    // timeline's selected clip instead.
+    const int used = c.timeline->appendClip(files[3], kClipMs, kFps);
+    CHECK(used > 0);
+    c.timelineWidget->clearKeySelection();
+    emit c.timelineWidget->trackClipSelected(-1);
+    emit c.timelineWidget->clipSelected(used);
+    settle();
+    focusOn(list, MediaPoolPanel::ViewMode::List, files[3]);
+    CHECK(pressWatched(Qt::Key_Delete));
+    settle();
+    CHECK(pool->contains(files[3]));
+    CHECK(c.timeline->clipById(used) != nullptr);
+
+    // A click on the timeline takes the focus: Delete deletes the selected
+    // clip there and leaves the Media tab's selected file. A ruler click
+    // only seeks.
+    QTest::mouseClick(c.timelineWidget, Qt::LeftButton, Qt::NoModifier, QPoint(100, 5));
+    CHECK(waitFor([&] { return c.timelineWidget->hasFocus(); }));
+    c.timelineWidget->clearKeySelection();
+    emit c.timelineWidget->clipSelected(used);
+    CHECK(pressWatched(Qt::Key_Delete));
+    CHECK(waitFor([&] { return c.timeline->clipById(used) == nullptr; }));
+    CHECK(pool->contains(files[3]));
+    CHECK(c.timeline->count() == clips);
+    pool->remove({files[3]});
+}
+
 // A ONE X2 take is three files: lens 0 (the clip), lens 1, the proxy. A
 // folder of them imports as one clip, the take's; all three dropped on the
 // timeline add it once. No error for the other two.
@@ -4607,6 +4714,7 @@ int main(int argc, char **argv)
             testEffects(c);
             testDuplicateClip(c);
             testMediaPool(c);
+            testDeleteKeyFollowsFocus(c);
             testTakeFiles(c);
             testAudioTrack(c);
             testOverlay(c);

@@ -67,13 +67,16 @@ shortcuts.
 | `Alt+1` … `Alt+6` | Show a tab of the settings sidebar, from left to right: Video, Audio, Picture in picture, Overlay, Transition, Privacy (opening the sidebar if it's closed). The key of the tab already showing closes the sidebar. |
 
 In the **Media** tab: `Enter` (or a double-click) puts the selected files on
-the timeline, `Delete` removes them from the project's media (the files
-stay), and `Space` plays the selected file in the viewport without putting
-it on the timeline (again: pause). While a file previews, the playback keys
-above move in that file (`↑` / `↓` and `Home` / `End` to its start and end,
-`Ctrl+↑` / `Ctrl+↓` to its highlight marks), `M` / `Shift+M` add and delete
-the file's marks, and `Esc` goes back to the timeline; see [Previewing a
-file](main-window.md#previewing-a-file).
+the timeline, `Delete` or `Backspace` removes them from the project's media
+(the files stay; a file used on the timeline isn't removed, and the timeline
+isn't touched either), and `Space` plays the selected file in the viewport
+without putting it on the timeline (again: pause). While a file previews, the
+playback keys above move in that file (`↑` / `↓` and `Home` / `End` to its
+start and end, `Ctrl+↑` / `Ctrl+↓` to its highlight marks), `M` / `Shift+M`
+add and delete the file's marks, and `Esc` goes back to the timeline; see
+[Previewing a file](main-window.md#previewing-a-file). The Media tab keeps
+`Delete` and `Space` while it has the focus, from a click in it until you
+click the timeline or the viewport.
 
 ## Files
 
