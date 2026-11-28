@@ -4,8 +4,8 @@ A native Linux video editor for **360° camera footage**: stitching,
 gyro stabilization and, above all, **reframing**. Reframing means steering a
 virtual camera through the sphere over time to get a normal flat video out of a
 360° recording. It opens Insta360 `.insv` clips directly: the **X5** is
-fully supported, the **X6**, **ONE X2** and **Antigravity A1** (a 360
-drone) experimentally, and the **DJI Avata 360** drone's `.OSV` clips and
+fully supported, the **X6**, **X4 Air**, **ONE X2** and **Antigravity A1**
+(a 360 drone) experimentally, and the **DJI Avata 360** drone's `.OSV` clips and
 the **GoPro MAX**'s `.360` clips experimentally too.
 
 [![The orbis-reframe editor: a reframed ride on a country road with a picture-in-picture inset, the Media sidebar on the left, the Picture in picture tab on the right, a player bar under the video and a timeline with video, camera mic, music and overlay tracks below](site/screenshot-1400.jpg)](site/screenshot-full.jpg)
@@ -57,6 +57,13 @@ contributors have tried real X6 files so far. Stabilization works (a clip
 with deliberate turns confirmed the motion axes); how the HLG LUT handles
 highlights on real Dolby Vision footage, real-time playback of 8K 50, and
 lens guards (the clips so far carry no lens-guard profiles) are unchecked.
+
+**Insta360 X4 Air:** experimental -- 8K, 6K and 4K clips open, stitch,
+play from the camera's preview file, stabilize and export, from one camera
+of ours. The two lenses meet about 1.4° apart at the seam, so near
+things there show twice; the seam isn't fixed yet. A recording the camera
+split into two files may not play past the first (one owner's take
+didn't).
 
 **Insta360 ONE X2:** experimental -- 5.7K clips (one file per lens, added
 from any of them) open,
@@ -143,7 +150,7 @@ no closed-source dependencies.
 **Import and playback**
 - Opens X5 `.insv` files directly, including every capture mode tested so far
   (8K, 5.7K/5.7K+, 5.7K 60, 4K 120); X6 (including its 10-bit I-Log and
-  Dolby Vision modes), ONE X2, Antigravity A1, DJI Avata 360 and GoPro MAX
+  Dolby Vision modes), X4 Air, ONE X2, Antigravity A1, DJI Avata 360 and GoPro MAX
   clips experimentally.
 - A recording the camera split over several files opens as one clip, its
   sound playing across the joins; if a file of it is missing, the rest

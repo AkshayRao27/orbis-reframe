@@ -174,6 +174,27 @@ void testExtendedCalibration()
         CHECK(!orbiscore::FindInsvFocalReference(0, m, orbiscore::CameraCalibration{}).from);
     }
 
+    // The X4 Air has a row of its own: the X5's axes and timing, the X6's
+    // 6K, its own focal reference, and none of the X5's own corrections. The
+    // X4, unmeasured, stays on the general row.
+    {
+        bool known = false;
+        const orbiscore::InsvModel& air = orbiscore::FindInsvModel("Insta360 X4 Air", &known);
+        const orbiscore::InsvModel& x5 = orbiscore::FindInsvModel("Insta360 X5");
+        CHECK(known && std::string(air.name) == "Insta360 X4 Air");
+        CHECK(std::string(air.imuAxes) == x5.imuAxes && air.midExposure &&
+              air.captureLagMs == x5.captureLagMs && air.telemetryTickUs == 1.0);
+        CHECK(std::string(air.captureMode(3840)) == "8K" &&
+              std::string(air.captureMode(3008)) == "6K" &&
+              std::string(air.captureMode(1920)) == "4K" && !*air.captureMode(2880));
+        CHECK(air.focalRefW == 7424.0);
+        CHECK(!air.radialModelsExchanged && air.lensCorrection == orbiscore::SeamCorrection{} &&
+              air.lensProfiles.empty() && !air.photoGravityAxes && !air.timelapseQuatAxes &&
+              air.fileLimitSec == 0.0);
+        orbiscore::FindInsvModel("Insta360 X4", &known);
+        CHECK(!known);
+    }
+
     // Tolerates the string embedded in a longer buffer (as it sits in a
     // protobuf field in the trailer, between binary framing bytes).
     orbiscore::CameraCalibration c2;

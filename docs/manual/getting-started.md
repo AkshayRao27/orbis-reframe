@@ -29,6 +29,14 @@ without a guard are fine). If something looks
 wrong on your X6 clips, please
 [open an issue](https://github.com/Schabo/orbis-reframe/issues).
 
+The **Insta360 X4 Air** is supported experimentally, from one camera of
+ours: its 8K, 6K and 4K clips open, stitch, play from the camera's preview
+file (`LRV_…`), [stabilize](stabilization.md) and export. The two lenses
+meet about 1.4° apart at the seam, so something near the camera at the
+seam shows twice; that isn't fixed yet, and a clip from another X4 Air
+would show whether every X4 Air does it. A recording the camera split into
+two files may not play past the first.
+
 The **Insta360 ONE X2** is supported experimentally, in its 5.7K mode. Each
 clip is three files: one per lens (`VID_…_00_…` and `VID_…_10_…`) and the
 camera's preview file (`LRV_…_11_…`). Add any of them, or the whole folder,
@@ -78,7 +86,7 @@ with the MAX's 5.6K values, and a notice saying so. A take the camera split
 into several files opens one file at a time, and the camera's preview file
 (`.LRV`) isn't used for playback.
 
-Other Insta360 models, such as the X4, X4 Air and X3, aren't supported
+Other Insta360 models, such as the X4 and X3, aren't supported
 yet, and orbis-reframe hasn't been tested with them. Their clips may open,
 with general values for Insta360's cameras instead of ones measured on that
 model, so the stitch seam, the horizon and stabilization may not look right.

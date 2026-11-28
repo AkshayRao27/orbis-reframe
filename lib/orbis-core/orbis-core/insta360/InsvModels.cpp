@@ -60,6 +60,28 @@ const InsvModel kModels[] = {
      {{3840, "8K"}, {3008, "6K"}, {1920, "4K"}, {0, nullptr}},
      {180.0, 0.0, 0.0}, 1.0, "_00_", nullptr, "LRV", "_01_", ".lrv", false,
      {1.0, 0.0, 0.0, 0.0}, 0.0, {}, nullptr, true, -0.5, 0.0, nullptr, {}, false, nullptr},
+    // Measured on three clips from one camera, bare lenses, 8K 30, 6K 30 and
+    // 4K 50 (docs/formats/insta360-x4.md). IMU axes: the X5's "z,-x,-y", the
+    // only signed permutation that leaves no pan under Direction lock on clips
+    // turned about every axis (residual_stab --diagnose; any one sign flipped
+    // leaves 3-13 times as much). Capture time: the X5's, the per-clip sync
+    // fine-tune finding -0.2 to +0.3 ms on all three. Lens sizes: 3840² 8K,
+    // 3008² 6K (the X6's), 1920² 4K. Focal reference: field 27's 7424, which
+    // every clip carries. File names and proxy: the X5's (one .insv + .lrv,
+    // lens 0 on the proxy's right; playback from the proxy lines up in every
+    // mode). Guards: its files carry the X5's profile table; whether the
+    // camera's guards are named as the X5's isn't known, so they are looked
+    // up in that table as the X5's are. Lens correction: none, though the
+    // lenses are ~1.4 deg apart at the seam in every mode -- what fits moves
+    // lens 0's centre, which SeamCorrection doesn't hold, and one camera
+    // can't tell this camera's fault from the model's. The X5's exchanged
+    // radial models aren't applied: the camera's thumbnail suggests them,
+    // nothing else measured has. Timelapses, photos, the file length: none
+    // seen yet.
+    {"Insta360 X4 Air", "Insta360", "z,-x,-y", "ProtectorS", "ProtectorA", 7424.0,
+     {{3840, "8K"}, {3008, "6K"}, {1920, "4K"}, {0, nullptr}},
+     {180.0, 0.0, 0.0}, 1.0, "_00_", nullptr, "LRV", "_01_", ".lrv", false,
+     {1.0, 0.0, 0.0, 0.0}, 0.0, {}, nullptr, true, -0.5, 0.0, nullptr, {}, false, nullptr},
     // A lens per file at 5.7K, proxy LRV_…_11_….insv, telemetry in ms, no
     // lens-guard profiles (docs/formats/insta360-one-x2.md §1, §6, §8). IMU
     // axes: "z,x,y", the X5's turned 180° about sphere X -- measured on both
@@ -98,10 +120,11 @@ const InsvModel kModels[] = {
 // The row for a model without its own (FindInsvModel): what the measured
 // rows agree on, and "not known" for what one model alone measured, so no
 // model's own corrections land on another camera's files.
-// - Agreed on: the IMU axes (the X5's and X6's), Insta360's mount, the 1 us
-//   telemetry tick (X5, X6, A1), the capture time (X5, A1), the X line's
-//   file names and preview (X5, X6), and the mode names by lens size (each
-//   size named alike in every row that has it).
+// - Agreed on: the IMU axes (the X5's, X6's and X4 Air's), Insta360's mount,
+//   the 1 us telemetry tick (X5, X6, X4 Air, A1), the capture time (X5,
+//   X4 Air, A1), the X line's file names and preview (X5, X6, X4 Air), and
+//   the mode names by lens size (each size named alike in every row that
+//   has it).
 // - Looked up in the file only: the guard profiles' names, which a file
 //   without its own table doesn't find (no lensProfiles), so it stitches as
 //   a bare lens.

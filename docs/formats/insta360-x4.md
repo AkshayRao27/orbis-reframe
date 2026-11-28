@@ -45,20 +45,24 @@ cameras are in this document; where they differ, it says which.
 - ⚠️ Per lens: 3840² at 8K, 2880² at 5.7K, 1920² at 4K (the X5's sizes),
   and on the X4 Air **3008² at 6K** (6016×3008, the X6's 6K). ✅ X4 Air:
   two 3840² streams at 8K, 3008² at 6K, 1920² at 4K in our clips. The app
-  names a
-  clip's mode by its lens size, from the model's row in
-  `orbiscore::InsvModel`; neither camera has a row, so both get the general
-  one, which names 3008² 6K as the X6's row does.
+  names a clip's mode by its lens size, from the model's row in
+  `orbiscore::InsvModel`: the X4 Air's names 3008² 6K as the X6's does;
+  the X4, without a row, gets the general one, which names it alike.
 - ✅ The X4 Air's trailer names the model `Insta360 X4 Air` (read by our
   code on the owner's machine: "no table entry for "Insta360 X4 Air";
   using the Insta360 X5's", as the app said then).
-- Without a row, both cameras open on the general one
+- ✅ The X4 Air has its own row (2026-11-28), from our three clips: the
+  X5's IMU axes, capture timing, file names and proxy layout, 6K named,
+  field 27's 7424 as the focal reference, the guards looked up in the
+  file's table, and none of the X5's own corrections: its strings' radial
+  models stand as written, no lens correction (the seam, below), and
+  timelapses and photos aren't levelled. It opens as experimental, not
+  untested.
+- The X4, without a row, opens on the general one
   (`orbiscore::FindInsvModel`), marked untested: only what the measured
-  rows agree on (the X5's and X6's IMU axes, Insta360's mount, the X line's
-  file names, the mode names), and none of the X5's own corrections -- its
-  strings' radial models stand as written, there is no guard table but the
-  file's, and timelapses and photos aren't levelled. Without field 27 the
-  focal reference is half the calibration's frame.
+  rows agree on (the IMU axes, Insta360's mount, the X line's file names,
+  the mode names), and none of one model's own corrections. Without field
+  27 the focal reference is half the calibration's frame.
 
 ### Hardware
 
@@ -189,9 +193,10 @@ hand-held on a stick next to a building, with its `.lrv` proxy:
 The same scene in all three, so the 8K and 6K clips are the pair the seam
 needed.
 
-- ✅ Each opens on the general row, marked untested, and stitches on the
-  GPU (Vulkan decode, compute stitch) and the CPU; the 6K clip's export
-  works.
+- ✅ Each opens and stitches on the GPU (Vulkan decode, compute stitch)
+  and the CPU, first on the general row, marked untested, and on the X4
+  Air's own row identically (a CPU-stitched frame and a 2 s GPU export of
+  each clip, byte for byte); the exports work.
 - ✅ The `.lrv` proxy is 1664×832 H.264, the two lenses side by side at
   832² each, at 30 fps for the 30 fps clips and **25 fps for the 50 fps
   one** (the X5's 60 and 120 fps clips have 30 fps proxies). Playback from
