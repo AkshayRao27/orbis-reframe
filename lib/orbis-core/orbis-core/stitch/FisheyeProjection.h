@@ -163,7 +163,11 @@ struct LensProjection {
     //   radial = 1, s1..s4 = 0
     // Then for both:
     //   xd = x radial + 2 p1 x y + p2 (r^2 + 2x^2) + s1 r^2 + s2 r^4
+    //        + r^2 (2 pr1 x y + pr2 (r^2 + 2x^2))
     //   yd = y radial + p1 (r^2 + 2y^2) + 2 p2 x y + s3 r^2 + s4 r^4
+    //        + r^2 (pr1 (r^2 + 2y^2) + 2 pr2 x y)
+    // (pr = LensCalibExt::pr, 0 on most cameras: the last line is then
+    // skipped, not added as zeros, so their pictures stay as they were.)
     //   u = cx + fx*xd*acc(theta),  v = cy + fy*yd*acc(theta)
     // acc() is the accessory scale (StitchParams::accessory, 1 without).
     // The tangential/thin-prism terms move the rim by up to ~9 px; including
@@ -175,6 +179,7 @@ struct LensProjection {
     double k5 = 0; // the theta-polynomial's theta^10 term
     double p[2] = {0, 0};       // tangential
     double s[4] = {0, 0, 0, 0}; // thin-prism
+    double pr[2] = {0, 0};      // the tangential terms' growth with r^2
 };
 
 // Depth-aware seam table: the seam circle is split into this many
@@ -236,6 +241,7 @@ struct StitchGpuParams {
     float kdist[2][4] = {{0, 0, 0, 0}, {0, 0, 0, 0}};
     float pdist[2][2] = {{0, 0}, {0, 0}};             // tangential p1, p2
     float sdist[2][4] = {{0, 0, 0, 0}, {0, 0, 0, 0}}; // thin-prism s1..s4
+    float prdist[2][2] = {{0, 0}, {0, 0}};            // tangential growth pr1, pr2
     // Accessory scale acc(theta) = accessoryPoly(deg) / barePoly(deg); off
     // when accessory == 0. See StitchParams::accessory.
     int accessory = 0;

@@ -39,7 +39,11 @@ namespace orbiscore {
 //   [15]     (reserved)
 //   [16..17] p1 p2           tangential distortion
 //   [18..21] s1 s2 s3 s4     thin-prism distortion
-//   [22..23] (reserved)
+//   [22..23] (unread)
+//
+// That is the X5's reading of idx 16-23. A model can read them another way
+// (orbiscore::InsvModel::distortionReading), which puts them into these
+// fields its own way and uses `pr` besides.
 //   [24] w        combined frame width  the coords live in (X5: 10752)
 //   [25] h        combined frame height (X5: 5376)
 //   [26] type
@@ -52,6 +56,13 @@ struct LensCalibExt {
     double k[4] = {0, 0, 0, 0}; // radial
     double p[2] = {0, 0};       // tangential
     double s[4] = {0, 0, 0, 0}; // thin-prism
+    // The tangential terms' growth with r^2: the lens's tangential terms
+    // are p[i] + pr[i] r^2 (LensProjection has the formula). 0 in the X5's
+    // reading. Not a chart fit's: it keeps the clip's.
+    double pr[2] = {0, 0};
+    // idx 22-23 as the string has them, which the X5's reading has no
+    // term for; a model that reads them places them (InsvModels.h).
+    double unread[2] = {0, 0};
     double w = 0, h = 0;        // combined-frame dims the cx/cy live in
     int type = 0;
     // Not in the string: the width of the sensor window fx/fy are given in

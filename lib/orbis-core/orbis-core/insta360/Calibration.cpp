@@ -118,7 +118,9 @@ bool ParseExtendedCalibrationString(const std::string& s, CameraCalibration& out
         L.s[1] = b[19];
         L.s[2] = b[20];
         L.s[3] = b[21];
-        // b[22], b[23] reserved
+        // b[22], b[23]: no term in this reading (InsvModel::distortionReading)
+        L.unread[0] = b[22];
+        L.unread[1] = b[23];
         L.w = b[24];
         L.h = b[25];
         L.type = static_cast<int>(b[26]);

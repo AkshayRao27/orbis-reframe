@@ -31,11 +31,12 @@ wrong on your X6 clips, please
 
 The **Insta360 X4 Air** is supported experimentally, from one camera of
 ours: its 8K, 6K and 4K clips open, stitch, play from the camera's preview
-file (`LRV_…`), [stabilize](stabilization.md) and export. The two lenses
-meet about 1.4° apart at the seam, so something near the camera at the
-seam shows twice; that isn't fixed yet, and a clip from another X4 Air
-would show whether every X4 Air does it. A recording the camera split into
-two files may not play past the first.
+file (`LRV_…`), [stabilize](stabilization.md) and export. Its lens
+calibration is read as measured on that one camera; if the seam on your
+X4 Air clips looks doubled, please
+[open an issue](https://github.com/Schabo/orbis-reframe/issues) with a
+short clip. A recording the camera split into two files may not play past
+the first.
 
 The **Insta360 ONE X2** is supported experimentally, in its 5.7K mode. Each
 clip is three files: one per lens (`VID_…_00_…` and `VID_…_10_…`) and the

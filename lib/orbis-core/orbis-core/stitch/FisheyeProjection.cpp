@@ -176,6 +176,8 @@ bool FisheyeStitcher::configure(const CameraCalibration& cal, int streamW, int s
         }
         m_lens[i].p[0] = e.p[0];
         m_lens[i].p[1] = e.p[1];
+        m_lens[i].pr[0] = e.pr[0];
+        m_lens[i].pr[1] = e.pr[1];
     }
 
     m_outRot = mul(mul(rotY(params.outYawDeg * kDeg), rotX(params.outPitchDeg * kDeg)),
@@ -414,6 +416,8 @@ StitchGpuParams FisheyeStitcher::gpuParams() const
         }
         p.pdist[i][0] = static_cast<float>(m_lens[i].p[0]);
         p.pdist[i][1] = static_cast<float>(m_lens[i].p[1]);
+        p.prdist[i][0] = static_cast<float>(m_lens[i].pr[0]);
+        p.prdist[i][1] = static_cast<float>(m_lens[i].pr[1]);
     }
     p.thetaPoly = m_lens[0].model == LensModel::ThetaPoly ? 1 : 0;
     p.accessory = m_accessory ? 1 : 0;
@@ -540,10 +544,14 @@ bool FisheyeStitcher::project(int i, const Vec3& world, double& u, double& v, do
         radial = 1.0 + k[0] * r2 + k[1] * r4 + k[2] * r2 * r4 + k[3] * r4 * r4;
     }
     const double r4 = r2 * r2;
-    const double xd = x * radial + 2 * L.p[0] * x * y + L.p[1] * (r2 + 2 * x * x) +
-                      L.s[0] * r2 + L.s[1] * r4;
-    const double yd = y * radial + L.p[0] * (r2 + 2 * y * y) + 2 * L.p[1] * x * y +
-                      L.s[2] * r2 + L.s[3] * r4;
+    double xd = x * radial + 2 * L.p[0] * x * y + L.p[1] * (r2 + 2 * x * x) +
+                L.s[0] * r2 + L.s[1] * r4;
+    double yd = y * radial + L.p[0] * (r2 + 2 * y * y) + 2 * L.p[1] * x * y +
+                L.s[2] * r2 + L.s[3] * r4;
+    if (L.pr[0] != 0 || L.pr[1] != 0) {
+        xd += r2 * (2 * L.pr[0] * x * y + L.pr[1] * (r2 + 2 * x * x));
+        yd += r2 * (L.pr[0] * (r2 + 2 * y * y) + 2 * L.pr[1] * x * y);
+    }
     const double acc = accessoryScale(theta);
     u = L.cx + L.fx * xd * acc;
     v = L.cy + L.fy * yd * acc;

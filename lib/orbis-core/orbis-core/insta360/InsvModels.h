@@ -15,6 +15,18 @@
 
 namespace orbiscore {
 
+// How a model's 56-token calibration string (docs/formats/insta360-x5.md
+// §5.3) lays out its distortion terms, idx 16-23.
+enum class InsvDistortionReading {
+    // The X5's: p1 p2, then thin prism s1..s4 at r^2 / r^4 / r^2 / r^4;
+    // idx 22-23 unread. Its chart fits best this way.
+    ThinPrism,
+    // Gyroflow's (telemetry-parser's `insta360_v6`): the tangential pair
+    // in the other order and growing with r^2 (idx 18-19), then thin prism
+    // at r^2 (idx 20-21) and at r^4 (idx 22-23).
+    GrowingTangential,
+};
+
 struct InsvModel {
     const char* name;  // the trailer's model field, "Insta360 X5"
     const char* maker; // "Insta360"
@@ -173,6 +185,21 @@ struct InsvModel {
     // stitch of a photo uses the strings as written (§3.6).
     bool radialModelsExchanged;
 
+    // The calibration string's two blocks are the lenses the other way
+    // round: block 0 is track 1's lens, block 1 track 0's. Each block's yaw
+    // and pitch are then given in its lens's frame turned a half turn about
+    // the optical axis, and change sign; its roll doesn't. True on the X4
+    // Air: its lenses meet ~1.4 deg apart at the seam in every mode with the
+    // blocks in order, 0.07-0.15 deg (with GrowingTangential) reversed,
+    // nothing fitted, and the camera's own stitched thumbnail agrees
+    // (docs/formats/insta360-x4.md). Its trailer says nothing the X5's
+    // doesn't (field 80, `TRACK0_STREAM10`, on both), and on the X5
+    // reversed blocks double the seam error: a model's fact, not the file's.
+    bool calibrationBlocksReversed;
+
+    // How the model's calibration string lays out its distortion terms.
+    InsvDistortionReading distortionReading;
+
     // lensCorrection for the model's photos where it differs from its
     // videos' -- the same strings, the lenses placed another way by the
     // camera's photo pipeline. Null: a photo takes lensCorrection.
@@ -186,9 +213,11 @@ struct InsvModel {
     }
 };
 
-// The model's corrections to its files' lens calibration
-// (InsvModel::radialModelsExchanged), in place; a no-op for any other model
-// or a calibration without two lenses.
+// The model's corrections to its files' lens calibration, in place: its
+// blocks put on their lenses (InsvModel::calibrationBlocksReversed), its
+// distortion terms read its way (InsvModel::distortionReading), the radial
+// models exchanged (InsvModel::radialModelsExchanged). A no-op for a model
+// that needs none, or a calibration without two lenses.
 void ApplyInsvModelCalibration(const InsvModel& model, CameraCalibration& calib);
 
 // Every row measured on a model of its own.

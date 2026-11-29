@@ -164,6 +164,32 @@ void testMei(render::VulkanFisheyeStitcher& gpu)
     CHECK(d < 1.0);
 }
 
+// The tangential terms growing with r^2 (LensCalibExt::pr, the X4 Air's
+// reading): both paths bend the lenses alike, and the terms move the
+// picture, so the comparison would see them missing on either.
+void testGrowingTangential(render::VulkanFisheyeStitcher& gpu)
+{
+    orbiscore::CameraCalibration c = x5Lenses();
+    const double pr[2][2] = {{0.03, -0.05}, {-0.04, 0.02}};
+    for (int i = 0; i < 2; ++i)
+        c.lensesExt[i].pr[0] = pr[i][0], c.lensesExt[i].pr[1] = pr[i][1];
+    orbiscore::FisheyeStitcher st;
+    CHECK(st.configure(c, kLens, kLens, insta360Params()));
+    const double d = Compare(st, gpu);
+    std::printf("MEI, tangential growing with r^2: mean difference %.3f levels\n", d);
+    CHECK(d < 1.0);
+
+    orbiscore::FisheyeStitcher plain;
+    CHECK(plain.configure(x5Lenses(), kLens, kLens, insta360Params()));
+    const orbiscore::Image a = st.renderEquirect(Pattern(0), Pattern(1), kEqW);
+    const orbiscore::Image b = plain.renderEquirect(Pattern(0), Pattern(1), kEqW);
+    double diff = 0;
+    for (size_t i = 0; i < a.rgb.size(); ++i)
+        diff += std::abs(static_cast<int>(a.rgb[i]) - static_cast<int>(b.rgb[i]));
+    std::printf("  against none: %.3f levels\n", diff / a.rgb.size());
+    CHECK(diff / a.rgb.size() > 1.0);
+}
+
 void testThetaPoly(render::VulkanFisheyeStitcher& gpu)
 {
     // The Avata 360's pair (docs/formats/dji-360.md §2.1), each in one half
@@ -720,6 +746,7 @@ int main()
         return 77;
     }
     testMei(gpu);
+    testGrowingTangential(gpu);
     testThetaPoly(gpu);
     testManyBlurRegions(gpu);
     testOverlappingBlurRegions(gpu);

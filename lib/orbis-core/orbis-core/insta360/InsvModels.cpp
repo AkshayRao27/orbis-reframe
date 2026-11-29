@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 #include <orbis-core/insta360/InsvModels.h>
 
+#include <utility>
+
 namespace orbiscore {
 namespace {
 
@@ -47,7 +49,7 @@ const InsvModel kModels[] = {
      {{3840, "8K"}, {2880, "5.7K"}, {1920, "4K"}, {0, nullptr}},
      {180.0, 0.0, 0.0}, 1.0, "_00_", nullptr, "LRV", "_01_", ".lrv", false,
      {1.0, 0.0, 0.0, 0.0}, 0.0, {}, "y,z,x", true, -0.5, 1799.0, "-z,-x,y", kX5LensProfiles,
-     true, &kX5PhotoLensCorrection},
+     true, false, InsvDistortionReading::ThinPrism, &kX5PhotoLensCorrection},
     // IMU axes: the X5's "z,-x,-y", confirmed 2026-11-11 on an 8K 30
     // Standard clip with deliberate yaw/pitch/roll (docs/formats/insta360-x6.md):
     // residual_stab --diagnose horizon ~0.4 deg, correction/raw ratio 1.02 at
@@ -59,7 +61,7 @@ const InsvModel kModels[] = {
     {"Insta360 X6", "Insta360", "z,-x,-y", nullptr, nullptr, 7680.0,
      {{3840, "8K"}, {3008, "6K"}, {1920, "4K"}, {0, nullptr}},
      {180.0, 0.0, 0.0}, 1.0, "_00_", nullptr, "LRV", "_01_", ".lrv", false,
-     {1.0, 0.0, 0.0, 0.0}, 0.0, {}, nullptr, true, -0.5, 0.0, nullptr, {}, false, nullptr},
+     {1.0, 0.0, 0.0, 0.0}, 0.0, {}, nullptr, true, -0.5, 0.0, nullptr, {}, false, false, InsvDistortionReading::ThinPrism, nullptr},
     // Measured on three clips from one camera, bare lenses, 8K 30, 6K 30 and
     // 4K 50 (docs/formats/insta360-x4.md). IMU axes: the X5's "z,-x,-y", the
     // only signed permutation that leaves no pan under Direction lock on clips
@@ -71,17 +73,20 @@ const InsvModel kModels[] = {
     // lens 0 on the proxy's right; playback from the proxy lines up in every
     // mode). Guards: its files carry the X5's profile table; whether the
     // camera's guards are named as the X5's isn't known, so they are looked
-    // up in that table as the X5's are. Lens correction: none, though the
-    // lenses are ~1.4 deg apart at the seam in every mode -- what fits moves
-    // lens 0's centre, which SeamCorrection doesn't hold, and one camera
-    // can't tell this camera's fault from the model's. The X5's exchanged
-    // radial models aren't applied: the camera's thumbnail suggests them,
-    // nothing else measured has. Timelapses, photos, the file length: none
-    // seen yet.
+    // up in that table as the X5's are. Calibration: the blocks reversed and
+    // the distortion terms read as Gyroflow does, which takes the lenses
+    // from ~1.4 deg apart at the seam to 0.07-0.15 deg in every mode, with
+    // nothing fitted; each alone does less (InsvModel::
+    // calibrationBlocksReversed). One camera, so whether every X4 Air writes
+    // its blocks so isn't known. Lens correction: none. Radial models as
+    // written: read this way, the camera's thumbnail no longer suggests
+    // the X5's exchange. Timelapses, photos, the file length: none seen
+    // yet.
     {"Insta360 X4 Air", "Insta360", "z,-x,-y", "ProtectorS", "ProtectorA", 7424.0,
      {{3840, "8K"}, {3008, "6K"}, {1920, "4K"}, {0, nullptr}},
      {180.0, 0.0, 0.0}, 1.0, "_00_", nullptr, "LRV", "_01_", ".lrv", false,
-     {1.0, 0.0, 0.0, 0.0}, 0.0, {}, nullptr, true, -0.5, 0.0, nullptr, {}, false, nullptr},
+     {1.0, 0.0, 0.0, 0.0}, 0.0, {}, nullptr, true, -0.5, 0.0, nullptr, {}, false, true,
+     InsvDistortionReading::GrowingTangential, nullptr},
     // A lens per file at 5.7K, proxy LRV_…_11_….insv, telemetry in ms, no
     // lens-guard profiles (docs/formats/insta360-one-x2.md §1, §6, §8). IMU
     // axes: "z,x,y", the X5's turned 180° about sphere X -- measured on both
@@ -93,7 +98,7 @@ const InsvModel kModels[] = {
     {"Insta360 ONE X2", "Insta360", "z,x,y", nullptr, nullptr, 2880.0,
      {{2880, "5.7K"}, {0, nullptr}, {0, nullptr}, {0, nullptr}},
      {180.0, 0.0, 0.0}, 1000.0, "_00_", "_10_", "LRV", "_11_", ".insv", true,
-     {1.0, 0.0, 0.0, 0.0}, 0.0, {}, nullptr, false, -2.3, 0.0, nullptr, {}, false, nullptr},
+     {1.0, 0.0, 0.0, 0.0}, 0.0, {}, nullptr, false, -2.3, 0.0, nullptr, {}, false, false, InsvDistortionReading::ThinPrism, nullptr},
     // A 360 drone writing Insta360's .insv (docs/formats/antigravity-a1.md):
     // both lenses in one file, the proxy PRX_….prx with the clip's own name,
     // no lens-guard profiles, field 27 in the file. The 5.2K and 4K lens
@@ -114,7 +119,7 @@ const InsvModel kModels[] = {
      {{3840, "8K"}, {2624, "5.2K"}, {1920, "4K"}, {0, nullptr}},
      {-90.0, 90.0, 0.0}, 1.0, nullptr, nullptr, "PRX", nullptr, ".prx", true,
      {0.5, 0.5, -0.5, 0.5}, 9.7, {{0.006, 0.238, 0.468}, {-0.000749, 0.000016}, 0.998714}, nullptr,
-     true, -0.5, 0.0, nullptr, {}, false, nullptr},
+     true, -0.5, 0.0, nullptr, {}, false, false, InsvDistortionReading::ThinPrism, nullptr},
 };
 
 // The row for a model without its own (FindInsvModel): what the measured
@@ -136,16 +141,45 @@ const InsvModel kOtherInsta360 = {
     "general Insta360", "Insta360", "z,-x,-y", "ProtectorS", "ProtectorA", 0.0,
     {{3840, "8K"}, {3008, "6K"}, {2880, "5.7K"}, {1920, "4K"}},
     {180.0, 0.0, 0.0}, 1.0, "_00_", nullptr, "LRV", "_01_", ".lrv", false,
-    {1.0, 0.0, 0.0, 0.0}, 0.0, {}, nullptr, true, -0.5, 0.0, nullptr, {}, false, nullptr};
+    {1.0, 0.0, 0.0, 0.0}, 0.0, {}, nullptr, true, -0.5, 0.0, nullptr, {}, false, false, InsvDistortionReading::ThinPrism, nullptr};
 
 } // namespace
 
 std::span<const InsvModel> InsvModels() { return kModels; }
 
 void ApplyInsvModelCalibration(const InsvModel& model, CameraCalibration& calib) {
-    if (!model.radialModelsExchanged || calib.lensesExt.size() != 2)
+    if (calib.lensesExt.size() != 2)
         return;
-    ExchangeRadialModels(calib.lensesExt[0], calib.lensesExt[1]);
+    if (model.calibrationBlocksReversed) {
+        std::swap(calib.lensesExt[0], calib.lensesExt[1]);
+        for (int i = 0; i < 2; ++i) {
+            LensCalibExt& e = calib.lensesExt[i];
+            // cx is in the side-by-side frame: the block's lens's half.
+            e.cx += (i == 0 ? -0.5 : 0.5) * e.w;
+            e.yaw = -e.yaw;
+            e.pitch = -e.pitch;
+        }
+    }
+    if (model.distortionReading == InsvDistortionReading::GrowingTangential) {
+        for (LensCalibExt& e : calib.lensesExt) {
+            // idx 16-23 as the ThinPrism reading put them: p s s s s unread.
+            const double i16 = e.p[0], i17 = e.p[1], i18 = e.s[0], i19 = e.s[1], i20 = e.s[2],
+                         i21 = e.s[3], i22 = e.unread[0], i23 = e.unread[1];
+            // LensProjection's p1 is the pair's term on 2xy in x, p2 the one
+            // on r^2 + 2x^2: idx 17 and 16 here.
+            e.p[0] = i17;
+            e.p[1] = i16;
+            e.pr[0] = i19;
+            e.pr[1] = i18;
+            e.s[0] = i20;
+            e.s[1] = i22;
+            e.s[2] = i21;
+            e.s[3] = i23;
+            e.unread[0] = e.unread[1] = 0;
+        }
+    }
+    if (model.radialModelsExchanged)
+        ExchangeRadialModels(calib.lensesExt[0], calib.lensesExt[1]);
 }
 
 const char* InsvModel::captureMode(int lensWidth) const {

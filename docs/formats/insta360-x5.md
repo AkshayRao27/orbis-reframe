@@ -742,11 +742,15 @@ trailing token `flag`. Each lens block ends in `w h lensType` (`10752 5376
     ours 0.31 / 0.57 px (0.36 / 0.58 on `_009`), Gyroflow's as written
     0.39–0.43 / 0.59–0.69 -- **worse**, on every clip. Its formula is
     built for lens 0 only (Gyroflow's lens profile takes the first
-    lens), and there ours is the better fit. On the X4 Air's seam
-    Gyroflow's takes about a fifth off, and with the lens centres moved it
-    fits both the seam and the camera's own stitch in three modes, where
-    ours fits the seam only ([`insta360-x4.md`](insta360-x4.md)); the
-    chart doesn't bear that out on the X5.
+    lens), and there ours is the better fit. The X4 Air is read
+    Gyroflow's way (`InsvDistortionReading::GrowingTangential`): with its
+    calibration blocks put on their lenses (they are the other way round
+    there), the seam is 0.07-0.15° with Gyroflow's reading and 0.32-0.41°
+    with ours ([`insta360-x4.md`](insta360-x4.md)). On the X5 the chart
+    doesn't bear that out, nor the seam (chart clip `_008`: 0.214° ours,
+    0.709° Gyroflow's), and neither do reversed blocks (0.44-0.51°), though
+    its trailer states the X4 Air's track layout (field 80): a fact of each
+    model, in its row.
   - Lens 1 alone fits the chart better with its y-odd terms negated (idx
     17, 19, 21: 0.57 -> 0.36 / 0.41 / 0.47; Gyroflow's
     `mirror_coefficients_y`), but that isn't a better reading: at the

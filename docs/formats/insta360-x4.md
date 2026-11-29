@@ -55,8 +55,10 @@ cameras are in this document; where they differ, it says which.
   X5's IMU axes, capture timing, file names and proxy layout, 6K named,
   field 27's 7424 as the focal reference, the guards looked up in the
   file's table, and none of the X5's own corrections: its strings' radial
-  models stand as written, no lens correction (the seam, below), and
-  timelapses and photos aren't levelled. It opens as experimental, not
+  models stand as written, no lens correction, and timelapses and photos
+  aren't levelled. Since 2026-11-29 it reads its calibration its own way:
+  the blocks reversed and the 13 terms as Gyroflow reads them (the seam,
+  below). It opens as experimental, not
   untested.
 - The X4, without a row, opens on the general one
   (`orbiscore::FindInsvModel`), marked untested: only what the measured
@@ -104,8 +106,9 @@ same chip powers the X4; the X5 adds two imaging chips).
   focal length by 3008/7424. The two strings disagree more than on the
   X5: lens 0's cy is 3831.2 in the 56-token string and 3845.4 in
   `offset_v3` (X5: within 4 px). Its 13-term block has the thin-prism
-  terms the X5's has, and our reading of that block doesn't match
-  Gyroflow's (X5 §5.3). The same strings and the same field 27 in our 8K,
+  terms the X5's has; it is read as Gyroflow reads it, not as the X5's
+  (X5 §5.3, and the seam below), and its two blocks are the lenses the
+  other way round. The same strings and the same field 27 in our 8K,
   6K and 4K clips: every mode is described against one 7424² window.
 - ❓ X4: which calibration string it carries. The X5 has the 56-token MEI
   string (`offset_v3`, X5 §5.3, field 111/112), which the native stitch
@@ -135,7 +138,12 @@ same chip powers the X4; the X5 adds two imaging chips).
   X4 Air states the X5's layout in all three of our clips: field 79
   (`pano_record_type`) 2, field 80 1 (`TRACK0_STREAM10`), field 131
   (`stream_type`) 4, as the 16 X5 clips we checked write them. So the
-  order that holds on the X5 is the one stated here. ❓ The X4.
+  order that holds on the X5 is the one stated here: the video tracks are
+  in the same order. ⚠️ Its *calibration* blocks aren't: on the X4 Air
+  block 0 belongs to track 1 (*The X4 Air files we have*), on the X5
+  block 0 to track 0, under the same field 80. Field 80 doesn't say which;
+  it is a fact of the model (`InsvModel::calibrationBlocksReversed`). ❓
+  The X4.
 
 ## IMU axes
 
@@ -203,59 +211,51 @@ needed.
   the proxy lines up with the full file in all three modes
   (`stitch_source_smoke --proxy`: PSNR highest unshifted); at 50 fps each
   frame shows the proxy's frame at or before its time.
-- ⚠️ **The seam is about 1.4° off, in every mode.** Near content at the
-  seam is doubled (a window on a nearby wall: its edges and bars twice,
-  also *across* the seam, which parallax can't do there). Measured per 5°
-  block of the seam over 8 frames of the 6K clip, lens 1's picture is
-  shifted against lens 0's all round the seam: along it `1.38°·cos(az)`,
-  across it `1.80°·sin(az)` (az: the azimuth around lens 0's axis),
-  1.37° RMS after taking out what parallax can do. The app's seam
-  measurement reads 1.39° at 8K, 1.32° at 6K and 1.37° at 4K 50. Three
-  pictures of the one 7424² window at three scales, with one error: it
-  isn't in how a mode's picture maps onto the calibration.
-- The camera's own stitched thumbnail (record 2, X5 §4) places lens 1
-  1.50-1.57° differently against lens 0 than our stitch does, in all three
-  clips, so the camera knows a geometry we don't read.
-- What it isn't (each tried against the seam): the radial models
-  exchanged as on the X5; `offset_v3` instead of the 56-token string; cx
-  and cy transposed or mirrored; field 27; the mode (above); the track
-  order (*Trailer*). Reading the 13-term block as Gyroflow does takes
-  about a fifth off (1.37 -> 1.09°); at the seam that block's
-  decentering and thin-prism terms move the picture by about 7
-  calibration-frame pixels, where about 80 are missing. The two lenses'
-  intrinsics exchanged removes the shift along the seam but leaves a 1.4°
-  tilt. No rotation of lens 1 takes out the shift along the seam (a
-  rotation moves the seam's points across it, or all along it alike),
-  and the thumbnail's rotation applied to lens 1 leaves 1.0-1.1°.
-- What fits: **lens 0's centre** moved by about (−13, +83) calibration-frame
-  pixels (~1.1 % of the lens width): fitted on each clip on its own,
-  (−13, +82) at 6K, (−17, +84) at 4K 50 and (−12, +84) at 8K take the seam
-  to 0.10, 0.13 and 0.12°. Lens 1's centre alone gets no closer than
-  1.01°, one shift common to both lenses no closer than 1.05°. But that
-  shift overshoots the thumbnail: lens 1 is then 0.65-0.67° off the
-  camera's stitch the other way.
-- What fits both: the 13-term block **read as Gyroflow reads it** and the
-  centres moved by lens 0 (−8, +61), lens 1 (+3, −12), fitted on the 6K
-  clip: the seam 0.08° in all three modes, and lens 1 against lens 0
-  0.15-0.21° from the camera's thumbnail (radial scales still about
-  ∓0.4 %). Gyroflow's reading alone leaves 1.07-1.11° at the seam. On the
-  X5 the same reading scores worse against a chart than ours (X5 §5.3), so
-  this doesn't settle the reading; with the X4 Air's lens type it agrees
-  with two independent measures where ours doesn't. The seam can't tell a
-  lens-0 centre error from a tilt of the lenses, so the shifts describe
-  the error, not its cause; nothing in the file gives these numbers.
-- The app's per-clip seam fit (the old stitcher) can't take it out: it
-  fine-tunes lens 1 only, within bounds, and ends at them on all three
-  clips (lens 1 yaw −2.5°, centre −1 %), at 0.72-0.88°.
-- ⚠️ Against the thumbnail our stitch also makes lens 0's picture about
-  0.5 % too large and lens 1's 0.5 % too small, in all three clips: the
-  X5's sign and size, where the strings carry each lens's radial model in
-  the other's place (X5 §5.3). Not yet applied to the X4 Air.
-- ❓ The cause. One clip from a second X4 Air would tell a fault of this
-  camera's calibration from something every X4 Air does. The X4 Air's
-  lenses are replaceable, so whether a lens of this camera was ever
-  changed matters too: a calibration from before a swap would describe the
-  old lens.
+- ✅ **The calibration string's blocks are the lenses the other way
+  round, and its 13-term block reads as Gyroflow reads it** (2026-11-29,
+  `InsvModel::calibrationBlocksReversed`, `InsvDistortionReading::
+  GrowingTangential`). Block 0 is track 1's lens and block 1 track 0's;
+  each block's yaw and pitch are then given in its lens's frame turned a
+  half turn about the optical axis, so they change sign, and roll doesn't
+  (telemetry-parser's per-block lens convention, which this reproduces
+  exactly). Seam (RMS over 8 frames, parallax taken out; `orbis_stitch
+  --seam-offset 0 20000 --seam-frames 8`):
+
+  | Clip | Blocks in order, our reading | Gyroflow's reading | + blocks reversed, angles as lens i's | + yaw and pitch turned (the app) |
+  |---|---:|---:|---:|---:|
+  | 6K 30 `_040` | 1.292° | 1.018° | 0.554° | 0.147° |
+  | 4K 50 `_041` | 1.378° | 1.086° | 0.463° | 0.087° |
+  | 8K 30 `_042` | 1.362° | 1.107° | 0.412° | 0.073° |
+
+  Nothing is fitted. With the blocks reversed and our reading the seam
+  stays at 0.41 / 0.32° (6K / 8K), so both are needed. The camera's own
+  stitched thumbnail (record 2, X5 §4) agrees: it placed lens 1
+  1.51-1.57° differently against lens 0 than our stitch did, now
+  0.24-0.29°, and the radial scales it suggests fall from ∓0.5 % to
+  −0.20..−0.24 % (lens 0) and −0.06..+0.01 % (lens 1), so the X5's radial
+  exchange is no longer suggested. On the app's own path (`seam_regress`,
+  the new stitcher, GPU) the seam offset falls from 1.22 / 1.14° to
+  0.34 / 0.45° on single frames of `_040` / `_042`, with 4 and 2 times as
+  many seam blocks matched. Found by Codex's probe (Gyroflow's
+  telemetry-parser for the conventions); the earlier lens-centre shifts
+  below were a stand-in for it.
+- Before (kept for its numbers): near content at the seam was doubled (a
+  window on a nearby wall: its edges and bars twice, also *across* the
+  seam, which parallax can't do there); lens 1's picture shifted against
+  lens 0's all round the seam, along it `1.38°·cos(az)`, across it
+  `1.80°·sin(az)` (az: the azimuth around lens 0's axis), the same in
+  every mode. What didn't fit: the radial models exchanged as on the X5;
+  `offset_v3` instead of the 56-token string; cx and cy transposed or
+  mirrored; field 27; the two lenses' intrinsics and poses exchanged
+  without turning the angles (a 1.4° tilt left). Lens 0's centre moved by
+  about (−13, +83) calibration-frame pixels fitted the seam (0.10-0.13°)
+  but not the thumbnail.
+- ✅ Not the X5's: on an X5 (chart clip `_008`, the same 79 / 80 / 131)
+  reversed blocks take the seam from 0.214° to 0.44-0.51°, and Gyroflow's
+  reading without them to 0.71°; the X5 keeps its reading (X5 §5.3).
+- ❓ Whether every X4 Air writes its blocks so: one camera measured. The
+  lenses are replaceable, so a clip from a second X4 Air, or one after a
+  lens swap, would tell.
 
 ## Modes and sample clips
 
@@ -289,7 +289,7 @@ files we have*). The status words are the X5's (X5 §3.4).
 
 | Mode | Spec | Files | Our clips | Status |
 |---|---|---|---|---|
-| 360 Video 8K | 7680×3840, 30 / 25 / 24; Active HDR up to 8K 30 | `VID_…_00_` `.insv` + `.lrv` | one at 30, bare, turned over (above) | **partial**: opens, stitches, plays from the proxy; the seam is ~1.4° off, as at 6K (above) |
+| 360 Video 8K | 7680×3840, 30 / 25 / 24; Active HDR up to 8K 30 | `VID_…_00_` `.insv` + `.lrv` | one at 30, bare, turned over (above) | **partial**: opens, stitches (the seam 0.07°), plays from the proxy; one camera |
 | 360 Video 6K | 6016×3008, 50 / 48 / 30 / 25 / 24 | as above | one at 30, bare (above) | **partial**: as 8K; at 50 wanted |
 | 360 Video 4K | 3840×1920, 50 / 48 / 30 / 25 / 24 (one retailer says 60) | as above | one at 50, bare, turned over (above); one owner's take at 30, split in two files (log only) | **partial**: as 8K, the proxy at 25 fps; the split take's files wanted |
 | Filters Vivid / Flat | | as above | none | wanted, low |
@@ -305,7 +305,7 @@ files we have*). The status words are the X5's (X5 §3.4).
 | 360 Photo (HDR, Interval, Starlapse, Burst; PureShot, RAW) | 29 MP 7680×3840 | `.insp`; `.jpg` with in-camera stitching; `.dng` with RAW | none | wanted, low |
 | Replaceable lenses | | | none | **a clip before and after a lens swap**: does the calibration change, is there a profile per lens |
 | IMU axes | | | all three clips; the 8K and 4K ones turn about every axis | **enough**: the X5's map and timing hold (above) |
-| A second camera | | | none | **wanted**: any clip from another X4 Air, to tell the seam's cause (above) |
+| A second camera | | | none | **wanted**: any clip from another X4 Air, to tell whether every one writes its calibration blocks reversed (above) |
 
 The most useful first set, 10–30 s each, straight from the card with the
 whole folder (`DCIM` and `MISC`), as in "Sample clips wanted"

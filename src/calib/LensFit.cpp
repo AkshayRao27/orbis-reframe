@@ -26,6 +26,10 @@ constexpr int NG = 2 * NI + 3; // both lenses + the rig rotation
 struct Intr {
     double xi = 2;
     double p[NI] = {};
+    // The tangential terms' growth with r^2 (LensProjection::pr): the
+    // file's, held, not fitted -- the stitch keeps the clip's under a chart
+    // calibration.
+    double pr[2] = {0, 0};
     // A lens guard's radial scale on top (the stitch's accessory profile),
     // or none: only the file's model has one; the fit has the guard in it.
     const orbiscore::FisheyeStitcher* acc = nullptr;
@@ -38,7 +42,24 @@ Intr FromProjection(const orbiscore::LensProjection& L)
     const double v[NI] = {L.fx, L.fy, L.cx, L.cy, L.k[0], L.k[1], L.k[2], L.k[3],
                           L.p[0], L.p[1], L.s[0], L.s[1], L.s[2], L.s[3]};
     std::copy(v, v + NI, m.p);
+    m.pr[0] = L.pr[0];
+    m.pr[1] = L.pr[1];
     return m;
+}
+
+// The distortion of FisheyeStitcher::project on the calibration-axes point
+// (x, y) before the MEI mirror.
+void Distort(const Intr& m, double x, double y, double& xd, double& yd)
+{
+    const double* q = m.p;
+    const double r2 = x * x + y * y, r4 = r2 * r2;
+    const double rad = 1 + q[4] * r2 + q[5] * r4 + q[6] * r4 * r2 + q[7] * r4 * r4;
+    xd = x * rad + 2 * q[8] * x * y + q[9] * (r2 + 2 * x * x) + q[10] * r2 + q[11] * r4;
+    yd = y * rad + q[8] * (r2 + 2 * y * y) + 2 * q[9] * x * y + q[12] * r2 + q[13] * r4;
+    if (m.pr[0] != 0 || m.pr[1] != 0) {
+        xd += r2 * (2 * m.pr[0] * x * y + m.pr[1] * (r2 + 2 * x * x));
+        yd += r2 * (m.pr[0] * (r2 + 2 * y * y) + 2 * m.pr[1] * x * y);
+    }
 }
 
 // Calibration-axes ray (any length) -> pixel; false if behind the mirror.
@@ -50,10 +71,8 @@ bool Project(const Intr& m, const cv::Vec3d& X, double& u, double& v)
         return false;
     const double x = X[0] / n / zs, y = X[1] / n / zs;
     const double* q = m.p;
-    const double r2 = x * x + y * y, r4 = r2 * r2;
-    const double rad = 1 + q[4] * r2 + q[5] * r4 + q[6] * r4 * r2 + q[7] * r4 * r4;
-    const double xd = x * rad + 2 * q[8] * x * y + q[9] * (r2 + 2 * x * x) + q[10] * r2 + q[11] * r4;
-    const double yd = y * rad + q[8] * (r2 + 2 * y * y) + 2 * q[9] * x * y + q[12] * r2 + q[13] * r4;
+    double xd, yd;
+    Distort(m, x, y, xd, yd);
     const double a = m.acc ? m.acc->accessoryScale(std::acos(std::clamp(X[2] / n, -1.0, 1.0))) : 1.0;
     u = q[2] + q[0] * xd * a;
     v = q[3] + q[1] * yd * a;
@@ -81,13 +100,7 @@ bool Unproject(const Intr& m, double u, double v, cv::Vec3d& ray)
 bool UnprojectBare(const Intr& m, double u, double v, cv::Vec3d& ray)
 {
     const double xd = (u - m.p[2]) / m.p[0], yd = (v - m.p[3]) / m.p[1];
-    const double* q = m.p;
-    auto f = [q](double a, double b, double& fx, double& fy) {
-        const double r2 = a * a + b * b, r4 = r2 * r2;
-        const double rad = 1 + q[4] * r2 + q[5] * r4 + q[6] * r4 * r2 + q[7] * r4 * r4;
-        fx = a * rad + 2 * q[8] * a * b + q[9] * (r2 + 2 * a * a) + q[10] * r2 + q[11] * r4;
-        fy = b * rad + q[8] * (r2 + 2 * b * b) + 2 * q[9] * a * b + q[12] * r2 + q[13] * r4;
-    };
+    auto f = [&m](double a, double b, double& fx, double& fy) { Distort(m, a, b, fx, fy); };
     double x = xd, y = yd;
     for (int it = 0; it < 50; ++it) {
         double fx, fy, ax, ay, bx, by;

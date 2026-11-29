@@ -130,6 +130,9 @@ layout(std140, binding = 0) uniform Params {
     // eacCube): its strips' centre face, side region and overlap in px
     // (orbiscore::EacLayout), and w 1 = on (cubeActive).
     vec4 cube;
+    // The tangential terms' growth with r^2 (orbiscore::LensProjection::pr):
+    // pr1, pr2 of lens 0, then of lens 1; all 0 on most cameras.
+    vec4 prd;
 } P;
 
 // Lens i's colour at `uv` in its own picture (0..1 over fisheyeW x fisheyeH):
@@ -278,6 +281,13 @@ vec3 project(int i, vec3 world)
     }
     float xd = x * radial + 2.0 * pd.x * x * y + pd.y * (r2 + 2.0 * x * x) + pd.z * r2 + pd.w * r4;
     float yd = y * radial + pd.x * (r2 + 2.0 * y * y) + 2.0 * pd.y * x * y + s34.x * r2 + s34.y * r4;
+    // Skipped, not added as zeros, where they are 0: those cameras'
+    // pictures stay as they were.
+    vec2 pr = (i == 0) ? P.prd.xy : P.prd.zw;
+    if (pr != vec2(0.0)) {
+        xd += r2 * (2.0 * pr.x * x * y + pr.y * (r2 + 2.0 * x * x));
+        yd += r2 * (pr.x * (r2 + 2.0 * y * y) + 2.0 * pr.y * x * y);
+    }
     float acc = accessoryScale(theta);
     return vec3(cx + fx * xd * acc, cy + fy * yd * acc, theta);
 }

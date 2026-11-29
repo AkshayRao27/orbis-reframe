@@ -146,6 +146,8 @@ void packParams(const orbiscore::StitchGpuParams& p, int eqW, int eqH, ShaderPar
         pd[i][3] = p.sdist[i][1];
         sp.sd[2 * i + 0] = p.sdist[i][2];
         sp.sd[2 * i + 1] = p.sdist[i][3];
+        sp.prd[2 * i + 0] = p.prdist[i][0];
+        sp.prd[2 * i + 1] = p.prdist[i][1];
     }
     const float acc[12] = {p.accessoryPoly[0], p.accessoryPoly[1], p.accessoryPoly[2],
                            p.accessoryPoly[3], p.accessoryPoly[4], p.accessoryPoly[5],
