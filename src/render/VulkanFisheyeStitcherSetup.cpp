@@ -1,6 +1,7 @@
 #include "VulkanFisheyeStitcherImpl.h"
 
 #include "EmbeddedShaders.h"
+#include "GpuChoice.h" // core::rankedDevices
 
 #include <algorithm>
 #include <cstdlib>
@@ -846,41 +847,35 @@ bool VulkanFisheyeStitcher::init(std::string& err)
         return false;
     }
 
-    uint32_t nphys = 0;
-    vkEnumeratePhysicalDevices(d->instance, &nphys, nullptr);
-    if (nphys == 0) {
+    // The app's GPU (core::gpuChoice), where the viewport is too, so it
+    // can import the stitched lens frames; the next one only if that has
+    // no compute queue.
+    const std::vector<VkPhysicalDevice> devs = core::rankedDevices(d->instance);
+    if (devs.empty()) {
         err = "no Vulkan physical devices";
         return false;
     }
-    std::vector<VkPhysicalDevice> devs(nphys);
-    vkEnumeratePhysicalDevices(d->instance, &nphys, devs.data());
-    d->phys = devs[0];
-    for (VkPhysicalDevice pd : devs) {
-        VkPhysicalDeviceProperties props{};
-        vkGetPhysicalDeviceProperties(pd, &props);
-        if (props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) {
-            d->phys = pd;
-            break;
-        }
-    }
-    vkGetPhysicalDeviceMemoryProperties(d->phys, &d->memProps);
-
-    uint32_t nqf = 0;
-    vkGetPhysicalDeviceQueueFamilyProperties(d->phys, &nqf, nullptr);
-    std::vector<VkQueueFamilyProperties> qfs(nqf);
-    vkGetPhysicalDeviceQueueFamilyProperties(d->phys, &nqf, qfs.data());
     bool found = false;
-    for (uint32_t i = 0; i < nqf; ++i) {
-        if (qfs[i].queueFlags & VK_QUEUE_COMPUTE_BIT) {
-            d->queueFamily = i;
-            found = true;
-            break;
+    for (VkPhysicalDevice pd : devs) {
+        uint32_t nqf = 0;
+        vkGetPhysicalDeviceQueueFamilyProperties(pd, &nqf, nullptr);
+        std::vector<VkQueueFamilyProperties> qfs(nqf);
+        vkGetPhysicalDeviceQueueFamilyProperties(pd, &nqf, qfs.data());
+        for (uint32_t i = 0; i < nqf && !found; ++i) {
+            if (qfs[i].queueFlags & VK_QUEUE_COMPUTE_BIT) {
+                d->phys = pd;
+                d->queueFamily = i;
+                found = true;
+            }
         }
+        if (found)
+            break;
     }
     if (!found) {
         err = "no compute queue family";
         return false;
     }
+    vkGetPhysicalDeviceMemoryProperties(d->phys, &d->memProps);
 
     const float prio = 1.0f;
     VkDeviceQueueCreateInfo qci{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};

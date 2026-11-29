@@ -86,6 +86,10 @@ public:
     {
     }
 
+    // Picks the window's GPU (core::gpuChoice): the last moment
+    // QVulkanWindow takes setPhysicalDeviceIndex, and the first its surface
+    // exists to check presentation on.
+    void preInitResources() override;
     void initResources() override;
     void releaseResources() override;
     void startNextFrame() override;

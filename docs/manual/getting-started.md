@@ -220,6 +220,24 @@ the better: Debian 13 has Mesa 25.0, Ubuntu 26.04 Mesa 26.0, and Debian
 Testing the newest. Without it orbis-reframe still runs, but decodes on the
 processor (see [If it doesn't start](#if-it-doesnt-start)).
 
+### Laptops with two graphics cards
+
+Many laptops have a graphics chip in the processor, which runs the desktop,
+and a second, dedicated card (NVIDIA or AMD). Install the driver for the
+dedicated card as above; Mesa's driver for the built-in chip is already
+there. orbis-reframe picks the card itself: the one that can decode video,
+and the dedicated one when both can. It runs on that card even when the
+desktop runs on the other. **Help ▸ About** shows which one it uses
+(*Decode and stitch on*) and lists the others.
+
+To pick the card by hand, start orbis-reframe with the variable your system
+uses for it, and orbis-reframe then takes the first card Vulkan lists:
+`DRI_PRIME=1 orbis-reframe` (Mesa: the other card, `DRI_PRIME=0` the
+built-in one), or for an NVIDIA card
+`__NV_PRIME_RENDER_OFFLOAD=1 __VK_LAYER_NV_optimus=NVIDIA_only orbis-reframe`.
+Desktops that offer *Launch using Dedicated Graphics Card* in the
+application menu set these for you.
+
 ## 3. Install orbis-reframe
 
 Download orbis-reframe from the [releases
@@ -516,6 +534,7 @@ Start orbis-reframe from a terminal so you can see its messages.
 | `Could not load the Qt platform plugin "wayland"` | Install `qt6-wayland`. If it's installed, you are probably in an X11 session: log out and choose a Wayland session on the login screen. |
 | *"Vulkan couldn't be started"* or *"Vulkan found no graphics card"* | Vulkan isn't working. Check that `vulkaninfo --summary` lists your card. If it doesn't, install the card's Vulkan driver (step 2: `nvidia-vulkan-icd` for NVIDIA, `mesa-vulkan-drivers` for AMD and Intel) and restart. |
 | At startup: *"Your graphics card or driver can't decode video on the GPU"* | The card or driver has no Vulkan video decoding. orbis-reframe still works, but decodes on the processor, so 5.7K and 8K clips play slowly. On NVIDIA, update the driver; cards older than the GTX 16 / RTX 20 series can't decode on the GPU. Or play from the camera's preview files (**View ▸ Play from preview files** ▸ **Always**): they're small enough for the processor. On AMD and Intel, decoding needs a newer Mesa (step 2); `vulkaninfo \| grep video_decode` shows whether the driver has it. |
+| In the terminal: `[viewport] the chosen GPU can't show this window` | On a laptop with two graphics cards (step 2), the desktop can't show a picture drawn on the card that decodes the video. orbis-reframe draws on the other card instead, so playback is slower: each frame is copied over. Update both drivers; or pick one card for everything with `DRI_PRIME` ([Laptops with two graphics cards](#laptops-with-two-graphics-cards)). |
 | At startup or on export: *"Exporting needs a hardware video encoder (NVIDIA NVENC, Vulkan video or VAAPI)"* | On NVIDIA, install `libnvidia-encode1` (step 2). On AMD and Intel, install the VA-API driver (step 2, [AMD and Intel](#amd-and-intel)) and check with `vainfo` that it lists encoding (`VAEntrypointEncSlice`). |
 | **Track subject** or **Scan clip** is greyed out, with *"… model, which is missing"* under it | A file from the download is missing. Install or unpack orbis-reframe again. |
 | Choosing **Voice only** says *"The voice modes can't run on this computer"* | Install `libonnxruntime1.21` (Debian 13) or `libonnxruntime1.23` (Testing, Ubuntu 26.04), as the message says (step 3, option B). If the message mentions the model, unpack or install orbis-reframe again. |
@@ -531,8 +550,9 @@ If none of these help, please [report the
 problem](https://github.com/Schabo/orbis-reframe/issues) with the terminal
 output and the diagnostics from **Help ▸ About orbis-reframe**. Click **Copy
 diagnostics** and paste them into the report. They list the version, your
-Linux distribution, graphics card and driver, whether video decoding and
-the AI features can run on your computer, which video encoder export uses
+Linux distribution, graphics card and driver, which card decodes video
+(and the other cards found), whether video decoding and the AI features can
+run on your computer, which video encoder export uses
 (with why the others can't be used), and the sound output. If the window
 doesn't open at all, include the output of `orbis-reframe --version`, your
 distribution, and your graphics card and driver (`vulkaninfo --summary`)

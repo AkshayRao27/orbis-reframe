@@ -1,5 +1,7 @@
 #include "VulkanHwDevice.h"
 
+#include "GpuChoice.h"
+
 extern "C" {
 #include <libavutil/buffer.h>
 #include <libavutil/hwcontext.h>
@@ -15,6 +17,7 @@ extern "C" {
 #include <thread>
 #include <cstring>
 #include <mutex>
+#include <string>
 #include <vector>
 
 namespace core {
@@ -45,9 +48,29 @@ bool HasMemoryBudget(VkPhysicalDevice phys)
 AVBufferRef* sharedVulkanDevice()
 {
     std::lock_guard<std::mutex> lk(g_mx);
-    if (!g_device &&
-        av_hwdevice_ctx_create(&g_device, AV_HWDEVICE_TYPE_VULKAN, nullptr, nullptr, 0) < 0)
-        g_device = nullptr;
+    if (!g_device) {
+        // FFmpeg's device string is the place in the loader's order, which
+        // its own instance shares with the choice's in this process; the
+        // UUID check below catches a list that came out different.
+        const GpuChoice& choice = gpuChoice();
+        const std::string index =
+            choice.bestIndex() >= 0 ? std::to_string(choice.bestIndex()) : std::string();
+        if (av_hwdevice_ctx_create(&g_device, AV_HWDEVICE_TYPE_VULKAN,
+                                   index.empty() ? nullptr : index.c_str(), nullptr, 0) < 0) {
+            g_device = nullptr;
+        } else if (const GpuInfo* best = choice.best()) {
+            const auto* dctx = reinterpret_cast<const AVHWDeviceContext*>(g_device->data);
+            const VkPhysicalDevice phys =
+                static_cast<const AVVulkanDeviceContext*>(dctx->hwctx)->phys_dev;
+            if (deviceUuid(phys) != best->uuid) {
+                VkPhysicalDeviceProperties props{};
+                vkGetPhysicalDeviceProperties(phys, &props);
+                std::fprintf(stderr, "[gpu] FFmpeg's Vulkan device %s is %s, not the chosen %s; "
+                                     "decoding there\n",
+                             index.c_str(), props.deviceName, best->name.c_str());
+            }
+        }
+    }
     return g_device ? av_buffer_ref(g_device) : nullptr;
 }
 

@@ -330,7 +330,7 @@ add_library(render_gpu_stitch STATIC
 )
 target_include_directories(render_gpu_stitch PUBLIC src/render)
 target_link_libraries(render_gpu_stitch PUBLIC orbis-core::orbiscore color_lut view_projection
-    Vulkan::Vulkan PRIVATE render_shaders)
+    Vulkan::Vulkan PRIVATE render_shaders gpu_choice)
 
 if(FFMPEG_FOUND)
     # --- vulkan_hw_device: the process's one FFmpeg Vulkan device, shared by
@@ -338,7 +338,7 @@ if(FFMPEG_FOUND)
     # encoder (src/core/VulkanHwDevice).
     add_library(vulkan_hw_device STATIC src/core/VulkanHwDevice.h src/core/VulkanHwDevice.cpp)
     target_include_directories(vulkan_hw_device PUBLIC src/core)
-    target_link_libraries(vulkan_hw_device PUBLIC Vulkan::Vulkan PRIVATE PkgConfig::FFMPEG)
+    target_link_libraries(vulkan_hw_device PUBLIC Vulkan::Vulkan PRIVATE PkgConfig::FFMPEG gpu_choice)
 endif()
 
 # --- lib/orbis-core: the camera-file and sphere library (file metadata and
@@ -451,7 +451,7 @@ if(FFMPEG_FOUND)
     target_include_directories(reframe_flatten PUBLIC src/export src/core)
     target_link_libraries(reframe_flatten PUBLIC PkgConfig::FFMPEG Threads::Threads color_lut
         view_projection
-        PRIVATE vulkan_hw_device)
+        PRIVATE vulkan_hw_device gpu_choice)
 
     # --- orbis_app: the whole app but main() -- the executable below, and
     # tests/main_window_test, which builds a MainWindow without a GPU.
@@ -633,7 +633,7 @@ if(FFMPEG_FOUND)
     target_link_libraries(orbis_app PUBLIC
         Qt6::Widgets Qt6::Gui Vulkan::Vulkan reframe_model stitch reframe_flatten
         orbis-core::orbiscore privacy_data render_shaders orbis_paths orbis_version audio_output
-        vulkan_hw_device)
+        vulkan_hw_device gpu_choice)
 
     # The resources go into each executable: a static library's resource
     # initializer would be dropped by the linker.
@@ -742,7 +742,7 @@ if(FFMPEG_FOUND)
                 src/privacy/StitchFrameSource.h src/privacy/StitchFrameSource.cpp)
             target_include_directories(privacy_scan PUBLIC src/privacy PRIVATE ${OpenCV_INCLUDE_DIRS})
             target_link_libraries(privacy_scan PUBLIC privacy_data stitch
-                PRIVATE orbis_paths ncnn opencv_core opencv_imgproc opencv_video
+                PRIVATE orbis_paths gpu_choice ncnn opencv_core opencv_imgproc opencv_video
                 ${ORBIS_OPENCV_FEATURES} ${ORBIS_OPENCV_GEOMETRY})
 
 
@@ -1052,7 +1052,7 @@ endif()
 # orbiscore::FisheyeDemux with a file per lens, on generated videos -- needs FFmpeg.
 if(TARGET orbis-core::media)
     add_executable(lens_demuxer_test tests/lens_demuxer_test.cpp)
-    target_link_libraries(lens_demuxer_test PRIVATE orbis-core::media test_media PkgConfig::FFMPEG)
+    target_link_libraries(lens_demuxer_test PRIVATE orbis-core::media test_media PkgConfig::FFMPEG gpu_choice)
     orbis_wrap_ffmpeg_faults(lens_demuxer_test)
     add_test(NAME lens_demuxer_test COMMAND lens_demuxer_test)
 endif()
@@ -1153,7 +1153,7 @@ endif()
 # --- tests/vulkan_lut_test: the GPU colour LUT store on a real device (its
 # own instance, no window). Skipped (77) where there's no Vulkan device.
 add_executable(vulkan_lut_test tests/vulkan_lut_test.cpp)
-target_link_libraries(vulkan_lut_test PRIVATE render_gpu_stitch)
+target_link_libraries(vulkan_lut_test PRIVATE render_gpu_stitch gpu_choice)
 add_test(NAME vulkan_lut_test COMMAND vulkan_lut_test)
 set_tests_properties(vulkan_lut_test PROPERTIES SKIP_RETURN_CODE 77)
 
@@ -1173,7 +1173,7 @@ set_tests_properties(seam_flow_gpu_test PROPERTIES SKIP_RETURN_CODE 77)
 # lens pictures, for each lens model. Skipped (77) where there's no Vulkan
 # device.
 add_executable(stitch_gpu_test tests/stitch_gpu_test.cpp)
-target_link_libraries(stitch_gpu_test PRIVATE render_gpu_stitch)
+target_link_libraries(stitch_gpu_test PRIVATE render_gpu_stitch gpu_choice)
 # The stitcher's fence waits, resets and submits go through the test's
 # stand-ins, which count them and can cut a wait short.
 target_link_options(stitch_gpu_test PRIVATE

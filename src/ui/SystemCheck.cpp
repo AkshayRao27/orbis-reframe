@@ -1,5 +1,6 @@
 #include "SystemCheck.h"
 
+#include "../core/GpuChoice.h"
 #include "../export/ReframeFlatten.h"
 #include "../render/EquirectViewportWindow.h"
 
@@ -64,11 +65,10 @@ QString hwEncoderMissingText()
               "mesa-va-drivers; with Intel, intel-media-va-driver.");
 }
 
-bool gpuVideoDecode(EquirectViewportWindow *viewport)
+bool gpuVideoDecode()
 {
-    if (!viewport || !viewport->physicalDeviceProperties())
-        return false;
-    return viewport->supportedDeviceExtensions().contains("VK_KHR_video_decode_h265");
+    const core::GpuInfo *gpu = core::gpuChoice().best();
+    return gpu && gpu->decodeH265;
 }
 
 QString gpuDecodeMissingText()
@@ -164,7 +164,7 @@ void warnAtStartup(QWidget *parent, EquirectViewportWindow *viewport)
 {
     if (!viewport || !viewport->physicalDeviceProperties())
         return;
-    const bool decodeMissing = !gpuVideoDecode(viewport);
+    const bool decodeMissing = !gpuVideoDecode();
     // The encoder probe may still be running (main() starts it): wait for it
     // on a thread, not here, then warn. No parent for the thread, so it's
     // never destroyed while running; the warning is dropped if `parent` is

@@ -13,6 +13,7 @@ extern "C" {
 
 #include <dlfcn.h>
 
+#include "GpuChoice.h" // core::gpuChoice
 #include "Log.h"
 #include "VulkanHwDevice.h" // core::sharedVulkanDevice
 
@@ -185,8 +186,10 @@ bool vulkanDeviceIsNvidia(AVBufferRef* device)
 // open is what makes the probe match what export will actually pick. On
 // success a hardware-surface encoder's device is handed back in
 // `deviceOut` (caller unrefs) for the export to run on; on failure `why`
-// says what was missing.
-bool encoderUsable(const char* encName, AVBufferRef** deviceOut, std::string& why)
+// says what was missing. `vaapiNode`: the DRM node a VAAPI device opens,
+// nullptr for libva's default.
+bool encoderUsableOn(const char* encName, const char* vaapiNode, AVBufferRef** deviceOut,
+                     std::string& why)
 {
     const AVCodec* enc = avcodec_find_encoder_by_name(encName);
     if (!enc) {
@@ -214,7 +217,7 @@ bool encoderUsable(const char* encName, AVBufferRef** deviceOut, std::string& wh
             return false;
         }
     } else {
-        const int ret = av_hwdevice_ctx_create(&hw, dev, nullptr, nullptr, 0);
+        const int ret = av_hwdevice_ctx_create(&hw, dev, vaapiNode, nullptr, 0);
         if (ret < 0) {
             why = avErr("no VAAPI device", ret);
             return false;
@@ -264,6 +267,31 @@ bool encoderUsable(const char* encName, AVBufferRef** deviceOut, std::string& wh
     else
         av_buffer_unref(&hw);
     return true;
+}
+
+// encoderUsableOn, with VAAPI on the app's GPU (core::gpuChoice) first: libva's
+// default node is the first GPU, the integrated one on a laptop with two.
+// The encoder takes its frames from system memory, so when the app's GPU
+// can't encode (the decode-only nvidia-vaapi-driver) another GPU's encoder
+// still does: libva's default after it.
+bool encoderUsable(const char* encName, AVBufferRef** deviceOut, std::string& why)
+{
+    if (deviceFor(encName) != AV_HWDEVICE_TYPE_VAAPI)
+        return encoderUsableOn(encName, nullptr, deviceOut, why);
+    const core::GpuInfo* gpu = core::gpuChoice().best();
+    if (!gpu || !gpu->hasRenderNode)
+        return encoderUsableOn(encName, nullptr, deviceOut, why);
+    const std::string node = "/dev/dri/renderD" + std::to_string(gpu->renderMinor);
+    if (encoderUsableOn(encName, node.c_str(), deviceOut, why))
+        return true;
+    std::string defaultWhy;
+    if (encoderUsableOn(encName, nullptr, deviceOut, defaultWhy)) {
+        core::log::Info("export encoder %s: not on %s (%s); on libva's default device\n", encName,
+                        node.c_str(), why.c_str());
+        return true;
+    }
+    why = node + ": " + why + "; default device: " + defaultWhy;
+    return false;
 }
 
 // One run's probe, per codec: the backends tried in order up to the first

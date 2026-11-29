@@ -1,6 +1,7 @@
 #include "PlateScanner.h"
 
 #include "DataPaths.h"
+#include "GpuChoice.h" // core::gpuChoice
 #include "PlateTracking.h"
 
 #include <gpu.h> // ncnn (its target adds include/ncnn)
@@ -498,14 +499,29 @@ bool PlateScanner::init(const ScanParams& params, std::string& err)
     const bool gpu = d->p.gpu && ncnn::get_gpu_count() > 0;
     d->net.opt.use_vulkan_compute = gpu;
     d->net.opt.num_threads = 4;
+    // ncnn lists the GPUs in its own instance; the app's GPU
+    // (core::gpuChoice) is found there by its IDs and name (ncnn doesn't
+    // give the UUID), so the scan runs where the clips decode -- not on
+    // ncnn's first device, the integrated GPU of a laptop with two.
+    int device = 0;
+    if (const core::GpuInfo* want = gpu ? core::gpuChoice().best() : nullptr) {
+        for (int i = 0; i < ncnn::get_gpu_count(); ++i) {
+            const ncnn::GpuInfo& info = ncnn::get_gpu_info(i);
+            if (info.vendor_id() == want->vendorId && info.device_id() == want->deviceId &&
+                want->name == info.device_name()) {
+                device = i;
+                break;
+            }
+        }
+    }
     if (gpu)
-        d->net.set_vulkan_device(0);
+        d->net.set_vulkan_device(device);
     const std::string bin = param.substr(0, param.size() - 6) + ".bin";
     if (d->net.load_param(param.c_str()) || d->net.load_model(bin.c_str())) {
         err = "ncnn could not load " + param;
         return false;
     }
-    d->device = gpu ? std::string("Vulkan: ") + ncnn::get_gpu_info(0).device_name() : std::string("CPU");
+    d->device = gpu ? std::string("Vulkan: ") + ncnn::get_gpu_info(device).device_name() : std::string("CPU");
     d->px = std::max(32, d->p.tilePx);
     // Grey gaps between the tiles: without them a plate near a tile's edge
     // went undetected for a few frames on the motorcycle clip.

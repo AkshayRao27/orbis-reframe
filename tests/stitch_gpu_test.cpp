@@ -12,6 +12,7 @@
 // Standalone; the exit code is the failure count, 77 (skipped) without a
 // Vulkan device.
 
+#include "GpuChoice.h" // core::rankedDevices
 #include "VulkanFisheyeStitcher.h"
 
 #include <orbis-core/insta360/Calibration.h>
@@ -475,11 +476,8 @@ struct OwnDevice {
         ici.pApplicationInfo = &app;
         if (vkCreateInstance(&ici, nullptr, &instance) != VK_SUCCESS)
             return false;
-        uint32_t n = 0;
-        vkEnumeratePhysicalDevices(instance, &n, nullptr);
-        std::vector<VkPhysicalDevice> devs(n);
-        vkEnumeratePhysicalDevices(instance, &n, devs.data());
-        for (VkPhysicalDevice pd : devs) {
+        // The app's GPU (core::gpuChoice) first, as the stitcher takes it.
+        for (VkPhysicalDevice pd : core::rankedDevices(instance)) {
             uint32_t nq = 0;
             vkGetPhysicalDeviceQueueFamilyProperties(pd, &nq, nullptr);
             std::vector<VkQueueFamilyProperties> qf(nq);

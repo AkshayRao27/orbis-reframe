@@ -7,6 +7,7 @@
 // consumer and writes back into the frame after it. Exit code is the failure
 // count.
 
+#include "GpuChoice.h" // core::gpuChoice
 #include <orbis-core/media/FisheyeDemux.h>
 #include <orbis-core/media/StillPicture.h>
 #include <orbis-core/media/VulkanVideoDecoder.h>
@@ -676,8 +677,12 @@ void testAllocErrors(const std::string& a, const std::string& b, const std::stri
 
     // The Vulkan decoder's per-lens device reference; needs a GPU that
     // decodes H.264.
+    // On the app's GPU (core::gpuChoice), the one that decodes.
     AVBufferRef* dev = nullptr;
-    if (av_hwdevice_ctx_create(&dev, AV_HWDEVICE_TYPE_VULKAN, nullptr, nullptr, 0) < 0) {
+    const int gpu = core::gpuChoice().bestIndex();
+    const std::string gpuIndex = gpu >= 0 ? std::to_string(gpu) : std::string();
+    if (av_hwdevice_ctx_create(&dev, AV_HWDEVICE_TYPE_VULKAN,
+                               gpuIndex.empty() ? nullptr : gpuIndex.c_str(), nullptr, 0) < 0) {
         std::printf("  (no Vulkan device: the decoder's device reference not checked)\n");
         return;
     }

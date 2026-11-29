@@ -5,6 +5,7 @@
 // Standalone; the exit code is the failure count, 77 (skipped) without a
 // Vulkan device.
 
+#include "GpuChoice.h" // core::rankedDevices
 #include "VulkanLut.h"
 
 #include <cstdio>
@@ -42,11 +43,8 @@ struct Gpu {
         ii.pApplicationInfo = &app;
         if (vkCreateInstance(&ii, nullptr, &instance) != VK_SUCCESS)
             return false;
-        uint32_t n = 0;
-        vkEnumeratePhysicalDevices(instance, &n, nullptr);
-        std::vector<VkPhysicalDevice> devs(n);
-        vkEnumeratePhysicalDevices(instance, &n, devs.data());
-        for (VkPhysicalDevice d : devs) {
+        // The app's GPU (core::gpuChoice) first, as the viewport takes it.
+        for (VkPhysicalDevice d : core::rankedDevices(instance)) {
             uint32_t qn = 0;
             vkGetPhysicalDeviceQueueFamilyProperties(d, &qn, nullptr);
             std::vector<VkQueueFamilyProperties> qs(qn);

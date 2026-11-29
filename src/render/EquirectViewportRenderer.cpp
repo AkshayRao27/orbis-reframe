@@ -3,6 +3,7 @@
 
 #include "EquirectViewportRenderer.h"
 
+#include "../core/GpuChoice.h"
 #include "../core/Log.h"
 
 #include <QMutexLocker>
@@ -1088,6 +1089,54 @@ bool EquirectViewportRenderer::ensureInsetSlot(InsetSlot &slot, uint32_t w, uint
     slot.h = h;
     slot.undefined = true;
     return true;
+}
+
+void EquirectViewportRenderer::preInitResources()
+{
+    QVulkanInstance *inst = m_window->vulkanInstance();
+    if (!inst || !inst->vkInstance())
+        return;
+    // Qt's device index is the place in its instance's list.
+    uint32_t n = 0;
+    if (vkEnumeratePhysicalDevices(inst->vkInstance(), &n, nullptr) != VK_SUCCESS || n == 0)
+        return;
+    std::vector<VkPhysicalDevice> listed(n);
+    if (vkEnumeratePhysicalDevices(inst->vkInstance(), &n, listed.data()) < 0)
+        return;
+    listed.resize(n);
+    // The chosen GPU, where the lens frames are decoded and stitched. One
+    // that can't show on this window's surface (a PRIME setup the compositor
+    // doesn't take) gives way to the next that can: the picture then comes
+    // over through the processor, slower but shown.
+    const std::vector<VkPhysicalDevice> ranked = core::rankedDevices(inst->vkInstance());
+    for (size_t r = 0; r < ranked.size(); ++r) {
+        VkPhysicalDevice pd = ranked[r];
+        uint32_t nq = 0;
+        vkGetPhysicalDeviceQueueFamilyProperties(pd, &nq, nullptr);
+        std::vector<VkQueueFamilyProperties> qf(nq);
+        vkGetPhysicalDeviceQueueFamilyProperties(pd, &nq, qf.data());
+        bool graphics = false, present = false;
+        for (uint32_t i = 0; i < nq; ++i) {
+            graphics |= (qf[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0;
+            present |= inst->supportsPresent(pd, i, m_window);
+        }
+        if (!graphics || !present)
+            continue;
+        const auto at = std::find(listed.begin(), listed.end(), pd);
+        if (at == listed.end())
+            continue;
+        VkPhysicalDeviceProperties props{};
+        vkGetPhysicalDeviceProperties(pd, &props);
+        if (r > 0)
+            std::fprintf(stderr, "[viewport] the chosen GPU can't show this window; drawing on %s, "
+                                 "playback takes the slower path\n",
+                         props.deviceName);
+        else
+            core::log::Info("[viewport] drawing on %s\n", props.deviceName);
+        m_window->setPhysicalDeviceIndex(static_cast<int>(at - listed.begin()));
+        return;
+    }
+    std::fprintf(stderr, "[viewport] no GPU can show this window; leaving the pick to Qt\n");
 }
 
 void EquirectViewportRenderer::initResources()

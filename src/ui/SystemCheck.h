@@ -19,10 +19,10 @@ QString hwEncoderMissingText();
 // (exportpipe::hwEncoderReport).
 QString hwEncoderReport();
 
-// Whether the viewport's GPU has Vulkan video decode for H.265 (the X5's
-// codec in every mode). Without it clips decode on the CPU: slow for 5.7K / 8K.
-// False too if the viewport hasn't started Vulkan yet.
-bool gpuVideoDecode(EquirectViewportWindow *viewport);
+// Whether the GPU the clips decode on (core::gpuChoice) has Vulkan video
+// decode for H.265 (the X5's codec in every mode). Without it clips decode on
+// the CPU: slow for 5.7K / 8K. False without a GPU.
+bool gpuVideoDecode();
 QString gpuDecodeMissingText();
 // The edit toolbar's notice for a clip (`what`: "Clip 2") that plays on the
 // CPU because its GPU decode or stitch didn't start

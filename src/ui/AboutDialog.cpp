@@ -3,6 +3,7 @@
 #include "SystemCheck.h"
 
 #include "../core/DataPaths.h"
+#include "../core/GpuChoice.h"
 #include "../core/Version.h"
 #include "../export/ReframeFlatten.h"
 #include "../render/EquirectViewportWindow.h"
@@ -54,12 +55,25 @@ QString diagnostics(EquirectViewportWindow *viewport, const QString &audioOutput
                    .arg(VK_API_VERSION_MAJOR(p->apiVersion))
                    .arg(VK_API_VERSION_MINOR(p->apiVersion))
                    .arg(VK_API_VERSION_PATCH(p->apiVersion));
-        const auto ext = viewport->supportedDeviceExtensions();
-        out << QStringLiteral("Vulkan video decode: H.264 %1, H.265 %2")
-                   .arg(yesNo(ext.contains("VK_KHR_video_decode_h264")),
-                        yesNo(ext.contains("VK_KHR_video_decode_h265")));
     } else {
         out << QStringLiteral("GPU: unknown (the viewport hasn't started Vulkan)");
+    }
+    // Where the clips decode and stitch, which is the viewport's GPU unless
+    // that one couldn't show the window; and the others, for a report from
+    // a laptop with two.
+    const core::GpuChoice &choice = core::gpuChoice();
+    if (const core::GpuInfo *gpu = choice.best()) {
+        out << QStringLiteral("Decode and stitch on: %1%2")
+                   .arg(QString::fromStdString(core::describeGpu(*gpu)),
+                        choice.overrideVariable
+                            ? QStringLiteral(", picked by %1").arg(QString::fromLatin1(choice.overrideVariable))
+                            : QString());
+        out << QStringLiteral("Vulkan video decode: H.264 %1, H.265 %2")
+                   .arg(yesNo(gpu->decodeH264), yesNo(gpu->decodeH265));
+        for (int i : choice.order)
+            if (i != choice.bestIndex())
+                out << QStringLiteral("Also found: %1")
+                           .arg(QString::fromStdString(core::describeGpu(choice.gpus[i])));
     }
     QStringList encoders;
     if (const char *n = exportpipe::hwEncoderName(true))
