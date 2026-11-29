@@ -18,10 +18,11 @@ across the one lens boundary, and the IMU work.
 - ✅ A take is a `.360` with a `.LRV` proxy and a `.THM` preview beside it,
   one name (`GS012267.360`): `GS`, two digits for the chapter, four for the
   take (ffprobe; the files on the card).
-- ✅ The container is QuickTime (`ftyp` `qt  `), written `moov` first, so
-  the track table is at the front. The maker note near the start names the
-  camera (`GoPro Max`), its serial and firmware (ffprobe; the bytes).
-- ✅ Seven streams (ffprobe on all six files):
+- ✅ The container is MP4 (`ftyp` `mp41`), written `mdat` first and `moov`
+  at the end, so the track table is the file's last ~1 MB (its top-level
+  boxes, on every `.360` here). The maker note at the start of `mdat` names
+  the camera (`GoPro Max`), its serial and firmware (ffprobe; the bytes).
+- ✅ Seven streams (ffprobe on all six files and the four of `GS0n2270`):
 
   | index | what |
   |---|---|
@@ -42,13 +43,21 @@ across the one lens boundary, and the IMU work.
   1408×704: radius 352 px, centres (352, 352) and (1056, 352), touching,
   no padding (measured on its frames). Not the cube, so playback doesn't
   use it (the picture must be the same sphere the same way).
-- ✅ The `.THM` is a 704×352 equirectangular JPEG of the whole sphere; the
-  media pool shows it.
-- 📖 The MAX has GPS (retail spec listings). ✅ None of our files has a GPS
-  stream: no `GPS5`, `GPSF` or `GPSU` in any sample, nor a GPS setting in
-  the global settings (§6). ⚠️ So GPS was off when they were filmed; a
-  camera with GPS on writes `GPS5` even before a fix (GoPro's GPMF
-  documentation, for the HERO5 on).
+- ✅ The `.THM` is a 704×352 JPEG of the same two fisheye circles as the
+  `.LRV`, side by side (looked at on every `.THM` here); the media pool
+  shows it as it is.
+- 📖 The MAX has GPS (retail spec listings). ✅ With GPS on, the telemetry
+  carries a GPS stream: `GPS5` (latitude, longitude, altitude, 2D and 3D
+  speed, ~18.2 rows a second), `GPSF` (fix), `GPSU` (UTC time), `GPSP`
+  (DOP × 100) and `GPSA` (`MSLV`), once a packet (`GS0n2270`). That take
+  never had a fix: `GPSF` 0 and `GPSP` 9999 throughout, every `GPS5` row
+  `0, 0, −17 m, 0, 0`. 📖 `GPSF` 0 is no lock (GoPro's GPMF documentation).
+  ✅ Its `GPSU` still ran, 2026-11-29 11:01:41 UTC at the start and 25 min
+  22 s later at the end, while the container's `creation_time` (the camera's
+  own clock, which the reader shows as the recording time) says 2016-05-13
+  20:59:01: the camera's clock wasn't set. The other takes have no GPS
+  stream, so GPS was off for them. Neither state shows in the global
+  settings (§6). The reader doesn't use GPS.
 
 ## 2. Geometry
 
@@ -130,7 +139,8 @@ edges through the scene; it is not used.
   Magnetometer, CameraOrientation, ImageOrientation, Gravity Vector,
   DisparityMatrix, Sensor ISO, Exposure time, White Balance RGB gains and
   temperature, Image uniformity, AGC audio level, Microphone Wet, Wind
-  Processing (our parse of all six files).
+  Processing (our parse of all six files), and the GPS stream when GPS is
+  on (§1).
 - ✅ The motion streams, measured on every file:
 
   | stream | rate | `SCAL` | unit |
@@ -217,13 +227,18 @@ edges through the scene; it is not used.
 - ✅ On a complete three-chapter take (`GS012266`–`GS032266`, 482.56 +
   482.56 + 352.60 s) the first `CameraOrientation` `STMP` of each chapter is
   the one before's plus that one's video length, to the microsecond (a gap
-  of 0.0000 s, twice).
+  of 0.0000 s, twice). The same on the four-chapter take `GS012270`–
+  `GS042270` (482.56 + 481.52 + 482.56 + 77.80 s), three times.
 - ✅ A full chapter at 5.6K is 482.56 s, 12064 frames at 25 fps: both full
-  chapters of `GS012266` (4 008 822 602 and 4 008 589 075 bytes), and the
-  five before `GS062269` by its clock (above). The two sizes differ while
-  the frames don't, so the camera ends a chapter by its length, not at an
-  exact byte count. ⚠️ Seen on one camera in one mode; the reader's 5.6K row
-  holds it (`GoproMode::chapterSec`).
+  chapters of `GS012266` (4 008 822 602 and 4 008 589 075 bytes),
+  `GS012270` and `GS032270`, and the five before `GS062269` by its clock
+  (above). That is 464 telemetry packets of 26 frames, and the camera ends a
+  chapter on a packet: `GS022270` stopped one packet early, at 12038
+  frames, 481.52 s (4 000 596 104 bytes), though its bit rate is the same
+  as its neighbours' (66.5 Mb/s) and the take goes on in `GS032270` with
+  no gap. ❓ Why that chapter is short. ⚠️ Seen on one camera in one mode;
+  the reader's 5.6K row holds the full length (`GoproMode::chapterSec`) and
+  counts a chapter within 2 s of it as full.
 - The reader opens a take from its earliest chapter beside it as one clip
   of parts (`findChapters`): the later chapters by name, each checked to be
   the same camera (serial) with the same streams, and placed by that
@@ -237,6 +252,9 @@ edges through the scene; it is not used.
   number); when the last chapter is a full one, the clip names the next
   (`mayContinueIn`), a guess, since nothing in the file says the take goes
   on. The motion is each chapter's own track joined (`JoinImuTracks`).
+  ✅ `camera_test` on `GS012270`: 1524.440 s in four chapters; with only
+  `GS01` and `GS02` beside each other, 964.080 s, which may go on in
+  `GS032270.360` (the short chapter counts as full).
   ✅ `camera_test` on `GS012266`: 1317.720 s, the IMU over 1317.799 s,
   strictly ordered; the picture reads on across the first chapter's end
   (482 520 → 482 560 ms). With one chapter missing (the others symlinked
@@ -252,8 +270,10 @@ edges through the scene; it is not used.
 ## 6. Global settings
 
 The global settings are one GPMF block in `moov/udta/GPMF` ✅ (our parse;
-the reader reads `PMOD` from it). On all six files, the same but for
-nothing that matters here:
+the reader reads `PMOD` from it). On all six files and the four of
+`GS0n2270`, the same but for nothing that matters here (`GS0n2270`'s
+differs from `GS012266`'s in one key only, `PVUL`: `"R"` there, `"F"` on
+`GS012266`; ❓ not in GoPro's documentation):
 
 - ✅ `PMOD = [32, 1408, 1376]` (§2). ❓ Not in GoPro's documentation.
 - ✅ `PRJT = "EACO"` in the `.360`, `"FSFB"` in the `.LRV`: the cube and
@@ -293,7 +313,7 @@ layout, the IMU axes, the lag) checked on it.
 
 | Mode | Our clips | Status |
 |---|---|---|
-| 360 5.6K, 25 fps | `GS012267` (65 s), `GS012268` (58 s), `GS012266` (three chapters, 1317.7 s, opened as one clip), `GS062269` (chapter 6 alone); fw `H19.03.02.02.00`, GPS off | enough |
+| 360 5.6K, 25 fps | `GS012267` (65 s), `GS012268` (58 s), `GS012266` (three chapters, 1317.7 s, opened as one clip), `GS062269` (chapter 6 alone); fw `H19.03.02.02.00`, GPS off. `GS012270` (four chapters, 1524.4 s, its second a packet short; GPS on, no fix; on a kitefoil board, spray and drops on the lens) | enough |
 | 360 5.6K, 30 fps | — | wanted: the same layout and lag? |
 | 360 3K, 60 fps | — | **wanted**: its stream size, `PMOD`, the lag |
 | MAX2, any | — | **wanted**: model name, stream size, `PMOD`, axes |
@@ -303,7 +323,10 @@ layout, the IMU axes, the lag) checked on it.
 - ❓ `PMOD[1]` (§2), and whether `PMOD` changes with the mode (a 3K clip
   would say).
 - ❓ `fdsc`, the per-frame record track: not decoded.
-- ❓ `SROT`'s use, `ZFOV`, `RATE`, and what `CORI`'s convention is.
+- ❓ `SROT`'s use, `ZFOV`, `RATE`, `PVUL`, and what `CORI`'s convention is.
+- ❓ Why the camera ended `GS022270` a telemetry packet early (§5).
+- ❓ A take with a GPS fix: whether `GPS5` keeps its rate and what `GPSF`
+  and `GPSP` read then (§1).
 - ❓ The MAX2: nothing here has met one of its files.
 - ❓ Whether the two video streams are guaranteed frame-locked.
 
@@ -315,7 +338,8 @@ layout, the IMU axes, the lag) checked on it.
   stitch, the axes and lag against the picture's own turn, as §2 and §4
   describe.
 - GoPro, GPMF documentation (the framing, `TSMP`, `SCAL`, `SIUN`, `STNM`,
-  `CORI`, `IORI`, `GRAV`, `DISP`, `EISE`, `EISA`, `PRJT`, `SROT`, `GPS5`):
+  `CORI`, `IORI`, `GRAV`, `DISP`, `EISE`, `EISA`, `PRJT`, `SROT`, `GPS5`,
+  `GPSF`, `GPSP`, `GPSU`):
   <https://github.com/gopro/gpmf-parser/blob/main/README.md>
 - GoPro, MAX / HERO13 Black / MAX camera comparison (360 modes 5.6K30,
   3K60):

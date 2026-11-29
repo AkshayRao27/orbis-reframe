@@ -346,9 +346,13 @@ void findChapters(ClipMetadata& out, const orbiscore::InsvStreamInfo& s0, const 
     }
     // The last chapter as long as the camera writes one: the take may go on
     // in the next chapter's file, which isn't here (or isn't this take's).
+    // The camera ends a chapter on a whole telemetry packet (26 frames,
+    // 1.04 s at 25 fps), and has ended one a packet early (481.52 s, its
+    // neighbours 482.56 s); within two seconds of the length counts as full.
+    constexpr double kFullChapterSlackSec = 2.0;
     if (const Part& last = out.parts.back();
         mode.chapterSec > 0.0 && lastChapter < 99 &&
-        static_cast<double>(last.durationUs) * 1e-6 >= mode.chapterSec - 1.0)
+        static_cast<double>(last.durationUs) * 1e-6 >= mode.chapterSec - kFullChapterSlackSec)
         out.mayContinueIn = chapterPath(self, lastChapter + 1, ch->take).filename().string();
     if (out.parts.size() > 1) {
         const Part& last = out.parts.back();
@@ -887,7 +891,8 @@ std::optional<Thumbnail> GoproReader::readThumbnail(const std::string& path) con
                      err.c_str());
         return std::nullopt;
     }
-    // The .THM is the whole sphere, 2:1 equirect (704x352 on the MAX).
+    // The .THM is the two fisheye circles side by side (704x352 on the MAX),
+    // the .LRV's picture, shown as it is.
     return ThumbnailFromRgb(rgb);
 }
 

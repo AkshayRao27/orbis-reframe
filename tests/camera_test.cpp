@@ -1698,6 +1698,34 @@ void testGoproMissingChapters(const std::filesystem::path& first, const std::fil
     }
 }
 
+// A four-chapter take (GS012270-GS042270) whose second chapter the camera
+// ended a telemetry packet early: 12038 frames, not 12064. The take still
+// reads on through it; with only the first two chapters beside each other,
+// the short second one still counts as full, so the clip may go on in the
+// third.
+void testGoproShortChapter(const std::filesystem::path& first, const std::filesystem::path& dir)
+{
+    namespace fs = std::filesystem;
+    const auto clip = camera::ReadClipMetadata(first.string());
+    CHECK(clip && clip->parts.size() == 4);
+    if (clip && clip->parts.size() == 4) {
+        CHECK(std::llabs(clip->parts[1].durationUs - 481520000) < 1000);
+        CHECK(clip->parts[2].startUs == clip->parts[1].startUs + clip->parts[1].durationUs);
+        CHECK(std::llabs(clip->durationMs - 1524440) <= 1);
+        CHECK(clip->missingFirst.empty() && clip->mayContinueIn.empty());
+    }
+
+    const fs::path sub = dir / "gopro_short_chapter";
+    fs::create_directories(sub);
+    for (const char* name : {"GS012270.360", "GS022270.360"})
+        fs::create_symlink(fs::absolute(first.parent_path() / name), sub / name);
+    const auto two = camera::ReadClipMetadata((sub / "GS012270.360").string());
+    CHECK(two && two->parts.size() == 2 && std::llabs(two->durationMs - 964080) <= 1);
+    CHECK(two && two->mayContinueIn == "GS032270.360");
+    std::printf("  GoPro MAX take with a short chapter: %.3f s in 4 chapters\n",
+                clip ? clip->durationMs / 1000.0 : 0.0);
+}
+
 void testGoproMax(const std::filesystem::path& clip360, const std::filesystem::path& dir)
 {
     std::string err;
@@ -1903,6 +1931,18 @@ int main(int argc, char** argv)
         }
         else
             std::printf("  (GoPro MAX three-chapter take not here: skipped)\n");
+        std::filesystem::path shortTake;
+        std::error_code ec4;
+        for (std::filesystem::recursive_directory_iterator it(groot, ec4), end; !ec4 && it != end;
+             it.increment(ec4))
+            if (it->path().filename() == "GS012270.360") {
+                shortTake = it->path();
+                break;
+            }
+        if (!shortTake.empty())
+            testGoproShortChapter(shortTake, dir);
+        else
+            std::printf("  (GoPro MAX take with a short chapter not here: skipped)\n");
     }
     if (!g_failures)
         std::filesystem::remove_all(dir);
