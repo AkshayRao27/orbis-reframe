@@ -325,6 +325,18 @@ the post mention that role. Check that the post arrived
 (`gh run list --workflow announce.yml`); if it failed, fix the cause and
 `gh run rerun <run id>`.
 
+At the end of the notes, below the CHANGELOG section, add `### Known issues`
+when the release ships with any, then `### Contributors`: everyone outside
+the maintainer whose work is in the release, tagged by GitHub login
+(`@name`), with what they did and links to their pull requests and to the
+issues they reported that the release acts on. Find them with
+`git log vX..vY --format='%an <%ae>'` (and the `Co-authored-by` trailers),
+the pull requests merged since the last release (`gh pr list --state merged
+--search "merged:>DATE"`), and the issues closed since then. Credit people
+only, not AI tools named in trailers. These headings come after the
+highlights, so the announcement leaves them out and doesn't count them as
+features or fixes.
+
 ## 9. Afterwards
 
 - Close the issues and milestones the release finished, and note what was
