@@ -4,8 +4,8 @@ Effects change the look of a clip's picture after its colour. For now
 there are three: **Sharpen**, which makes edges and detail crisper, the
 **Vignette**, which makes the picture darker (or lighter) toward its edges
 and draws the eye to the middle, and **Grain**, the look of film; and a
-**colour look**: **Black & White**, or a LUT of your own. More are
-planned.
+**colour look**: **Black & White**, **Deep sky**, **Teal & orange**,
+**Faded film**, or a LUT of your own. More are planned.
 
 ![A clip with a vignette, the Effects tab, the clip's Effects section, and the ✦ on clips with an effect](images/effects.jpg)
 

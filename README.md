@@ -259,8 +259,10 @@ no closed-source dependencies.
   log footage (Insta360 I-Log; load the downloaded zip as it is) or a look.
   Log clips are recognised and ask for their LUT; HDR (HLG) clips are
   converted to normal video with the LUT that comes with the app.
-- **Effects** per clip, dragged on from the Effects tab: a vignette and
-  film grain so far, in the viewport and the export alike.
+- **Effects** per clip, dragged on from the Effects tab: sharpen, a
+  vignette, film grain and a colour look (Black & White, Deep sky, Teal &
+  orange, Faded film, or a LUT of your own), in the viewport and the export
+  alike.
 - Audio playback: level, mute and fades for every audio clip, a level and
   mute per track, and a mixer used in both playback and export.
 - Per-clip noise reduction: wind (a generic mode, and a motorcycle mode that

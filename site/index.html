@@ -163,7 +163,7 @@
 
 <header class="hero">
   <div class="wrap">
-    <span class="eyebrow">Linux · 360° video · Insta360 X5, X6, ONE X2 · Antigravity A1 · DJI Avata 360</span>
+    <span class="eyebrow">Linux · 360° video · Insta360 X5, X6, X4 Air, ONE X2 · Antigravity A1 · DJI Avata 360 · GoPro MAX</span>
     <h1>orbis-reframe</h1>
     <p class="tagline">The 360° camera video editor for Linux</p>
     <ul class="actions">
@@ -177,8 +177,8 @@
       stitching, gyro stabilization and, above all, <strong>reframing</strong>. You steer a
       virtual camera through the sphere over time and get a normal flat video out of a
       360° recording. It opens Insta360 <code>.insv</code> clips directly: the X5 fully, the X6,
-      ONE X2 and the Antigravity A1 drone experimentally; and the DJI Avata 360 drone's
-      <code>.OSV</code> clips experimentally too.</p>
+      X4 Air, ONE X2 and the Antigravity A1 drone experimentally; and the DJI Avata 360 drone's
+      <code>.OSV</code> clips and the GoPro MAX's <code>.360</code> clips experimentally too.</p>
     <ul class="tags">
       <li>Qt 6</li><li>Vulkan</li><li>FFmpeg + hardware encode</li><li>Wayland</li><li>No closed-source dependencies</li>
     </ul>
@@ -216,8 +216,8 @@
       <p>The <strong>X5</strong> is the camera it's built and tested on, and fully supported: every
         capture mode tried so far, I-Log through the camera maker's LUT, stabilization, lens guards
         and GPS. The <strong>X6</strong>,
-        <strong>ONE X2</strong> (5.7K), <strong>Antigravity A1</strong> (8K, 5.2K, 4K 100) and
-        <strong>DJI Avata 360</strong> (D-Log M through DJI's LUT) are experimental:
+        <strong>X4 Air</strong> (8K, 6K, 4K), <strong>ONE X2</strong> (5.7K), <strong>Antigravity A1</strong> (8K, 5.2K, 4K 100),
+        <strong>DJI Avata 360</strong> (D-Log M through DJI's LUT) and <strong>GoPro MAX</strong> (5.6K) are experimental:
         their clips open, stitch and export, tried on a contributor's or a few test clips;
         the <a href="https://github.com/Schabo/orbis-reframe#status-works-on-my-computer">README</a>
         says what's still unchecked on each. Have another 360 camera? Support for other Insta360,
@@ -312,10 +312,10 @@
         you'd expect from an editor: a multi-track timeline with trims, splits, speed and
         transitions, <strong>highlight marks</strong> from the camera and your own, a preview of
         each file before it goes on the timeline, picture in picture, titles, colour grading with LUTs for log and HDR
-        footage, <strong>effects</strong> (a vignette and film grain so far), undo and autosave. Everything is in the
+        footage, <strong>effects</strong> (sharpen, a vignette, film grain and colour looks), undo and autosave. Everything is in the
         <a href="manual/">user manual</a>.</p>
       <p style="margin-top:20px"><strong>Planned:</strong> more 360° cameras as sample clips come
-        in (Insta360 X4 and X3, DJI Osmo 360, GoPro MAX), a second 360° clip as an inset, more
+        in (Insta360 X4 and X3, DJI Osmo 360, GoPro MAX2), a second 360° clip as an inset, more
         effects, HDR export and video noise removal. Further out: face and object blur. The
         <a href="https://github.com/Schabo/orbis-reframe/blob/main/docs/roadmap.md">roadmap</a> has
         the details.</p>
@@ -331,9 +331,9 @@
         two lenses or read the camera's motion data. orbis-reframe does both and exports a normal
         flat video.</p>
       <h3>Which cameras work?</h3>
-      <p>The Insta360 X5 fully; the Insta360 X6, ONE X2, the Antigravity A1 drone and the
-        DJI Avata 360 drone experimentally. More 360° cameras follow as sample clips come in: Insta360 X4 and X3,
-        DJI Osmo 360 and GoPro MAX are planned.</p>
+      <p>The Insta360 X5 fully; the Insta360 X6, X4 Air and ONE X2, the Antigravity A1 drone, the
+        DJI Avata 360 drone and the GoPro MAX experimentally. More 360° cameras follow as sample clips come in: Insta360 X4 and X3,
+        DJI Osmo 360 and GoPro MAX2 are planned.</p>
       <h3>How do I open Insta360 <code>.insv</code> files on Linux?</h3>
       <p>Open the clip in orbis-reframe; it reads <code>.insv</code> files straight from the
         camera's card, both lenses and the motion and GPS data, without converting them first.</p>
@@ -353,8 +353,8 @@
   <section>
     <div class="wrap">
       <h2>Sources and thanks</h2>
-      <p>Everything about the cameras' file formats (Insta360 X5, X6, ONE X2, Antigravity A1,
-        DJI Avata 360) was
+      <p>Everything about the cameras' file formats (Insta360 X5, X6, X4 Air, ONE X2, Antigravity A1,
+        DJI Avata 360, GoPro MAX) was
         learned from <strong>interoperability documentation, published research and camera-produced
         files</strong>. No vendor's SDK or software was ever disassembled. The project's format notes mark every fact with where it came from and
         how well it's verified. We're grateful to these projects and people:</p>
