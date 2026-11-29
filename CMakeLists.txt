@@ -301,6 +301,14 @@ add_library(privacy_data STATIC
 target_include_directories(privacy_data PUBLIC src/privacy)
 target_link_libraries(privacy_data PUBLIC orbis-core::orbiscore)
 
+# --- gpu_choice: the one GPU the app runs on (src/core/GpuChoice) -- the
+# viewport, the decode / stitch device, the standalone stitcher, the VA-API
+# encoder and the plate scan all take it. Needs only Vulkan, so the headless
+# stitcher can link it.
+add_library(gpu_choice STATIC src/core/GpuChoice.h src/core/GpuChoice.cpp src/core/Log.h)
+target_include_directories(gpu_choice PUBLIC src/core)
+target_link_libraries(gpu_choice PUBLIC Vulkan::Vulkan)
+
 # --- render_gpu_stitch: headless Vulkan compute port of the lib/orbis-core/ CPU
 # fisheye->equirect stitch. Its own
 # VkInstance/VkDevice so it works from a CLI tool or inside the Qt app. Links
@@ -916,6 +924,12 @@ foreach(model_test clip_item_test timeline_test timeline_tracks_test stabilizati
 endforeach()
 # Makes its test zips with zlib.
 target_link_libraries(zip_reader_test PRIVATE zip_reader ZLIB::ZLIB)
+
+# The GPU choice's ranking on made-up device lists, and the real one on
+# whatever this machine has.
+add_executable(gpu_choice_test tests/gpu_choice_test.cpp)
+target_link_libraries(gpu_choice_test PRIVATE gpu_choice)
+add_test(NAME gpu_choice_test COMMAND gpu_choice_test)
 
 # The sound output on miniaudio's null device: pulls arrive, start / stop /
 # reopen, the clock. No sound server needed.
