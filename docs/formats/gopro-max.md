@@ -313,7 +313,7 @@ layout, the IMU axes, the lag) checked on it.
 
 | Mode | Our clips | Status |
 |---|---|---|
-| 360 5.6K, 25 fps | `GS012267` (65 s), `GS012268` (58 s), `GS012266` (three chapters, 1317.7 s, opened as one clip), `GS062269` (chapter 6 alone); fw `H19.03.02.02.00`, GPS off. `GS012270` (four chapters, 1524.4 s, its second a packet short; GPS on, no fix | enough |
+| 360 5.6K, 25 fps | `GS012267` (65 s), `GS012268` (58 s), `GS012266` (three chapters, 1317.7 s, opened as one clip), `GS062269` (chapter 6 alone); fw `H19.03.02.02.00`, GPS off. `GS012270` (four chapters, 1524.4 s, its second a packet short; GPS on, no fix) | enough |
 | 360 5.6K, 30 fps | — | wanted: the same layout and lag? |
 | 360 3K, 60 fps | — | **wanted**: its stream size, `PMOD`, the lag |
 | MAX2, any | — | **wanted**: model name, stream size, `PMOD`, axes |
