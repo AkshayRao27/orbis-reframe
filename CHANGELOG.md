@@ -1,3 +1,124 @@
+## v0.11.0 (2026-11-29)
+
+### Feat
+
+- **ui**: pick the graphics card under View > Graphics card
+- **render**: one GPU choice for the whole app
+- **insv**: a GoPro MAX take with a chapter missing leaves a gap or names the file
+- **insv**: a GoPro MAX take in chapters opens as one clip
+- **insv**: the X4 Air gets its own row in the Insta360 model table
+- **ui**: media information shows a GoPro MAX clip's cube strips
+- **ui**: the Stitching panel greyed out for a clip the camera stitched
+- **stitch**: GoPro MAX stitched from its cubemap, on the GPU
+- **core**: GoPro MAX reader — EAC streams, GPMF IMU, .THM/.LRV siblings
+- **core**: GPMF telemetry parser and measured GoPro MAX format notes
+- **timeline**: paste keyframes from the clip menu
+- **timeline**: copy and paste a selection of keyframes
+- **timeline**: copy a reframe keyframe and paste it at another time
+- **ui**: add media removal shortcuts
+- **ui**: remove the camera's proxy and backup files with the clip
+- **ui**: remove media files from the file system
+- **ui**: remember the window size between starts
+- **ui**: a clip from an untested camera says so when it's added
+- **stitch**: a new X5 clip starts with the lens guards the camera recorded
+- **stitch**: an X5 photo series stitches with the lens guard set
+- **stab**: a series of Interval photos is levelled photo by photo
+- **insv**: an X5 Interval photo series opens and exports as one clip
+- **core**: a clip in parts opens its files as it reaches them, and plays stills
+- **ui**: the media pool hides the cameras' backup audio files
+- **ui**: Ctrl+wheel zoom on media and project cards, a grid media view
+- **core**: three more built-in colour looks
+- **timeline**: an overlay clip's look keys in a lane, selected and deleted
+- **timeline**: select a stretch of reframe keys in a clip's lane and delete it
+- **ui**: a Sharpen tile in the Effects tab and its settings
+- **render**: draw a clip's sharpen on every render path
+- **core**: sharpen, an unsharp mask on the luma
+- **ui**: colour looks in the Effects tab and the clip's Effects section
+- **render**: draw a clip's colour look on every render path
+- **core**: a clip's colour look, and Black & White built in
+- **playback**: offer the preview files when a clip plays slowly
+- **playback**: play from the camera's preview files
+- **core**: map each lens in the camera's preview file
+- **insv**: name the Avata 360's modes 8K, 6K and 4K
+
+### Fix
+
+- **ui**: a restart for the graphics card leaves no file of the old process open
+- **render**: a laptop with two GPUs runs everything on the one that decodes
+- **insv**: a GoPro MAX chapter goes to the clip that takes it in
+- **insv**: the X4 Air reads its lens calibration its own way
+- **insv**: a camera filmed in a mode we haven't measured says it's untested
+- **ui**: Delete in the Media tab removes its files, not the timeline's
+- **stitch**: the GoPro MAX cross-fade spans the overlap, not twice it
+- **core**: walk GPMF by GoPro's documented framing
+- **insv**: line the GoPro MAX's picture up 10 ms later on the gyro
+- **insv**: the GoPro MAX gyro's axis map, measured from the picture
+- **timeline**: address the keyframe paste review
+- **ui**: keep the file actions disabled for media on the timeline
+- **ui**: address the media removal review
+- **stitch**: the seam fit sees lenses a degree apart and drops a fit that doesn't help
+- **ui**: keep the window's normal size across a maximized close
+- **build**: build the bench's shift matrix without Mat_<<
+- **insv**: a camera without its own row stitches with no X5-only corrections
+- **ui**: the Reframe fields stay put while you edit them during playback
+- **ui**: a project opens in one window at a time
+- **core**: a recovery file says which save it was made from
+- **core**: undo keeps measured sync, seam and lens colour
+- **stitch**: an X5 photo series stitches with lens 1 placed for photos
+- **stitch**: a photo series' lens colour is measured
+- **stitch**: a photo series' seam is measured on photos from all of it
+- **stitch**: seam fits stored on the X5's old lens model are measured again
+- **stitch**: read each X5 lens's radial model from the other lens's place
+- **insv**: a clip's parts follow on to the millisecond
+- **ui**: a file's first preview stitches with its own lens-guard profiles
+- **ui**: a letter typed in a number field reaches its shortcut
+- **playback**: an inset that fails to read a frame tries it again
+- **core**: a DJI clip whose metadata can't be read says so
+- **build**: the app builds without OpenCV again, and CI checks it
+- **build**: the tests that call FFmpeg compile against the FFmpeg they link
+- **build**: FFmpeg 7.1 is required, and the install hint is complete
+- **build**: a new shader include rebuilds the shaders that use it
+- **ui**: a file replaced in place shows the new file's facts
+- **ui**: an import that lands during New or Open project is asked about
+- **ui**: an import for one project leaves nothing behind in the next
+- **ui**: a measurement for one project never lands in the next
+- **ui**: a clip opened from the file manager keeps its take's files
+- **playback**: an emptied timeline stops playing
+- **timeline**: a held drag follows its clip through model changes
+- **stitch**: size a kept lens pair by its stream's real picture
+- **stitch**: hand FFmpeg the lens frames' real last access
+- **stitch**: a GPU stitch that doesn't finish in time is not taken as done
+- **stitch**: pair the two lenses' frames by time, not by position
+- **export**: never write over a source, and fail cleanly on write errors
+- **playback**: a crossfade's layer reads on past a frame too busy to blur
+- **stitch**: overlapping privacy blurs never weaken each other
+- **stitch**: seeks and resumes find frames by exact time
+- **export**: pick overlay and transition pictures in exact time
+- **export**: conform the main clip in exact time, not rounded ms
+- **stitch**: a read error before an exact seek's target fails the seek
+- **playback**: a seek that fails is retried, never read on from before it
+- **core**: a frame that fails to convert is an error, not a blank picture
+- **core**: a decoder allocation that fails is an error, not a crash
+- **export**: a flat clip's failed rewind is an error, not frame 0
+- **export**: report read and decode errors instead of ending the clip
+- **privacy**: blur up to 256 regions in a frame, never only some of them
+- **stitch**: take the shared queue's lock from the start of adoption
+- **ui**: the media grid adds on a double-click, not a click
+- **stitch**: allow the copy writes the stitch makes into its buffers
+- **playback**: a crossfade's layer keeps the source playback lends it
+- **ui**: the keypad's Enter adds from the lists again
+- **ui**: adding is a double-click, not a click, whatever the desktop says
+- **ui**: Media information shows the preview file for DJI clips too
+
+### Refactor
+
+- **insv**: the GoPro cube layout, IMU axes and lag as the reader's data
+
+### Perf
+
+- **playback**: a series of photos plays at about ten photos a second
+- **ui**: read media pictures again once the wheel settles, and only bigger
+
 ## v0.10.1 (2026-11-16)
 
 ### Fix
