@@ -70,6 +70,7 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPointer>
+#include <QProgressDialog>
 #include <QProxyStyle>
 #include <QPushButton>
 #include <QScrollBar>
@@ -330,12 +331,64 @@ template <typename F> bool waitFor(F done, int ms = 5000)
     return true;
 }
 
+// whenDialog() calls still waiting for their dialog, or answering it.
+int g_dialogAnswers = 0;
+
+// A dialog the test didn't expect: printed as a failure and closed, so the
+// code blocked in its exec() goes on.
+void failDialog(QWidget *modal, const char *what)
+{
+    const auto *box = qobject_cast<QMessageBox *>(modal);
+    std::printf("FAIL  %s: %s\n", what,
+                box ? qPrintable(box->text()) : qPrintable(modal->windowTitle()));
+    ++g_failures;
+    // A message box without an escape button ignores close().
+    if (auto *dialog = qobject_cast<QDialog *>(modal))
+        dialog->reject();
+    else
+        modal->close();
+}
+
+// For the whole run: a modal dialog that is up for a few seconds while no
+// whenDialog() waits for one has nobody to answer it -- an error box after
+// an answered file dialog, say -- and would hold the test until ctest's
+// timeout. It fails and is closed instead. A progress dialog is the app at
+// work, not a question; whatever waits for the work times out on its own.
+void watchUnansweredDialogs()
+{
+    struct State {
+        QPointer<QWidget> modal;
+        QElapsedTimer up;
+    };
+    auto state = std::make_shared<State>();
+    auto *timer = new QTimer(qApp);
+    timer->setInterval(100);
+    QObject::connect(timer, &QTimer::timeout, [state] {
+        QWidget *modal = QApplication::activeModalWidget();
+        if (!modal || g_dialogAnswers > 0 || qobject_cast<QProgressDialog *>(modal)) {
+            state->modal = nullptr;
+            return;
+        }
+        if (state->modal != modal) {
+            state->modal = modal;
+            state->up.start();
+            return;
+        }
+        if (state->up.elapsed() >= 3000) {
+            state->modal = nullptr;
+            failDialog(modal, "unanswered dialog");
+        }
+    });
+    timer->start();
+}
+
 // Answers the next modal dialog (a file dialog, a message box, one of ours)
 // with `fn` once it is up -- the code that opens it is blocked in exec().
 // Gives up after a few seconds, so a dialog that never comes fails the check
 // that follows instead of hanging the test.
 void whenDialog(std::function<void(QWidget *)> fn)
 {
+    ++g_dialogAnswers;
     auto *timer = new QTimer;
     auto *elapsed = new QElapsedTimer;
     elapsed->start();
@@ -353,6 +406,8 @@ void whenDialog(std::function<void(QWidget *)> fn)
             std::printf("FAIL  no dialog came up\n");
             ++g_failures;
         }
+        // After fn: its dialog is up until fn has answered it.
+        --g_dialogAnswers;
     });
     timer->start();
 }
@@ -385,13 +440,8 @@ void failOnDialog(int ms)
     elapsed->start();
     timer->setInterval(20);
     QObject::connect(timer, &QTimer::timeout, [timer, elapsed, ms] {
-        if (QWidget *modal = QApplication::activeModalWidget()) {
-            const auto *box = qobject_cast<QMessageBox *>(modal);
-            std::printf("FAIL  unexpected dialog: %s\n",
-                        box ? qPrintable(box->text()) : qPrintable(modal->windowTitle()));
-            ++g_failures;
-            modal->close();
-        }
+        if (QWidget *modal = QApplication::activeModalWidget())
+            failDialog(modal, "unexpected dialog");
         if (elapsed->elapsed() < ms)
             return;
         timer->stop();
@@ -4739,6 +4789,7 @@ int main(int argc, char **argv)
     std::setlocale(LC_NUMERIC, "C");
     QApplication::setApplicationName(QStringLiteral("orbis-reframe"));
     theme::apply(app, theme::themes().first());
+    watchUnansweredDialogs();
 
     Ctx c;
     c.dir = home.path();
