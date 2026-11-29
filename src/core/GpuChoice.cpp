@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <tuple>
 
 namespace core {
@@ -126,9 +127,13 @@ std::vector<VkPhysicalDevice> physicalDevices(VkInstance instance)
     return devs;
 }
 
+std::mutex g_preferenceMx;
+bool g_hasPreference = false;   // guarded by g_preferenceMx
+GpuPreference g_preference;     // guarded by g_preferenceMx
+bool g_chosen = false;           // guarded by g_preferenceMx; gpuChoice() has read the preference
+
 GpuChoice makeChoice()
 {
-    GpuChoice c;
     VkApplicationInfo app{};
     app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
     app.pApplicationName = "orbis-reframe-gpu-choice";
@@ -137,21 +142,31 @@ GpuChoice makeChoice()
     ici.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
     ici.pApplicationInfo = &app;
     VkInstance instance = VK_NULL_HANDLE;
-    if (vkCreateInstance(&ici, nullptr, &instance) != VK_SUCCESS) {
-        std::fprintf(stderr, "[gpu] Vulkan couldn't be started; no GPU chosen\n");
-        return c;
-    }
-    c.gpus = listGpus(instance);
-    vkDestroyInstance(instance, nullptr);
-
-    c.overrideVariable = gpuOverrideVariable();
-    if (c.overrideVariable) {
-        for (int i = 0; i < static_cast<int>(c.gpus.size()); ++i)
-            c.order.push_back(i);
+    std::vector<GpuInfo> gpus;
+    if (vkCreateInstance(&ici, nullptr, &instance) == VK_SUCCESS) {
+        gpus = listGpus(instance);
+        vkDestroyInstance(instance, nullptr);
     } else {
-        c.order = rankGpus(c.gpus);
+        std::fprintf(stderr, "[gpu] Vulkan couldn't be started; no GPU chosen\n");
     }
+    GpuPreference preference;
+    bool hasPreference = false;
+    {
+        std::lock_guard<std::mutex> lk(g_preferenceMx);
+        g_chosen = true;
+        hasPreference = g_hasPreference;
+        preference = g_preference;
+    }
+    GpuChoice c = chooseGpu(std::move(gpus), hasPreference ? &preference : nullptr,
+                            gpuOverrideVariable());
 
+    if (c.preferenceMissing)
+        std::fprintf(stderr, "[gpu] the graphics card picked in the settings, %s, isn't here\n",
+                     c.preferenceName.c_str());
+    else if (hasPreference && c.overrideVariable)
+        std::fprintf(stderr, "[gpu] %s is set: the graphics card picked in the settings (%s) "
+                             "waits\n",
+                     c.overrideVariable, c.preferenceName.c_str());
     const GpuInfo* best = c.best();
     if (!best) {
         std::fprintf(stderr, "[gpu] Vulkan lists no GPU\n");
@@ -160,10 +175,12 @@ GpuChoice makeChoice()
     const auto realGpus = std::count_if(c.gpus.begin(), c.gpus.end(), [](const GpuInfo& g) {
         return g.kind != GpuKind::Processor;
     });
-    if (realGpus < 2 && !c.overrideVariable && !log::Verbose())
+    if (realGpus < 2 && !c.overrideVariable && !c.preferred && !log::Verbose())
         return c;
     std::string why;
-    if (c.overrideVariable)
+    if (c.preferred)
+        why = "picked in the settings";
+    else if (c.overrideVariable)
         why = std::string("the first one listed, as ") + c.overrideVariable + " asks";
     else if (best->decodeH265 || best->decodeH264)
         why = best->kind == GpuKind::Discrete ? "decodes video, discrete"
@@ -191,6 +208,67 @@ std::vector<int> rankGpus(const std::vector<GpuInfo>& gpus)
     };
     std::sort(order.begin(), order.end(), [&key](int a, int b) { return key(a) < key(b); });
     return order;
+}
+
+GpuPreference preferenceFor(const GpuInfo& gpu)
+{
+    return {gpu.uuid, gpu.vendorId, gpu.deviceId, gpu.name};
+}
+
+int findGpu(const std::vector<GpuInfo>& gpus, const GpuPreference& p)
+{
+    for (int i = 0; i < static_cast<int>(gpus.size()); ++i)
+        if (gpus[i].uuid == p.uuid)
+            return i;
+    int found = -1;
+    for (int i = 0; i < static_cast<int>(gpus.size()); ++i) {
+        const GpuInfo& g = gpus[i];
+        if (g.vendorId == p.vendorId && g.deviceId == p.deviceId && g.name == p.name) {
+            if (found >= 0)
+                return -1; // two alike: can't tell which was picked
+            found = i;
+        }
+    }
+    return found;
+}
+
+GpuChoice chooseGpu(std::vector<GpuInfo> gpus, const GpuPreference* preferred,
+                    const char* overrideVariable)
+{
+    GpuChoice c;
+    c.gpus = std::move(gpus);
+    c.overrideVariable = overrideVariable;
+    if (preferred)
+        c.preferenceName = preferred->name;
+    if (overrideVariable) {
+        for (int i = 0; i < static_cast<int>(c.gpus.size()); ++i)
+            c.order.push_back(i);
+        return c;
+    }
+    c.order = rankGpus(c.gpus);
+    if (!preferred)
+        return c;
+    const int at = findGpu(c.gpus, *preferred);
+    if (at < 0) {
+        c.preferenceMissing = true;
+        return c;
+    }
+    c.order.erase(std::find(c.order.begin(), c.order.end(), at));
+    c.order.insert(c.order.begin(), at);
+    c.preferred = true;
+    return c;
+}
+
+void setPreferredGpu(const GpuPreference& preferred)
+{
+    std::lock_guard<std::mutex> lk(g_preferenceMx);
+    if (g_chosen) {
+        std::fprintf(stderr, "[gpu] the GPU was already chosen; %s waits for the next start\n",
+                     preferred.name.c_str());
+        return;
+    }
+    g_preference = preferred;
+    g_hasPreference = true;
 }
 
 const char* gpuOverrideVariable()

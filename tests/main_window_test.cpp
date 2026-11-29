@@ -17,6 +17,7 @@
 #include "ClipFactsCache.h"
 #include "ClipMeasurements.h"
 #include "ClipMetadata.h"
+#include "GpuSetting.h"
 #include "MainWindow.h"
 #include "MediaImporter.h"
 #include "MediaRemoval.h"
@@ -64,6 +65,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
 #include <QMimeData>
 #include <QMessageBox>
 #include <QPlainTextEdit>
@@ -573,6 +575,40 @@ void startWindow(MainWindow &window)
 
 // The first start has no saved size. The offscreen platform does not clamp
 // resize() before the window is shown.
+// View ▸ Graphics card: the saved GPU reads back as it was saved (a name
+// with a comma, which an INI file would split), as plain text in the file;
+// Automatic and an unreadable value are no GPU. The menu is there with
+// Automatic checked.
+void testGpuSetting()
+{
+    core::GpuInfo gpu;
+    gpu.name = "llvmpipe (LLVM 21.1.8, 256 bits)";
+    gpu.vendorId = 0x10005;
+    gpu.deviceId = 0x2f04;
+    for (size_t i = 0; i < gpu.uuid.size(); ++i)
+        gpu.uuid[i] = static_cast<uint8_t>(0xa0 + i);
+    gpusetting::save(nullptr);
+    CHECK(!gpusetting::saved());
+    gpusetting::save(&gpu);
+    const auto back = gpusetting::saved();
+    CHECK(back && back->uuid == gpu.uuid && back->vendorId == gpu.vendorId &&
+          back->deviceId == gpu.deviceId && back->name == gpu.name);
+    QSettings settings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"));
+    CHECK(settings.value(QStringLiteral("gpu/uuid")).toString() ==
+          QStringLiteral("a0a1a2a3a4a5a6a7a8a9aaabacadaeaf"));
+    settings.setValue(QStringLiteral("gpu/uuid"), QStringLiteral("not hex"));
+    settings.sync();
+    CHECK(!gpusetting::saved());
+    gpusetting::save(nullptr);
+    CHECK(!QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
+               .contains(QStringLiteral("gpu/uuid")));
+
+    MainWindow w(nullptr, standIns());
+    auto *automatic = w.findChild<QAction *>(QStringLiteral("gpuAutomaticAction"));
+    CHECK(automatic && automatic->isChecked());
+    CHECK(w.findChild<QMenu *>(QStringLiteral("graphicsCardMenu")));
+}
+
 void testFirstStartSize()
 {
     clearWindowSettings();
@@ -4810,6 +4846,7 @@ int main(int argc, char **argv)
         }
     }
     testWindowGeometry(c);
+    testGpuSetting();
 
     if (g_failures == 0)
         std::printf("main_window_test: all checks passed\n");

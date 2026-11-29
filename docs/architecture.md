@@ -294,9 +294,9 @@ A project is one `.orp` file (JSON), written by `core/Project`.
   copied into the clip, so the project stitches the same on another
   computer and doesn't change when the camera is calibrated again.
 
-App-wide settings (theme, last folders, window layout) live in the app's
-settings, not the project. The test is: would a second person opening the
-project expect to see it? Then it's in the project.
+App-wide settings (theme, last folders, window layout, the graphics card)
+live in the app's settings, not the project. The test is: would a second
+person opening the project expect to see it? Then it's in the project.
 
 ## Cameras
 

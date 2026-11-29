@@ -134,6 +134,20 @@ void showStartupWarning(QWidget *parent, bool decodeMissing, bool encoderMissing
 {
     const QStringList hidden = settings().value(kHiddenKey).toStringList();
     QStringList ids, texts;
+    // First: it may be why the two below come up.
+    const core::GpuChoice &choice = core::gpuChoice();
+    if (choice.preferenceMissing && !hidden.contains(QStringLiteral("gpu-missing"))) {
+        ids << QStringLiteral("gpu-missing");
+        const core::GpuInfo *gpu = choice.best();
+        texts << (gpu ? tr("The graphics card picked under View ▸ Graphics card, %1, isn't "
+                           "there, so orbis-reframe runs on %2, the one it picks itself. Pick "
+                           "another card there, or Automatic.")
+                            .arg(QString::fromStdString(choice.preferenceName),
+                                 QString::fromStdString(gpu->name))
+                      : tr("The graphics card picked under View ▸ Graphics card, %1, isn't "
+                           "there.")
+                            .arg(QString::fromStdString(choice.preferenceName)));
+    }
     if (decodeMissing && !hidden.contains(QStringLiteral("gpu-decode"))) {
         ids << QStringLiteral("gpu-decode");
         texts << gpuDecodeMissingText();

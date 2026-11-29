@@ -1,7 +1,7 @@
 // The GPU choice (src/core/GpuChoice): the ranking on made-up device lists
-// -- the laptops it's for and the machines it mustn't change -- the
-// environment variables that keep the loader's order, and the real choice on
-// whatever this machine has.
+// -- the laptops it's for and the machines it mustn't change -- the user's
+// GPU over it, the environment variables that keep the loader's order, and
+// the real choice on whatever this machine has.
 
 #include "GpuChoice.h"
 
@@ -70,6 +70,69 @@ void testRanking()
     CHECK(core::rankGpus({}).empty());
 }
 
+core::GpuInfo withId(core::GpuInfo g, uint8_t uuidByte, uint32_t vendor, uint32_t device)
+{
+    g.uuid.fill(uuidByte);
+    g.vendorId = vendor;
+    g.deviceId = device;
+    return g;
+}
+
+// The user's GPU (View > Graphics card) over the ranking, the environment
+// over the user's GPU, and a saved GPU that's gone.
+void testPreference()
+{
+    using V = std::vector<int>;
+    const std::vector<GpuInfo> laptop = {
+        withId(gpu("Intel ADL GT2", kIntegrated, false, false), 1, 0x8086, 0x46a6),
+        withId(gpu("RTX 3050 Laptop", kDiscrete, true, true), 2, 0x10de, 0x25a2),
+        withId(gpu("llvmpipe", kCpu, false, false), 3, 0x10005, 0)};
+    const core::GpuPreference intel = core::preferenceFor(laptop[0]);
+
+    core::GpuChoice c = core::chooseGpu(laptop, nullptr, nullptr);
+    CHECK(c.order == (V{1, 0, 2}) && !c.preferred && !c.preferenceMissing);
+
+    c = core::chooseGpu(laptop, &intel, nullptr);
+    CHECK(c.order == (V{0, 1, 2}) && c.preferred && !c.preferenceMissing);
+    CHECK(c.preferenceName == "Intel ADL GT2");
+
+    // A variable picks by hand for this run: the loader's order, the saved
+    // GPU waits (and isn't missing).
+    c = core::chooseGpu(laptop, &intel, "DRI_PRIME");
+    CHECK(c.order == (V{0, 1, 2}) && !c.preferred && !c.preferenceMissing);
+    const core::GpuPreference nvidia = core::preferenceFor(laptop[1]);
+    c = core::chooseGpu(laptop, &nvidia, "DRI_PRIME");
+    CHECK(c.bestIndex() == 0 && !c.preferred);
+
+    // Gone (an external GPU unplugged): the ranking's choice, said.
+    core::GpuPreference gone = nvidia;
+    gone.uuid.fill(9);
+    gone.deviceId = 0x2684;
+    gone.name = "RTX 4090";
+    c = core::chooseGpu(laptop, &gone, nullptr);
+    CHECK(c.order == (V{1, 0, 2}) && !c.preferred && c.preferenceMissing);
+
+    // A driver update changed the UUID: found by vendor, device and name.
+    core::GpuPreference moved = nvidia;
+    moved.uuid.fill(7);
+    CHECK(core::findGpu(laptop, moved) == 1);
+    c = core::chooseGpu(laptop, &moved, nullptr);
+    CHECK(c.bestIndex() == 1 && c.preferred);
+    // ... unless two cards are alike: then which one was picked is unknown.
+    const std::vector<GpuInfo> twins = {withId(gpu("RX 7600", kDiscrete, true, true), 4, 0x1002, 0x7480),
+                                        withId(gpu("RX 7600", kDiscrete, true, true), 5, 0x1002, 0x7480)};
+    core::GpuPreference twin = core::preferenceFor(twins[1]);
+    CHECK(core::findGpu(twins, twin) == 1);
+    twin.uuid.fill(6);
+    CHECK(core::findGpu(twins, twin) == -1);
+    c = core::chooseGpu(twins, &twin, nullptr);
+    CHECK(c.bestIndex() == 0 && c.preferenceMissing);
+
+    // No GPU at all.
+    c = core::chooseGpu({}, &intel, nullptr);
+    CHECK(c.best() == nullptr && c.preferenceMissing);
+}
+
 void testOverride()
 {
     const char* vars[] = {"DRI_PRIME", "MESA_VK_DEVICE_SELECT", "__NV_PRIME_RENDER_OFFLOAD",
@@ -113,6 +176,7 @@ void testRealChoice()
 int main()
 {
     testRanking();
+    testPreference();
     testOverride();
     testRealChoice();
     if (g_failures) {

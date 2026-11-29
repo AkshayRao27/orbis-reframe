@@ -6,11 +6,13 @@
 #include <QSettings>
 #include <QLoggingCategory>
 #include <QMessageBox>
+#include <QProcess>
 #include <QTextDocument>
 #include <QVersionNumber>
 #include <QVulkanInstance>
 #include <QWidget>
 
+#include "GpuSetting.h"
 #include "MainWindow.h"
 #include "SmokeTest.h"
 #include "Theme.h"
@@ -154,6 +156,9 @@ int main(int argc, char *argv[])
                                       .value(QStringLiteral("ui/theme"))
                                       .toString()));
     app.installEventFilter(new ToolTipWrapper(&app));
+    // The graphics card picked under View ▸ Graphics card, before anything
+    // asks which GPU to run on (the viewport, the encoder probe below).
+    gpusetting::applyAtStartup();
 
     QVulkanInstance vulkanInstance;
     // 1.1: the viewport imports decoded lens frames from the decoder's device
@@ -211,23 +216,43 @@ int main(int argc, char *argv[])
     // doesn't hold up the window; the startup warning waits for it.
     exportpipe::probeHwEncodersInBackground();
 
-    MainWindow window(&vulkanInstance); // the size comes from the last close
+    // The window in a scope of its own: a restart (View ▸ Graphics card)
+    // starts the new orbis-reframe after it's gone, with the project's lock.
+    int exitCode = 0;
+    QStringList restartArgs;
+    bool restart = false;
+    {
+        MainWindow window(&vulkanInstance); // the size comes from the last close
 
-    // A path on the command line: a *.orp file loads that project, anything
-    // else is opened as a source clip. The open and the first stitch happen on
-    // the playback worker thread, so the window shows immediately with a
-    // "Buffering…" indicator until the first frame lands. Without one, the
-    // window starts on the project library.
-    if (argc > 1)
-        window.openPath(QString::fromLocal8Bit(argv[1]));
-    else
-        window.showLibrary();
+        // A path on the command line: a *.orp file loads that project, anything
+        // else is opened as a source clip. The open and the first stitch happen on
+        // the playback worker thread, so the window shows immediately with a
+        // "Buffering…" indicator until the first frame lands. Without one, the
+        // window starts on the project library.
+        if (argc > 1)
+            window.openPath(QString::fromLocal8Bit(argv[1]));
+        else
+            window.showLibrary();
 
-    window.show();
-    window.restoreStartupWindowState();
-    // The GPU smoke test (tests/release/gpu_smoke.sh) drives the app from a
-    // script; nothing of it exists without the variable.
-    if (!qEnvironmentVariableIsEmpty("ORBIS_SMOKE_TEST"))
-        new SmokeTest(&window, qEnvironmentVariable("ORBIS_SMOKE_TEST"), &app);
-    return app.exec();
+        window.show();
+        window.restoreStartupWindowState();
+        // The GPU smoke test (tests/release/gpu_smoke.sh) drives the app from a
+        // script; nothing of it exists without the variable.
+        if (!qEnvironmentVariableIsEmpty("ORBIS_SMOKE_TEST"))
+            new SmokeTest(&window, qEnvironmentVariable("ORBIS_SMOKE_TEST"), &app);
+        exitCode = app.exec();
+        restart = window.restartRequested();
+        restartArgs = window.restartArguments();
+    }
+    if (restart) {
+        // An AppImage's own path is its mount point's, gone once this
+        // process ends: start the AppImage file again instead.
+        const QString self = qEnvironmentVariableIsEmpty("APPIMAGE")
+                                 ? QCoreApplication::applicationFilePath()
+                                 : qEnvironmentVariable("APPIMAGE");
+        if (!QProcess::startDetached(self, restartArgs))
+            std::fprintf(stderr, "couldn't start orbis-reframe again (%s)\n",
+                         self.toLocal8Bit().constData());
+    }
+    return exitCode;
 }

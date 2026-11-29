@@ -62,11 +62,30 @@ std::vector<int> rankGpus(const std::vector<GpuInfo>& gpus);
 // the hand pick wins.
 const char* gpuOverrideVariable();
 
+// The GPU the user picked (View ▸ Graphics card), as the app saves it: the
+// UUID, and what finds the GPU again if a driver update changes its UUID.
+struct GpuPreference {
+    GpuUuid uuid{};
+    uint32_t vendorId = 0;
+    uint32_t deviceId = 0;
+    std::string name;
+};
+GpuPreference preferenceFor(const GpuInfo& gpu);
+
+// Where `p` is in `gpus`: the GPU with its UUID, else the one GPU with its
+// vendor, device ID and name; -1 when neither (or two alike) is there.
+int findGpu(const std::vector<GpuInfo>& gpus, const GpuPreference& p);
+
 struct GpuChoice {
     std::vector<GpuInfo> gpus; // the loader's order
     std::vector<int> order;    // best first; empty: no GPU
     // The loader's order kept because gpuOverrideVariable() was set.
     const char* overrideVariable = nullptr;
+    // The user's GPU is first (it's there, and no variable overrode it).
+    bool preferred = false;
+    // The user picked a GPU that isn't here: the ranking's choice instead.
+    bool preferenceMissing = false;
+    std::string preferenceName; // the user's GPU, when one is set
 
     // The chosen GPU, nullptr without one.
     const GpuInfo* best() const { return order.empty() ? nullptr : &gpus[order.front()]; }
@@ -75,7 +94,19 @@ struct GpuChoice {
     int bestIndex() const { return order.empty() ? -1 : order.front(); }
 };
 
-// The choice, made on first use from a short-lived Vulkan instance of its
+// The choice over `gpus` (the loader's order): with `overrideVariable` set,
+// the loader's order; else rankGpus(), with `preferred` (nullptr: none)
+// moved first when findGpu() finds it. Pure.
+GpuChoice chooseGpu(std::vector<GpuInfo> gpus, const GpuPreference* preferred,
+                    const char* overrideVariable);
+
+// The GPU the user picked, for gpuChoice() to take; the app calls it at
+// startup before anything asks for the choice. Too late after that (the
+// choice is made once): logged and ignored.
+void setPreferredGpu(const GpuPreference& preferred);
+
+// The choice (chooseGpu() over the GPUs Vulkan lists, the user's GPU and the
+// environment), made on first use from a short-lived Vulkan instance of its
 // own and kept for the process. Says which GPU it took and why on stderr
 // when there's more than one to take (with ORBIS_VERBOSE=1 always).
 // Thread-safe.

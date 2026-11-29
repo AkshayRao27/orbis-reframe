@@ -2,6 +2,7 @@
 #include "Theme.h"
 
 #include "AboutDialog.h"
+#include "GpuSetting.h"
 #include "ProjectLibraryPage.h"
 #include "SystemCheck.h"
 
@@ -2643,6 +2644,108 @@ void MainWindow::setupViewMenu()
         QSettings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"))
             .setValue(QStringLiteral("ui/theme"), id);
     });
+
+    setupGraphicsCardMenu(viewMenu);
+}
+
+void MainWindow::setupGraphicsCardMenu(QMenu *viewMenu)
+{
+    // Per user, like the theme, and on the start screen too. Checked is what
+    // the next start takes, which may not be what runs now.
+    QMenu *menu = viewMenu->addMenu(tr("&Graphics card"));
+    menu->setObjectName(QStringLiteral("graphicsCardMenu"));
+    menu->setToolTipsVisible(true);
+    const core::GpuChoice &choice = core::gpuChoice();
+    const std::optional<core::GpuPreference> saved = gpusetting::saved();
+    if (choice.overrideVariable) {
+        QAction *note = menu->addAction(
+            tr("This run: picked by %1").arg(QString::fromLatin1(choice.overrideVariable)));
+        note->setEnabled(false);
+        note->setToolTip(tr("The variable picks the graphics card while it's set; the choice "
+                            "below applies when orbis-reframe starts without it."));
+        menu->addSeparator();
+    }
+    auto *group = new QActionGroup(menu);
+    const core::GpuInfo *automatic = gpusetting::nextStartGpu(nullptr);
+    QAction *autoAction = menu->addAction(
+        automatic ? tr("&Automatic (%1)").arg(QString::fromStdString(automatic->name))
+                  : tr("&Automatic"));
+    autoAction->setObjectName(QStringLiteral("gpuAutomaticAction"));
+    autoAction->setToolTip(tr("The graphics card that decodes video, the dedicated one when "
+                              "two can."));
+    autoAction->setData(-1);
+    autoAction->setCheckable(true);
+    autoAction->setChecked(!saved);
+    group->addAction(autoAction);
+    menu->addSeparator();
+    const int savedAt = saved ? core::findGpu(choice.gpus, *saved) : -1;
+    for (int i = 0; i < static_cast<int>(choice.gpus.size()); ++i) {
+        const core::GpuInfo &g = choice.gpus[i];
+        // A processor standing in for a GPU (llvmpipe) is no choice to offer.
+        if (g.kind == core::GpuKind::Processor && i != savedAt)
+            continue;
+        QAction *a = menu->addAction(QString::fromStdString(core::describeGpu(g)));
+        a->setObjectName(QStringLiteral("gpuAction%1").arg(i));
+        a->setData(i);
+        a->setCheckable(true);
+        a->setChecked(i == savedAt);
+        group->addAction(a);
+    }
+    if (saved && savedAt < 0) {
+        // Picked before and not here now (unplugged, or another driver):
+        // kept until something else is picked.
+        QAction *a = menu->addAction(
+            tr("%1 (not found)").arg(QString::fromStdString(saved->name)));
+        a->setCheckable(true);
+        a->setChecked(true);
+        a->setEnabled(false);
+        group->addAction(a);
+    }
+    connect(group, &QActionGroup::triggered, this, &MainWindow::pickGraphicsCard);
+}
+
+void MainWindow::pickGraphicsCard(QAction *action)
+{
+    const core::GpuChoice &choice = core::gpuChoice();
+    const int i = action->data().toInt();
+    const core::GpuInfo *picked = i >= 0 && i < static_cast<int>(choice.gpus.size())
+                                      ? &choice.gpus[i]
+                                      : nullptr;
+    gpusetting::save(picked);
+    // The menu's "not found" entry has done its job once something is picked.
+    for (QAction *a : action->actionGroup()->actions())
+        if (!a->isEnabled() && a->isCheckable())
+            a->setVisible(false);
+
+    const std::optional<core::GpuPreference> pref =
+        picked ? std::optional(core::preferenceFor(*picked)) : std::nullopt;
+    const core::GpuInfo *next = gpusetting::nextStartGpu(pref ? &*pref : nullptr);
+    const core::GpuInfo *now = choice.best();
+    if (!next || (now && next->uuid == now->uuid))
+        return; // nothing changes at the next start
+    QMessageBox box(QMessageBox::Question, tr("Graphics card"),
+                    tr("orbis-reframe changes to %1 when it starts again.")
+                        .arg(QString::fromStdString(next->name)),
+                    QMessageBox::NoButton, this);
+    QPushButton *restart = box.addButton(tr("&Restart now"), QMessageBox::AcceptRole);
+    box.addButton(tr("&Later"), QMessageBox::RejectRole);
+    box.setDefaultButton(restart);
+    box.exec();
+    if (box.clickedButton() != restart)
+        return;
+    // close() asks about unsaved changes; Cancel there keeps the window and
+    // the restart waits for the next start.
+    m_restartRequested = true;
+    if (!close())
+        m_restartRequested = false;
+}
+
+QStringList MainWindow::restartArguments() const
+{
+    // The project open in the editor, if it has a file; else the start screen.
+    if (m_pages->currentWidget() == m_editorPage && !m_project->filePath().isEmpty())
+        return {m_project->filePath()};
+    return {};
 }
 
 void MainWindow::editProjectSettings()

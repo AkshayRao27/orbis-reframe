@@ -128,6 +128,11 @@ public:
     // window shown first, or it uses the maximized size as the size to return
     // to after de-maximizing.
     void restoreStartupWindowState();
+    // View ▸ Graphics card asked for a restart and the window closed for it:
+    // main() starts orbis-reframe again with restartArguments() once this
+    // window is gone (and with it the project's lock).
+    bool restartRequested() const { return m_restartRequested; }
+    QStringList restartArguments() const;
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -490,6 +495,10 @@ private:
     void setupKeyboardShortcuts();
     // View menu: the preview's stitch size.
     void setupViewMenu();
+    // View ▸ Graphics card (gpusetting): Automatic or one of the GPUs, from
+    // the next start, with an offer to restart now.
+    void setupGraphicsCardMenu(QMenu *viewMenu);
+    void pickGraphicsCard(QAction *action);
     void updatePreviewMenu(const stitch::PreviewStitchConfig &cfg);
     // The project's preview config as playback takes it: with the app's
     // View ▸ Play from preview files on top (not the project's: it doesn't
@@ -703,6 +712,7 @@ private:
     bool m_fullScreen = false;  // setFullScreenView()
     bool m_wasMaximized = false; // before full screen
     bool m_startMaximized = false; // saved state, applied after show()
+    bool m_restartRequested = false; // View ▸ Graphics card: Restart now
     // The window's size and place while it's neither maximized nor in full
     // screen; the next start applies them before a saved maximized state.
     QRect m_normalGeometry;
