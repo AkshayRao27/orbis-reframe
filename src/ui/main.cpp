@@ -250,7 +250,14 @@ int main(int argc, char *argv[])
         const QString self = qEnvironmentVariableIsEmpty("APPIMAGE")
                                  ? QCoreApplication::applicationFilePath()
                                  : qEnvironmentVariable("APPIMAGE");
-        if (!QProcess::startDetached(self, restartArgs))
+        QProcess next;
+        next.setProgram(self);
+        next.setArguments(restartArgs);
+        // Nothing of this process's open files: the AppImage runtime gives
+        // the app a descriptor on its mount, and one passed on would keep the
+        // old mount (and its runtime) alive as long as the new orbis-reframe.
+        next.setUnixProcessParameters(QProcess::UnixProcessFlag::CloseFileDescriptors);
+        if (!next.startDetached())
             std::fprintf(stderr, "couldn't start orbis-reframe again (%s)\n",
                          self.toLocal8Bit().constData());
     }
