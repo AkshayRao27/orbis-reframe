@@ -150,6 +150,80 @@ each is in its document in [`formats/`](formats/README.md).
 
 ## Planned, not scheduled
 
+- **Clip mode** (*maintainer*): cut clips out of a recording and export each one on its
+  own, without the timeline -- for footage that is only stitched,
+  reframed and stabilized here and edited further in another program.
+  Planned, not started.
+  - *A video's own settings.* Each 360° video in the **Media** tab has its
+    own stabilization and colour, saved in the project and undoable. Its
+    preview uses them (today it borrows the last timeline clip's
+    stabilization and shows no colour). A clip cut from the video, and the
+    video put on the timeline, start with a copy of them; changing them
+    later doesn't change clips already made.
+  - *Clips.* A clip is a whole clip as the timeline has them (`ClipItem`:
+    the source, its in and out, reframe keyframes and panes, stabilization,
+    colour, effects, privacy blur), kept in the project beside the
+    timeline, with a name (*<video> 1*, *<video> 2*, ..., renamable) and ids
+    of its own. Any number from one video, overlapping or not. A clip is in
+    the project from the moment it's started, and every edit to it is saved
+    and undoable like any other; nothing waits for a "save clip". The
+    project file gets the list of clips (older files load with none). The
+    measurements kept per file -- the sync fine-tune, seam correction, lens
+    colour, seam analysis -- serve every clip of a video, as they serve its
+    timeline clips. Reframe keys are in the video's own time already, so a
+    clip copies onto the timeline as it is.
+  - *In the Media tab* a video's clips are listed under it, folded or open;
+    selecting one opens it in the preview. Right-click a clip: **Edit**,
+    **Rename**, **Duplicate**, **Export...**, **Delete**, **Add to
+    timeline**; dragging one onto the timeline puts a copy there.
+    Right-click a video: **Create clips...**, which opens its preview. A
+    video with clips can't be removed from the project; a missing video's
+    clips are missing with it. The grid view shows a video's clips as tiles
+    after it, the video's tile with a fold arrow and the number of clips.
+  - *The preview is clip mode* -- not a mode beside it. Previewing a video
+    shows, in the timeline's place, the video on one track, its clips
+    under it (stacked where they overlap) and the selected clip's keyframe
+    lane. **Back to timeline** leaves it, as does `Esc` with no clip
+    selected; clicking that area no longer does.
+    - *Nothing selected* is the video: `Space` plays all of it, dragging
+      the view only looks around (no keys), and the settings sidebar edits
+      the video's own settings.
+    - *A clip selected* is that clip, and the playhead stays inside it:
+      `Space` plays to its out and stops there (and from its in again),
+      `Home` / `End` go to its in and out, and the player bar's progress
+      and time are the clip's, from 0:00, as in the exported file. The
+      picture is the clip as it exports; the settings sidebar edits it.
+      `Esc` goes back to the video.
+    - *Selecting*: a first click on a clip, or on the video's track,
+      selects it; the playhead stays where it is, or goes to the clip's in
+      if it was outside the clip. A second click on what's selected moves
+      the playhead there, and so does dragging along it. The ruler above
+      the tracks moves the playhead in one click (inside the selected
+      clip). Changing the selection while playing pauses.
+    - *Cutting*: `I` starts a clip at the playhead, running to the end of
+      the video, and selects it; playback goes on. `O` ends the selected
+      clip at the playhead, where playback then stops. `[` / `]` trim it
+      as on the timeline; dragging a clip's edge makes it longer or
+      shorter, the viewport showing the frame at the edge. `K`, `M` and
+      the other editing keys work on the selected clip as on the timeline.
+      `I` sets no keyframe: the view stays where it was, and the clip shows
+      as one without keyframes (◇, the **Reframe** section's warning) until
+      `K` sets one.
+  - *Export*: `Ctrl+E` (**File ▸ Export**) exports what is shown -- the
+    selected clip in a preview, otherwise the timeline -- and the dialog's
+    title says which. A clip renders as a one-clip timeline through the
+    existing export, so it comes out frame for frame as the same clip on
+    the timeline; the file is named after the clip, in the project's
+    `exports/`. The output settings (shape, size, frame rate) stay the
+    project's; a shape per clip (one vertical, one landscape) is planned
+    for later.
+  - *Not in a clip*: transitions, overlays, titles, gauges and extra audio
+    tracks; they belong to the timeline. Looping playback is a feature of
+    its own, not part of this.
+  - *Order*: (1) the video's own settings; (2) clips, the Media tab's list
+    and the preview's tracks and keys; (3) exporting a clip. Later: a
+    **Clips only** filter in the Media tab, the output shape per clip, and
+    exporting several clips at once (*Batch export*, below).
 - **Video effects** (*maintainer*), more of them: a library of effects in the left
   sidebar's **Effects** tab, dragged onto a clip and adjusted in the
   right sidebar. Built: the library, a clip's effects (`fx::ClipEffects`
@@ -348,7 +422,8 @@ each is in its document in [`formats/`](formats/README.md).
 - **Royalty-free music library**: an opt-in panel that searches a
   royalty-free catalogue and downloads tracks as ordinary local files -- the
   one allowed network feature.
-- **Batch export** / render queue.
+- **Batch export** / render queue: several exports one after another --
+  with *Clip mode* (above), the clips selected, one file each.
 - **360 clip as an inset**: a second 360 clip's own view as picture in
   picture.
 - **360 photos**: `.insp` photos as stills on the timeline, reframed with
