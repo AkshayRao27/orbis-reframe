@@ -150,7 +150,7 @@ each is in its document in [`formats/`](formats/README.md).
 
 ## Planned, not scheduled
 
-- **Clip mode** (*maintainer*): cut clips out of a recording and export each one on its
+- **Clip mode**: cut clips out of a recording and export each one on its
   own, without the timeline -- for footage that is only stitched,
   reframed and stabilized here and edited further in another program.
   Planned, not started.
@@ -163,7 +163,7 @@ each is in its document in [`formats/`](formats/README.md).
   - *Clips.* A clip is a whole clip as the timeline has them (`ClipItem`:
     the source, its in and out, reframe keyframes and panes, stabilization,
     colour, effects, privacy blur), kept in the project beside the
-    timeline, with a name (*<video> 1*, *<video> 2*, ..., renamable) and ids
+    timeline, with a name (*video 1*, *video 2*, ..., renamable) and ids
     of its own. Any number from one video, overlapping or not. A clip is in
     the project from the moment it's started, and every edit to it is saved
     and undoable like any other; nothing waits for a "save clip". The
