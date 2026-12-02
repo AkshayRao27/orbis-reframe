@@ -159,6 +159,13 @@ are. Your original files are never changed.
   export stops with the file's name and how far into it the reading
   failed, instead of finishing with that clip cut short. Copy a good file
   over it, or trim the clip to end a little before that point.
+- **A file shorter than its clip** (replaced by a shorter copy after the
+  clip was trimmed): an export stops with the clip's name and how many
+  frames the file came short, instead of moving everything after it on
+  the timeline earlier against its sound and overlays. Trim the clip's end
+  to where the file ends. A clip that ends within its last frame's time
+  (a 29.97 fps recording exported at 30 fps can come a frame short) holds
+  its last picture to its end.
 - **A clip in two files** (the Insta360 ONE X2 writes each lens of a 5.7K
   clip to its own file, `VID_…_00_…` and `VID_…_10_…`) needs both, in the
   same folder. The project remembers both; if either is gone, the clip is

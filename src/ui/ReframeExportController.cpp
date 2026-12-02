@@ -502,6 +502,49 @@ void ReframeExportController::run(const Request &req)
                 ++n;
             return n;
         };
+        // The last picture read, and writing it `reps` times. Kept so that the
+        // end of the clip can be held (below).
+        stitch::FlatFrame lastFlat;
+        stitch::Frame lastEq;
+        int64_t lastPtsUs = -1;
+        view::Pose lastPose;
+        float lastStab[9];
+        std::vector<exportpipe::PaneView> lastPanes;
+        bool lastPosed = false; // lastPose / lastStab / lastPanes are lastEq's
+        auto putLast = [&](int64_t reps) {
+            if (!gpuFlat && !lastPosed && reps > 0) {
+                checkDepth(false);
+                static constexpr float kIdentity[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+                std::copy(std::begin(kIdentity), std::end(kIdentity), lastStab);
+                lastPose = view::Pose{};
+                poseAt({lastEq.timestamp_ms, lastEq.timestamp_us}, lastPose, lastStab);
+                lastPanes = paneViews(c, req.outWidth, req.outHeight, lastEq.timestamp_ms, lastPose);
+                lastPosed = true;
+            }
+            for (int64_t r = 0; r < reps; ++r) {
+                ++outFrames;
+                bool added;
+                if (gpuFlat)
+                    added = lastFlat.p010 ? writer->addP010Frame(lastFlat.data.data(), lastFlat.width,
+                                                                 lastFlat.height, err)
+                                          : writer->addNv12Frame(lastFlat.data.data(), lastFlat.width,
+                                                                 lastFlat.height, err);
+                else
+                    added = lastPanes.empty()
+                                ? writer->addEquirectFrame(lastEq.rgba.data(), lastEq.width,
+                                                           lastEq.height, c.poseAt ? &lastPose : nullptr,
+                                                           c.stab ? lastStab : nullptr, gradeNext(), err)
+                                : writer->addEquirectPanes(lastEq.rgba.data(), lastEq.width,
+                                                           lastEq.height, lastPanes, fillRgba(c.split),
+                                                           c.stab ? lastStab : nullptr, gradeNext(), err);
+                if (!added || !feedAudio()) {
+                    failClip(QString::fromStdString(err));
+                    return false;
+                }
+            }
+            written += reps;
+            return true;
+        };
         while (written < frames[i]) {
             if (m_cancel.load(std::memory_order_relaxed)) {
                 cancelled = true;
@@ -521,19 +564,9 @@ void ReframeExportController::run(const Request &req)
                 }
                 if (ff.timestamp_ms + srcHalfMs < c.trimInMs)
                     continue; // straggler ahead of the in-point
-                const int64_t reps = repeatsFor(ff.timestamp_us);
                 checkDepth(ff.p010);
-                for (int64_t r = 0; r < reps; ++r) {
-                    ++outFrames;
-                    const bool added =
-                        ff.p010 ? writer->addP010Frame(ff.data.data(), ff.width, ff.height, err)
-                                : writer->addNv12Frame(ff.data.data(), ff.width, ff.height, err);
-                    if (!added || !feedAudio()) {
-                        failClip(QString::fromStdString(err));
-                        return;
-                    }
-                }
-                written += reps;
+                lastFlat = std::move(ff);
+                lastPtsUs = lastFlat.timestamp_us;
             } else {
                 stitch::Frame eq = src->ReadFrame();
                 if (eq.rgba.empty()) { // clean end-of-clip, or error
@@ -548,34 +581,41 @@ void ReframeExportController::run(const Request &req)
                 // drop any straggler still ahead of the in-point just in case.
                 if (eq.timestamp_ms + srcHalfMs < c.trimInMs)
                     continue;
-                const int64_t reps = repeatsFor(eq.timestamp_us);
-                if (reps == 0)
-                    continue; // dropped: skip the CPU reproject too
-                checkDepth(false);
-                view::Pose pose;
-                float stab[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
-                poseAt({eq.timestamp_ms, eq.timestamp_us}, pose, stab);
-                const std::vector<exportpipe::PaneView> panes =
-                    paneViews(c, req.outWidth, req.outHeight, eq.timestamp_ms, pose);
-                for (int64_t r = 0; r < reps; ++r) {
-                    ++outFrames;
-                    const bool added =
-                        panes.empty()
-                            ? writer->addEquirectFrame(eq.rgba.data(), eq.width, eq.height,
-                                                       c.poseAt ? &pose : nullptr,
-                                                       c.stab ? stab : nullptr, gradeNext(), err)
-                            : writer->addEquirectPanes(eq.rgba.data(), eq.width, eq.height, panes,
-                                                       fillRgba(c.split), c.stab ? stab : nullptr,
-                                                       gradeNext(), err);
-                    if (!added || !feedAudio()) {
-                        failClip(QString::fromStdString(err));
-                        return;
-                    }
-                }
-                written += reps;
+                lastEq = std::move(eq);
+                lastPtsUs = lastEq.timestamp_us;
+                lastPosed = false; // posed only when written: a dropped frame skips the CPU reproject
             }
+            if (!putLast(repeatsFor(lastPtsUs)))
+                return;
             if (frames[i] > 0)
                 emitPct(base + span * static_cast<double>(written) / frames[i], label);
+        }
+        // The file ended before the clip's span on the timeline did. Every
+        // later picture, overlay and sound is placed by the frames written,
+        // so the span is filled or the export fails -- never cut short.
+        // Filled when the frames missing fall within the last picture's own
+        // time (up to the next source frame, plus an output frame for the
+        // ms-rounded trim): a cadence the conform's nearest-frame rule rounds
+        // a frame short at the end (a 29.97 fps file into 30 fps).
+        if (!cancelled && written < frames[i]) {
+            const double srcFrameUs = 1e6 / (probe.fps > 0 ? probe.fps : req.fps);
+            const double holdUntilUs = lastPtsUs + srcFrameUs + outFrameMs * c.speed * 1000.0;
+            const int64_t missing = frames[i] - written;
+            if (lastPtsUs < 0 || targetSrcUs(frames[i] - 1) >= holdUntilUs) {
+                failClip(tr("the file ended %1 frames before the clip's end on the timeline "
+                            "(%2 of %3 frames). Was it replaced by a shorter file? Trim the "
+                            "clip's end to where the file ends.")
+                             .arg(missing)
+                             .arg(written)
+                             .arg(frames[i]));
+                return;
+            }
+            core::log::Info("[export] %s: the last picture held for %lld frame(s) to the "
+                            "clip's end\n",
+                            qPrintable(c.clipPath), static_cast<long long>(missing));
+            if (!putLast(missing))
+                return;
+            emitPct(base + span, label);
         }
         // After the frames: the GPU stitch can also give up part-way.
         const stitch::GpuFallback fb = src->GetGpuFallback();

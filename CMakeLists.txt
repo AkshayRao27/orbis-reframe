@@ -1024,6 +1024,15 @@ if(Qt6Test_FOUND)
         target_link_libraries(speed_export_test PRIVATE orbis_app test_media PkgConfig::FFMPEG)
         add_test(NAME speed_export_test COMMAND speed_export_test)
         set_tests_properties(speed_export_test PROPERTIES SKIP_RETURN_CODE 77)
+
+        # A 360 clip whose file ends early: its last picture held over a
+        # frame of rounding, the export failed past that. Needs a hardware
+        # encoder (77, skipped, without).
+        add_executable(export_end_test tests/export_end_test.cpp)
+        target_link_libraries(export_end_test PRIVATE orbis_app test_media PkgConfig::FFMPEG)
+        target_include_directories(export_end_test PRIVATE lib/orbis-core/tests)
+        add_test(NAME export_end_test COMMAND export_end_test)
+        set_tests_properties(export_end_test PROPERTIES SKIP_RETURN_CODE 77)
     endif()
 
     # The left sidebar and its Media tab (the media pool), found by
