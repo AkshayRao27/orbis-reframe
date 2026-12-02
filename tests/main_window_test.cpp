@@ -1282,6 +1282,31 @@ void testNavigationKeys(const Ctx &c)
     CHECK(waitFor([&] { return c.timelineWidget->playhead() == kClipMs + 1000; }));
 }
 
+// The editor's keys belong to the main window, not to every window of the
+// app: with a non-modal window in front, End and Space stay that window's
+// and Esc closes it. (With the focus in the viewport, an embedded window,
+// they still reach the main window -- not seen here: without Vulkan the
+// viewport never shows.)
+void testKeysStayInTheirWindow(const Ctx &c)
+{
+    key(c, Qt::Key_Home);
+    CHECK(waitFor([&] { return c.timelineWidget->playhead() == 0; }));
+    QDialog dialog(c.w);
+    dialog.setModal(false);
+    dialog.show();
+    CHECK(waitFor([&] { return QGuiApplication::focusWindow() == dialog.windowHandle(); }));
+    QTest::keyClick(dialog.windowHandle(), Qt::Key_End);
+    QTest::keyClick(dialog.windowHandle(), Qt::Key_Space);
+    QTest::qWait(200);
+    CHECK(c.timelineWidget->playhead() == 0);
+    QTest::keyClick(dialog.windowHandle(), Qt::Key_Escape);
+    CHECK(waitFor([&] { return !dialog.isVisible(); }));
+    key(c, Qt::Key_End); // the main window's again
+    CHECK(waitFor([&] { return c.timelineWidget->playhead() == c.timeline->totalDurationMs(); }));
+    key(c, Qt::Key_Home);
+    CHECK(waitFor([&] { return c.timelineWidget->playhead() == 0; }));
+}
+
 // A key a trim left on clip 1's trim-out (clip 2's first frame) is reached
 // with Shift+Down on clip 1's last frame, where K replaces it and Shift+K
 // deletes it -- not clip 2's.
@@ -4832,6 +4857,7 @@ int main(int argc, char **argv)
             testBlurRefused(c);
             testProxyOffer(c);
             testNavigationKeys(c);
+            testKeysStayInTheirWindow(c);
             testKeyOnTrimOut(c);
             testNumberFieldLetters(c);
             testKeyLaneDelete(c);

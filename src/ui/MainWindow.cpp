@@ -1185,7 +1185,6 @@ void MainWindow::setupMenus()
     m_screenshotAction = new QAction(tr("Save &screenshot"), this);
     m_screenshotAction->setObjectName(QStringLiteral("screenshotAction"));
     m_screenshotAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P));
-    m_screenshotAction->setShortcutContext(Qt::ApplicationShortcut);
     m_screenshotAction->setEnabled(false);
     connect(m_screenshotAction, &QAction::triggered, this, &MainWindow::takeScreenshot);
     addAction(m_screenshotAction);
@@ -1213,18 +1212,15 @@ void MainWindow::setupMenus()
     m_redoAction->setEnabled(m_project->canRedo());
     connect(m_project, &Project::canUndoChanged, m_undoAction, &QAction::setEnabled);
     connect(m_project, &Project::canRedoChanged, m_redoAction, &QAction::setEnabled);
-    // Highlight marks at the playhead, on the clip under it. Application-wide
-    // like the editor's other single keys (the viewport is its own window).
+    // Highlight marks at the playhead, on the clip under it.
     editMenu->addSeparator();
     m_addMarkAction = editMenu->addAction(tr("Add &mark"), this, &MainWindow::addMarkAtPlayhead);
     m_addMarkAction->setObjectName(QStringLiteral("addMarkAction"));
     m_addMarkAction->setShortcut(QKeySequence(Qt::Key_M));
-    m_addMarkAction->setShortcutContext(Qt::ApplicationShortcut);
     m_deleteMarkAction =
         editMenu->addAction(tr("&Delete mark"), this, &MainWindow::deleteMarkAtPlayhead);
     m_deleteMarkAction->setObjectName(QStringLiteral("deleteMarkAction"));
     m_deleteMarkAction->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_M));
-    m_deleteMarkAction->setShortcutContext(Qt::ApplicationShortcut);
     m_editorActions += {m_addMarkAction, m_deleteMarkAction};
 
     // Media: into the project's media (the Media tab), or straight onto the
@@ -2541,8 +2537,12 @@ void MainWindow::addKey(const QString &group, const QString &what,
                         const QString &keysLabel)
 {
     for (const QKeySequence &seq : keys) {
+        // The main window's keys (Qt::WindowShortcut, the default), also with
+        // the focus in the viewport: an embedded window, whose top-level
+        // widget is this one. Not application-wide, or they would fire in a
+        // non-modal window of the app that has the focus (Space would play,
+        // Esc wouldn't reach the dialog).
         auto *sc = new QShortcut(seq, this);
-        sc->setContext(Qt::ApplicationShortcut);
         sc->setAutoRepeat(true);
         connect(sc, &QShortcut::activated, this, fn);
         m_editorShortcuts.push_back(sc);
