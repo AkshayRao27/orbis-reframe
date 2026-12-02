@@ -2376,6 +2376,81 @@ void testSplitScreen(const Ctx &c)
     settle();
 }
 
+// On a split clip, copy and paste act on the picked pane's camera: a
+// selection of pane 2's keys copies them, a paste writes pane 2's track, and
+// the clip's own track (pane 1) is untouched; one undo removes the paste.
+void testSplitPaneKeyCopyPaste(const Ctx &c)
+{
+    auto *paneCombo = find<QComboBox>(c.w, "activePaneCombo");
+    auto *paste = find<QPushButton>(c.w, "reframeKeyPasteButton");
+    QAction *undo = action(c, "undoAction");
+    if (!paneCombo || !paste || !undo || c.timeline->count() < 1)
+        return;
+    auto *sidebar = c.w->findChild<SettingsSidebar *>();
+    if (sidebar)
+        sidebar->setCurrentIndex(SettingsSidebar::VideoTab);
+    const int a = c.timeline->clipAt(0).id;
+    const ClipItem before = c.timeline->clipAt(0);
+    settle();
+    CHECK(seekTo(c, 500));
+    settle();
+    pane::Split split;
+    split.layout = pane::Layout::SideBySide;
+    c.timeline->setClipSplit(a, split);
+    const ClipItem *clip = c.timeline->clipById(a);
+    CHECK(clip && clip->paneCount() == 2);
+    if (!clip || clip->paneCount() != 2)
+        return;
+    const qint64 first = clip->sourceAtLocalMs(500);
+    const qint64 second = clip->sourceAtLocalMs(1500);
+    c.timeline->upsertClipReframeKey(a, first, {0.6f, 0.0f, 0.0f, 1.2}, 1);
+    c.timeline->upsertClipReframeKey(a, second, {-0.4f, 0.2f, 0.0f, 0.9}, 1);
+    c.timeline->setClipReframeEase(a, first, keytrack::Ease::Out, 1);
+    settle();
+    emit paneCombo->activated(1);
+    CHECK(c.w->viewport()->ActivePane() == 1);
+    const QList<qint64> ownKeys = c.timeline->clipById(a)->reframe.keyTimes();
+
+    emit c.timelineWidget->keysCopyRequested(a, QVector<qint64>{first, second});
+    CHECK(paste->isEnabled() && paste->text() == "Paste keyframes (2)");
+    CHECK(seekTo(c, 2500));
+    settle();
+    paste->click();
+    clip = c.timeline->clipById(a);
+    const qint64 at = clip->sourceAtLocalMs(2500);
+    const qint64 at2 = at + (second - first);
+    CHECK(clip->paneTrack(1).keyTimes() == (QList<qint64>{first, second, at, at2}));
+    CHECK(clip->reframe.keyTimes() == ownKeys);
+    const int i = clip->paneTrack(1).keyTimes().indexOf(at);
+    const int j = clip->paneTrack(1).keyTimes().indexOf(at2);
+    if (i >= 0 && j >= 0) {
+        const auto &keys = clip->paneTrack(1).keys();
+        CHECK(std::abs(keys[i].pose.yaw - 0.6f) < 1e-4f && keys[i].ease == keytrack::Ease::Out &&
+              std::abs(keys[j].pose.yaw + 0.4f) < 1e-4f &&
+              std::abs(keys[j].pose.pitch - 0.2f) < 1e-4f);
+    }
+    undo->trigger();
+    clip = c.timeline->clipById(a);
+    if (!clip) // undo rebuilds the clips: new ids
+        clip = &c.timeline->clipAt(0);
+    CHECK(clip->paneTrack(1).keyTimes() == (QList<qint64>{first, second}));
+    CHECK(clip->reframe.keyTimes() == ownKeys);
+
+    // Back to before the split.
+    settle();
+    const auto unsplit = [&] {
+        const ClipItem &now = c.timeline->clipAt(0);
+        return now.split == before.split && now.panes[0].isEmpty();
+    };
+    for (int k = 0; k < 6 && !unsplit(); ++k)
+        undo->trigger();
+    CHECK(unsplit());
+    c.w->viewport()->SetActivePane(0);
+    emit paneCombo->activated(0);
+    key(c, Qt::Key_Escape);
+    settle();
+}
+
 // Effects: the Effects tab's Add puts a vignette on the clip at the
 // playhead, the Video tab's Effects section showing it and the viewport
 // drawing it; the section edits it and turns it off; a drop onto the other
@@ -4920,6 +4995,7 @@ int main(int argc, char **argv)
             testPreviewLensGuard(c);
             testDirectionLock(c);
             testSplitScreen(c);
+            testSplitPaneKeyCopyPaste(c);
             testEffects(c);
             testDuplicateClip(c);
             testMediaPool(c);
