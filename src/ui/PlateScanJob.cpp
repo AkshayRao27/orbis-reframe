@@ -92,6 +92,8 @@ Result run(const Request& req, const std::atomic<bool>& stop, const ProgressFn& 
     res.stopped = stop.load();
     if (!ok && n == 0)
         res.error = err;
+    else if (!ok)
+        res.interrupted = err;
     if (res.error.empty()) {
         res.scan = scanner.finish(fps);
         for (privacy::PlateScan::Span& sp : res.scan.spans)

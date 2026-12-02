@@ -47,7 +47,8 @@ struct Request {
 struct Result {
     privacy::PlateScan scan; // up to where it got (a stopped scan keeps its part)
     bool stopped = false;
-    std::string error;
+    std::string error;       // failed before its first frame: nothing scanned
+    std::string interrupted; // failed after it: `scan` holds the part before
     std::string device;  // where the detector ran
     double fpsAchieved = 0.0;
 };
@@ -70,7 +71,8 @@ struct FollowResult {
     bool lostBackward = false; // lost going backwards (else it reached backToMs or was stopped)
     privacy::StitchTiming timing = privacy::StitchTiming::Corrected; // the stitch it was followed in
     bool stopped = false;
-    std::string error;
+    std::string error;       // failed before its first frame: nothing scanned
+    std::string interrupted; // failed after it: `scan` holds the part before
 };
 // Called every few frames: the frame's source time, and whether it is the
 // backward pass.

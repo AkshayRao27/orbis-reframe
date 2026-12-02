@@ -394,6 +394,15 @@ void MainWindow::finishPlateScan(const platescan::Result &r)
     if (!m_playing)
         QMetaObject::invokeMethod(m_controller, "seek", Qt::QueuedConnection,
                                   Q_ARG(qint64, m_lastTimelineMs));
+    if (!r.interrupted.empty()) {
+        // A detector or decode error part-way: the frames before it are
+        // scanned, the rest isn't (export says so until it is).
+        QMessageBox::warning(this, tr("Scan for plates"),
+                             tr("The scan stopped early: %1\n\nThe part scanned before that is "
+                                "kept. Scan the rest of the clip again.")
+                                 .arg(QString::fromStdString(r.interrupted)));
+        return;
+    }
     m_editToolbar->showNotice(r.stopped ? tr("Plate scan stopped; the part scanned is kept.")
                                       : tr("Plate scan done."));
 }

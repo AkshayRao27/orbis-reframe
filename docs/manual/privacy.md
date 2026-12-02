@@ -28,6 +28,10 @@ selected, or the clip under the playhead.
    (its trimmed part, and the footage past it that a
    [crossfade](transitions.md) shows), a little faster than the clip plays. The tab shows
    how far it has come. **Stop scan** stops it and keeps the part scanned.
+   If the scan fails part-way (the plate detector or the decoder reports an
+   error, for example when the graphics card runs out of memory), it says so
+   and keeps the part scanned before the error; scan the clip again for the
+   rest.
 3. When the scan is done, the tab says on how many frames it found
    plates, and every plate it found is blurred, in playback, screenshots and
    the export.

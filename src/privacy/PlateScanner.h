@@ -141,14 +141,16 @@ public:
     PlateScanner(const PlateScanner&) = delete;
     PlateScanner& operator=(const PlateScanner&) = delete;
 
-    // Loads the model. False (+ err) when it can't.
+    // Loads the model and runs it once on a blank mosaic. False (+ err) when
+    // it can't be loaded or that run fails.
     bool init(const ScanParams& params, std::string& err);
     // "Vulkan: <device>" or "CPU", after init.
     std::string device() const;
 
     // Every frame `src` gives, until it ends or `stop` is set. `progress`
     // (optional) gets each settled frame's time. False (+ err) on a source
-    // error; what was scanned is kept either way.
+    // error or when the detector fails on a frame (err names it and the
+    // frame's time); what was scanned before is kept either way.
     bool run(FrameSource& src, const std::atomic<bool>* stop,
              const std::function<void(int64_t tMs)>& progress, std::string& err);
 
@@ -159,8 +161,8 @@ public:
     // frame of `src`'s first frame, roughly around the plate) frame by frame
     // until it is lost, `src` ends or `stop` is set. `progress` (optional)
     // gets each frame's time and whether the detector found the plate on it.
-    // False (+ err) on a source error before the first frame. Independent of
-    // run() / finish().
+    // False (+ err) on a source error before the first frame, or when the
+    // detector fails on any frame. Independent of run() / finish().
     bool follow(FrameSource& src, const orbiscore::BlurQuad& seed, const FollowParams& fp,
                 const std::atomic<bool>* stop, const std::function<void(int64_t tMs, bool detected)>& progress,
                 FollowResult& out, std::string& err);
@@ -176,6 +178,10 @@ public:
         double wallMs = 0;
     };
     const Stats& stats() const;
+
+    // Tests: from the `fromInference`-th detector run on (0 = init's
+    // warm-up), the model's head `head` (0..2) fails as an ncnn error would.
+    void failHeadForTest(int head, int fromInference);
 
 private:
     struct Impl;

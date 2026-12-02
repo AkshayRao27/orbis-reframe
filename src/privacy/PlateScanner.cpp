@@ -108,10 +108,9 @@ std::vector<SphereBox> mergeDuplicates(std::vector<SphereBox> in)
 // One YOLOv9 head (stride s): channels 0..63 = 4 sides x 16 DFL bins, 64 =
 // the class logit; cells over the logit threshold decode to boxes in input
 // pixels (the model's own decoding, cut off for any input size).
+// `m` is checked to be the head's shape first (headError).
 void decodeHead(const ncnn::Mat& m, int stride, float logitThr, std::vector<TileDet>& out)
 {
-    if (m.c < 65)
-        return;
     const int W = m.w, H = m.h;
     const float* cls = m.channel(64);
     for (int gy = 0; gy < H; ++gy)
@@ -139,6 +138,22 @@ void decodeHead(const ncnn::Mat& m, int stride, float logitThr, std::vector<Tile
             const float x2 = (ax + dist[2]) * stride, y2 = (ay + dist[3]) * stride;
             out.push_back({cv::Rect2f(x1, y1, x2 - x1, y2 - y1), 1.0f / (1.0f + std::exp(-cls[i]))});
         }
+}
+
+// Empty when `m` is the head of stride `stride` on a W x H input: 65 float
+// channels (decodeHead) of the input's size over the stride. Anything else --
+// an empty Mat from a failed extraction above all -- would decode to no
+// plates, which must not pass for a frame without any.
+std::string headError(const ncnn::Mat& m, int stride, int W, int H)
+{
+    const int w = (W + stride - 1) / stride, h = (H + stride - 1) / stride;
+    if (m.empty() || m.dims != 3 || m.elemsize != 4 || m.elempack != 1 || m.c < 65 || m.w != w ||
+        m.h != h)
+        return "it gave " + std::to_string(m.w) + " x " + std::to_string(m.h) + " x " +
+               std::to_string(m.c) + " (" + std::to_string(m.elemsize) + " bytes x " +
+               std::to_string(m.elempack) + "), not " + std::to_string(w) + " x " +
+               std::to_string(h) + " x 65 floats";
+    return {};
 }
 
 struct Track {
@@ -202,10 +217,22 @@ struct PlateScanner::Impl {
     int canvasW() const { return kCols * cell; }
     int canvasH() const { return kRows * cell; }
 
+    // Tests: the head that fails (-1: none) from the inference numbered
+    // faultFrom on (0: init's warm-up). Counted where an inference is
+    // started, not on the detector's threads: two run at once in run().
+    int faultHead = -1;
+    int faultFrom = 0;
+    int inferences = 0;
+    bool nextInferenceFails() { return faultHead >= 0 && inferences++ >= faultFrom; }
+
     // The model on a W x H picture (RGBA8 rows `stride` pixels apart): the
-    // boxes over `conf`, in its pixels, not NMS'd.
-    std::vector<TileDet> infer(const uint8_t* rgba, int stride, int W, int H, float conf)
+    // boxes over `conf`, in its pixels, not NMS'd, into `all`. False (+ err)
+    // when ncnn fails on the input or a head: no boxes then is not "no
+    // plates".
+    bool infer(const uint8_t* rgba, int stride, int W, int H, float conf, std::vector<TileDet>& all,
+               std::string& err, bool faulty = false)
     {
+        all.clear();
         // RGBA8 -> the model's planar RGB in 0..1, in one pass over many
         // threads (ncnn's from_pixels + normalize is single-threaded: ~10 ms
         // for the mosaic).
@@ -225,21 +252,38 @@ struct PlateScanner::Impl {
             }
         });
         ncnn::Extractor ex = net.create_extractor();
-        ex.input("in0", in);
+        if (const int r = ex.input("in0", in); r != 0) {
+            err = "the plate detector failed on its input (ncnn error " + std::to_string(r) + ")";
+            return false;
+        }
         const float logitThr = std::log(conf / (1.0f - conf));
-        std::vector<TileDet> all;
         const char* names[3] = {"out0", "out1", "out2"};
         for (int k = 0; k < 3; ++k) {
             ncnn::Mat out;
-            ex.extract(names[k], out);
+            const int r = faulty && k == faultHead ? -100 : ex.extract(names[k], out);
+            if (r != 0) {
+                err = std::string("the plate detector failed on its head ") + names[k] +
+                      " (ncnn error " + std::to_string(r) + ")";
+                return false;
+            }
+            if (const std::string bad = headError(out, 8 << k, W, H); !bad.empty()) {
+                err = std::string("the plate detector's head ") + names[k] + " is the wrong shape: " + bad;
+                return false;
+            }
             decodeHead(out, 8 << k, logitThr, all);
         }
-        return all;
+        return true;
     }
 
-    std::vector<SphereBox> detect(const std::vector<uint8_t>& canvas)
+    // The plates on the tile mosaic `canvas`, on the sphere. False (+ err)
+    // when the detector fails (infer).
+    bool detect(const std::vector<uint8_t>& canvas, std::vector<SphereBox>& boxes, std::string& err,
+                bool faulty = false)
     {
-        const std::vector<TileDet> all = infer(canvas.data(), canvasW(), canvasW(), canvasH(), p.conf);
+        boxes.clear();
+        std::vector<TileDet> all;
+        if (!infer(canvas.data(), canvasW(), canvasW(), canvasH(), p.conf, all, err, faulty))
+            return false;
         // Back to the tiles: a box belongs to the tile its centre is in;
         // one that reaches past the tile is clipped to it.
         std::vector<std::vector<TileDet>> perTile(tiles.size());
@@ -259,7 +303,6 @@ struct PlateScanner::Impl {
             b.y -= tile.y;
             perTile[ti].push_back({b, d.score});
         }
-        std::vector<SphereBox> boxes;
         for (size_t i = 0; i < perTile.size(); ++i)
             for (const TileDet& td : nms(std::move(perTile[i]), 0.45f)) {
                 boxes.push_back(toSphere(tiles[i], td.box, td.score));
@@ -274,7 +317,7 @@ struct PlateScanner::Impl {
             boxes.erase(std::remove_if(boxes.begin(), boxes.end(),
                                        [&](const SphereBox& b) { return b.w * kRadToDeg > p.maxBoxDeg; }),
                         boxes.end());
-        return boxes;
+        return true;
     }
 
     std::vector<ScanView> tileViews() const
@@ -486,6 +529,13 @@ std::string PlateScanner::device() const
     return d->device;
 }
 
+void PlateScanner::failHeadForTest(int head, int fromInference)
+{
+    d->faultHead = head;
+    d->faultFrom = fromInference;
+    d->inferences = 0;
+}
+
 bool PlateScanner::init(const ScanParams& params, std::string& err)
 {
     d->p = params;
@@ -529,9 +579,11 @@ bool PlateScanner::init(const ScanParams& params, std::string& err)
     const int nT = std::clamp(d->p.tiles, 1, kCols * kRows);
     for (int i = 0; i < nT; ++i)
         d->tiles.push_back(View::make(-180.0 + 360.0 * i / nT, d->p.tilePitchDeg, d->p.tileFovDeg, d->px, d->px));
-    // Warm-up: the first inference builds the pipelines.
-    d->detect(std::vector<uint8_t>(size_t(d->canvasW()) * d->canvasH() * 4, 114));
-    return true;
+    // Warm-up: the first inference builds the pipelines -- and shows the
+    // detector works before a scan relies on it.
+    std::vector<SphereBox> none;
+    return d->detect(std::vector<uint8_t>(size_t(d->canvasW()) * d->canvasH() * 4, 114), none, err,
+                     d->nextInferenceFails());
 }
 
 bool PlateScanner::run(FrameSource& src, const std::atomic<bool>* stop,
@@ -561,11 +613,19 @@ bool PlateScanner::run(FrameSource& src, const std::atomic<bool>* stop,
         m.stats.renderMs += msSince(t0);
         return ok;
     };
+    struct Detected {
+        std::vector<SphereBox> boxes;
+        double ms = 0;
+        bool ok = true;
+        std::string err;
+    };
     auto launch = [&](const Pending& pf) {
-        return std::async(std::launch::async, [&m, tiles = pf.tiles] {
+        return std::async(std::launch::async, [&m, tiles = pf.tiles, faulty = m.nextInferenceFails()] {
             const auto t0 = Clock::now();
-            std::vector<SphereBox> b = m.detect(*tiles);
-            return std::make_pair(std::move(b), msSince(t0));
+            Detected r;
+            r.ok = m.detect(*tiles, r.boxes, r.err, faulty);
+            r.ms = msSince(t0);
+            return r;
         });
     };
 
@@ -591,11 +651,19 @@ bool PlateScanner::run(FrameSource& src, const std::atomic<bool>* stop,
         if (rn > 0)
             futNext = launch(nxt);
         const auto tw = Clock::now();
-        auto [boxes, detMs] = fut.get();
+        Detected det = fut.get();
         m.stats.waitMs += msSince(tw);
-        m.stats.detectMs += detMs;
+        m.stats.detectMs += det.ms;
+        if (!det.ok) {
+            // The frame isn't settled: the scan ends before it, and says why.
+            if (futNext.valid())
+                futNext.wait();
+            err = det.err + " at " + std::to_string(cur.tMs) + " ms";
+            ok = false;
+            break;
+        }
         const auto ts = Clock::now();
-        m.settle(cur, boxes);
+        m.settle(cur, det.boxes);
         m.stats.quadMs += msSince(ts);
         if (progress)
             progress(cur.tMs);
@@ -679,8 +747,13 @@ bool PlateScanner::follow(FrameSource& src, const orbiscore::BlurQuad& seed, con
         if (tracking && hold < 0)
             stepQuad(t, qv, gray);
         const auto td = Clock::now();
+        std::vector<TileDet> found;
+        if (!m.infer(canvas.data(), canvasW, tilePx, tilePx, fp.conf, found, err, m.nextInferenceFails())) {
+            err += " at " + std::to_string(tMs) + " ms";
+            return false;
+        }
         std::vector<SphereBox> dets;
-        for (const TileDet& x : nms(m.infer(canvas.data(), canvasW, tilePx, tilePx, fp.conf), 0.45f))
+        for (const TileDet& x : nms(std::move(found), 0.45f))
             dets.push_back(toSphere(tile, x.box, x.score));
         m.stats.detectMs += msSince(td);
 
