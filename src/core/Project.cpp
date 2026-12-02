@@ -1500,7 +1500,7 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
     const ClipItem *firstStitched = nullptr;
     bool mixedStitch = false;
     bool anyLensCalibration = false; // a clip stitched with its camera's own calibration
-    bool anyNewStitcher = false;     // a clip stitched with the new stitcher
+    bool anyNewStitcher = false;     // the new stitcher on a clip, or its seam choices
     bool anyMark = false;            // a mark of the user's, or a hidden camera one
     for (int i = 0; i < m_timeline->count(); ++i) {
         const ClipItem &c = m_timeline->clipAt(i);
@@ -1552,8 +1552,13 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
             clips.back()["effects"] = effectsToJson(c.effects, projectDir);
             anyEffect = true;
         }
-        if (c.stitchMethod == stitch::PreviewStitchConfig::Method::New && !c.flat) {
-            clips.back()["stitch"]["method"] = "new";
+        // The new stitcher's seam choices go along while another method is
+        // picked too (when either is off), so that switching back after a
+        // reopen finds them as they were.
+        const bool newStitcher = c.stitchMethod == stitch::PreviewStitchConfig::Method::New;
+        if (!c.flat && (newStitcher || !c.seamColourBlend || !c.seamFlow)) {
+            if (newStitcher)
+                clips.back()["stitch"]["method"] = "new";
             clips.back()["stitch"]["seamColourBlend"] = c.seamColourBlend;
             clips.back()["stitch"]["seamFlow"] = c.seamFlow;
             anyNewStitcher = true;
@@ -1865,11 +1870,10 @@ bool Project::applyDocument(const QByteArray &text, const QDir *projectDir, QStr
                                                            stitch::PreviewStitchConfig::Method::DepthSeam)
                                       ? stitch::PreviewStitchConfig::Method::DepthSeam
                                       : stitch::PreviewStitchConfig::Method::FixedSeam;
-                if (js.value("method", std::string()) == "new") {
+                if (js.value("method", std::string()) == "new")
                     pc.stitchMethod = stitch::PreviewStitchConfig::Method::New;
-                    pc.seamColourBlend = js.value("seamColourBlend", true);
-                    pc.seamFlow = js.value("seamFlow", true);
-                }
+                pc.seamColourBlend = js.value("seamColourBlend", true);
+                pc.seamFlow = js.value("seamFlow", true);
                 if (js.contains("calibration"))
                     pc.lensCalibration = lenscal::FromJson(js.at("calibration"));
             }

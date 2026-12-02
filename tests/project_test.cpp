@@ -2304,9 +2304,41 @@ void testClipStitchJson()
         Project r;
         CHECK(r.load(file, &err));
         CHECK(r.timeline()->clipAt(2).seamColourBlend);
+
+        // Another method picked with seam flow off: the choice is kept in
+        // the file, and switching back after a reopen finds it off, as in
+        // the session that switched.
+        q.timeline()->setSourceSeamColourBlend(b, false);
         q.timeline()->setSourceStitch(b, G::None, M::FixedSeam, std::nullopt);
         CHECK(q.save(file, &err));
+        CHECK(document().value("version").toInt() == Project::kStitchFormatVersion);
+        clips = document().value("timeline").toObject().value("clips").toArray();
+        st = clips.at(2).toObject().value("stitch").toObject();
+        CHECK(!st.contains("method"));
+        CHECK(st.contains("seamColourBlend") && !st.value("seamColourBlend").toBool(true));
+        CHECK(st.contains("seamFlow") && !st.value("seamFlow").toBool(true));
+        Project s;
+        CHECK(s.load(file, &err));
+        CHECK(s.timeline()->clipAt(2).stitchMethod == M::FixedSeam);
+        CHECK(!s.timeline()->clipAt(2).seamColourBlend && !s.timeline()->clipAt(2).seamFlow);
+        s.timeline()->setSourceStitch(b, G::None, M::New, std::nullopt);
+        CHECK(!s.timeline()->clipAt(2).seamColourBlend && !s.timeline()->clipAt(2).seamFlow);
+        // Through undo / redo of the switch.
+        s.undo();
+        CHECK(s.timeline()->clipAt(2).stitchMethod == M::FixedSeam);
+        CHECK(!s.timeline()->clipAt(2).seamColourBlend && !s.timeline()->clipAt(2).seamFlow);
+        s.redo();
+        CHECK(s.timeline()->clipAt(2).stitchMethod == M::New);
+        CHECK(!s.timeline()->clipAt(2).seamColourBlend && !s.timeline()->clipAt(2).seamFlow);
+
+        // Both on again (the default) with another method: nothing to keep,
+        // the plain version.
+        q.timeline()->setSourceSeamColourBlend(b, true);
+        q.timeline()->setSourceSeamFlow(b, true);
+        CHECK(q.save(file, &err));
         CHECK(document().value("version").toInt() == Project::kPlainFormatVersion);
+        clips = document().value("timeline").toObject().value("clips").toArray();
+        CHECK(!clips.at(2).toObject().value("stitch").toObject().contains("seamFlow"));
     }
     {
         // An older project: one setting, no "stitch" on the clips.

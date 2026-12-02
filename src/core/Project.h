@@ -87,8 +87,9 @@ public:
     //   stitch {lensGuard, depthSeam, optional: calibration -- the
     //   camera's own lens calibration (LensCalibrationJson), absent => the
     //   file's; method: "new" -- the new stitcher, absent => the old one,
-    //   with or without the depth seam by depthSeam; with "new",
-    //   seamColourBlend and seamFlow (absent => true)} (absent =>
+    //   with or without the depth seam by depthSeam; seamColourBlend and
+    //   seamFlow, the new stitcher's (absent => true; written with "new",
+    //   and with another method when either is false)} (absent =>
     //   previewStitch's);
     //   a flat video (ClipItem::flat): flat: true, fit: "fill" (absent =>
     //   "bars"), and none of the 360 fields;
@@ -177,7 +178,9 @@ public:
     // stitcher (that object's "method": "new", with its "seamColourBlend"
     // and "seamFlow"),
     // written only when a clip has one: an older build would stitch it with
-    // the file's calibration, or with the old stitcher. Version 21 added
+    // the file's calibration, or with the old stitcher. The two seam flags
+    // also come with another method when either is off; an earlier
+    // build reads them only with "new", so they need no newer version. Version 21 added
     // highlight marks on a main-track clip ("marks": the user's, source ms;
     // "hiddenMarks": the camera's the user hid, by their source ms), written
     // only when a clip has either: an older build would drop them on save.
