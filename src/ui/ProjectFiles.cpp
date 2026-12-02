@@ -90,7 +90,7 @@ void ProjectFiles::copyPlateScans(const Project &project, const QString &fromFil
     const Timeline *timeline = project.timeline();
     for (int i = 0; i < timeline->count(); ++i) {
         const ClipItem &c = timeline->clipAt(i);
-        const QString from = PlateScanCache::diskPathIn(oldCache, c.sourcePath, c.plateScan);
+        const QString from = PlateScanCache::findIn(oldCache, c.sourcePath, c.plateScan);
         const QString to = PlateScanCache::diskPathIn(newCache, c.sourcePath, c.plateScan);
         if (QFileInfo::exists(from) && !QFileInfo::exists(to)) {
             QDir().mkpath(QFileInfo(to).absolutePath());

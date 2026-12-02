@@ -14,6 +14,10 @@
 #include "../core/Timeline.h"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QDir>
+#include <QFileInfo>
 #include <QFile>
 #include <QTemporaryDir>
 
@@ -276,6 +280,70 @@ void testScansFollowSaveAs(const QString &dir)
     CHECK(!copied.get(source, "k2"));
 }
 
+// The scans of media inside a project folder stay its own when the folder is
+// renamed in the library or moved elsewhere; a source outside keeps its scan
+// by its absolute path. A scan named by the absolute path, as the builds
+// before named every one, is still found (and renamed) where it was made.
+void testScansFollowRename(const QString &dir)
+{
+    const QString file = projectfolder::create(dir, "Ride");
+    CHECK(!file.isEmpty() && Project().save(file));
+    const QString folder = QFileInfo(file).absolutePath();
+    auto write = [](const QString &path, const QByteArray &bytes) {
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QFile f(path);
+        CHECK(f.open(QIODevice::WriteOnly) && f.write(bytes) > 0);
+    };
+    write(folder + "/media/inside.insv", "a clip kept in the project folder");
+    write(folder + "/media/legacy.insv", "one scanned by an older build");
+    const QString outside = dir + "/outside.insv";
+    write(outside, "a clip kept elsewhere");
+
+    {
+        PlateScanCache c;
+        c.setDirectory(projectfolder::cacheDir(file));
+        CHECK(c.store(folder + "/media/inside.insv", "in", makeScan(0, 1000)));
+        CHECK(c.store(outside, "out", makeScan(0, 1000)));
+        // The older name: the hash of the absolute path, size and mtime.
+        const QString legacySource = folder + "/media/legacy.insv";
+        CHECK(c.store(legacySource, "old", makeScan(0, 1000)));
+        const QFileInfo fi(legacySource);
+        const QByteArray id = (fi.absoluteFilePath() + '|' + QString::number(fi.size()) + '|' +
+                               QString::number(fi.lastModified().toMSecsSinceEpoch()))
+                                  .toUtf8();
+        const QString legacy =
+            projectfolder::cacheDir(file) + "/plates/" +
+            QString::fromLatin1(QCryptographicHash::hash(id, QCryptographicHash::Sha1).toHex()) +
+            "-old.scan";
+        CHECK(legacy != c.diskPath(legacySource, "old"));
+        CHECK(QFile::rename(c.diskPath(legacySource, "old"), legacy));
+        PlateScanCache fresh;
+        fresh.setDirectory(projectfolder::cacheDir(file));
+        CHECK(fresh.get(legacySource, "old") && fresh.get(legacySource, "old")->covers(0, 1000));
+        CHECK(!QFile::exists(legacy) && QFile::exists(fresh.diskPath(legacySource, "old")));
+    }
+
+    // Renamed in the library.
+    QString err;
+    const QString renamed = projectfolder::rename(file, "Trip", &err);
+    CHECK(!renamed.isEmpty());
+    QString moved = QFileInfo(renamed).absolutePath();
+    for (int pass = 0; pass < 2; ++pass) {
+        PlateScanCache c;
+        c.setDirectory(projectfolder::cacheDir(moved + "/Trip.orp"));
+        const QString inside = moved + "/media/inside.insv";
+        CHECK(c.get(inside, "in") && c.get(inside, "in")->covers(0, 1000));
+        CHECK(c.get(moved + "/media/legacy.insv", "old"));
+        CHECK(c.get(outside, "out") && c.get(outside, "out")->covers(0, 1000));
+        // Then moved out of the library, the way a file manager would.
+        if (pass == 0) {
+            QDir().mkpath(dir + "/elsewhere");
+            CHECK(QDir().rename(moved, dir + "/elsewhere/Trip"));
+            moved = dir + "/elsewhere/Trip";
+        }
+    }
+}
+
 // Saving prunes the scans no clip names; the key-less ones from before
 // per-clip scans stay, and an empty folder (the shared user cache) is left.
 void testPrune(const QString &dir)
@@ -306,6 +374,7 @@ int main(int argc, char **argv)
     testScanAndRemovals(tmp.path());
     testHandBlurs(tmp.path());
     testScansFollowSaveAs(tmp.path());
+    testScansFollowRename(tmp.path());
     testPerClip(tmp.path());
     testPrune(tmp.path());
     if (g_failures == 0)

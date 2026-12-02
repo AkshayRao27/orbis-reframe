@@ -29,34 +29,59 @@ QString PlateScanCache::diskPathIn(const QString &dir, const QString &source, co
                       fi.lastModified().toMSecsSinceEpoch(), key);
 }
 
-QString PlateScanCache::diskPathIn(const QString &dir, const QString &absPath, qint64 size,
-                                   qint64 mtimeMs, const QString &key)
+QString PlateScanCache::identity(const QString &dir, const QString &absPath)
 {
-    const QByteArray id = (absPath + QLatin1Char('|') + QString::number(size) + QLatin1Char('|') +
-                           QString::number(mtimeMs))
-                              .toUtf8();
+    if (dir.isEmpty())
+        return absPath;
+    // `dir` is a project folder's cache/: its parent is the folder, which the
+    // project stores its media paths against (relative inside it).
+    const QString rel = QDir(QFileInfo(dir).absolutePath()).relativeFilePath(absPath);
+    if (rel.startsWith(QStringLiteral("../")) || QDir::isAbsolutePath(rel))
+        return absPath;
+    return rel;
+}
+
+QString PlateScanCache::nameIn(const QString &dir, const QString &id, qint64 size, qint64 mtimeMs,
+                               const QString &key)
+{
+    const QByteArray bytes = (id + QLatin1Char('|') + QString::number(size) + QLatin1Char('|') +
+                              QString::number(mtimeMs))
+                                 .toUtf8();
     const QString hash =
-        QString::fromLatin1(QCryptographicHash::hash(id, QCryptographicHash::Sha1).toHex());
+        QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha1).toHex());
     const QString base =
         dir.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::CacheLocation) : dir;
     const QString suffix = key.isEmpty() ? QString() : QLatin1Char('-') + key;
     return base + QStringLiteral("/plates/") + hash + suffix + QStringLiteral(".scan");
 }
 
-int PlateScanCache::prune(const QString &dir, const QSet<QString> &keep)
+QString PlateScanCache::diskPathIn(const QString &dir, const QString &absPath, qint64 size,
+                                   qint64 mtimeMs, const QString &key)
 {
-    if (dir.isEmpty())
-        return 0;
-    // <40 hex digits of the file's hash>-<key>.scan
-    static const QRegularExpression name(QStringLiteral("^[0-9a-f]{40}-(.+)\\.scan$"));
-    QDir plates(dir + QStringLiteral("/plates"));
-    int removed = 0;
-    for (const QString &f : plates.entryList({QStringLiteral("*.scan")}, QDir::Files)) {
-        const QRegularExpressionMatch m = name.match(f);
-        if (m.hasMatch() && !keep.contains(m.captured(1)) && plates.remove(f))
-            ++removed;
-    }
-    return removed;
+    return nameIn(dir, identity(dir, absPath), size, mtimeMs, key);
+}
+
+QString PlateScanCache::findIn(const QString &dir, const QString &source, const QString &key)
+{
+    const QFileInfo fi(source);
+    return findIn(dir, fi.absoluteFilePath(), fi.size(), fi.lastModified().toMSecsSinceEpoch(),
+                  key);
+}
+
+QString PlateScanCache::findIn(const QString &dir, const QString &absPath, qint64 size,
+                               qint64 mtimeMs, const QString &key)
+{
+    const QString path = diskPathIn(dir, absPath, size, mtimeMs, key);
+    if (QFileInfo::exists(path))
+        return path;
+    // Named by the absolute path, as before scans of the media inside a
+    // project folder went by the path inside it: renamed on the way, while
+    // that path is still the file's (a folder moved since has lost it; its
+    // clips are scanned again).
+    const QString legacy = nameIn(dir, absPath, size, mtimeMs, key);
+    if (legacy == path || !QFileInfo::exists(legacy))
+        return path;
+    return QFile::rename(legacy, path) ? path : legacy;
 }
 
 bool PlateScanCache::carryOver(const QString &from, const QString &to, const QString &key)
@@ -65,8 +90,8 @@ bool PlateScanCache::carryOver(const QString &from, const QString &to, const QSt
     const QString target = diskPath(to, key);
     if (!fi.exists() || QFileInfo::exists(target))
         return false;
-    const QString old = diskPathIn(m_dir, QFileInfo(from).absoluteFilePath(), fi.size(),
-                                   fi.lastModified().toMSecsSinceEpoch(), key);
+    const QString old = findIn(m_dir, QFileInfo(from).absoluteFilePath(), fi.size(),
+                               fi.lastModified().toMSecsSinceEpoch(), key);
     if (!QFileInfo::exists(old))
         return false;
     QDir().mkpath(QFileInfo(target).absolutePath());
@@ -85,10 +110,26 @@ PlateScanCache::Scan PlateScanCache::get(const QString &source, const QString &k
     Scan scan;
     auto s = std::make_shared<privacy::PlateScan>();
     std::string err;
-    if (privacy::loadPlateScan(diskPath(source, key).toStdString(), *s, err))
+    if (privacy::loadPlateScan(findIn(m_dir, source, key).toStdString(), *s, err))
         scan = std::move(s);
     m_scans.insert(memoryKey(source, key), scan);
     return scan;
+}
+
+int PlateScanCache::prune(const QString &dir, const QSet<QString> &keep)
+{
+    if (dir.isEmpty())
+        return 0;
+    // <40 hex digits of the file's hash>-<key>.scan
+    static const QRegularExpression name(QStringLiteral("^[0-9a-f]{40}-(.+)\\.scan$"));
+    QDir plates(dir + QStringLiteral("/plates"));
+    int removed = 0;
+    for (const QString &f : plates.entryList({QStringLiteral("*.scan")}, QDir::Files)) {
+        const QRegularExpressionMatch m = name.match(f);
+        if (m.hasMatch() && !keep.contains(m.captured(1)) && plates.remove(f))
+            ++removed;
+    }
+    return removed;
 }
 
 bool PlateScanCache::store(const QString &source, const QString &key,

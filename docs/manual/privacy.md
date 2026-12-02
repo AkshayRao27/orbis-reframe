@@ -47,7 +47,10 @@ brings back the clip's scan from before; scans no clip (nor undo) can
 reach any more are removed when you save. Scans are stored in the project's
 `cache/` folder (in `~/.cache/orbis-reframe/` for an untitled project or
 one from before project folders); **Save project as…** copies them to the
-new folder. If you delete the cache folder, scan again.
+new folder. Renaming the project in the library, or moving its folder
+elsewhere, keeps the scans of the clips whose files are inside the folder
+(and of those outside it that stay where they are). If you delete the cache
+folder, scan again.
 
 > **No export without a scan.** While **Blur number plates** is on, a clip
 > must be scanned over its whole trimmed length. If it isn't, the export and
