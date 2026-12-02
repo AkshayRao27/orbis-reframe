@@ -207,6 +207,12 @@ struct ClipMetadata {
     // The camera's low-res proxy next to the clip (the first part's), "" if
     // not found; its lenses are Part::proxyLenses.
     std::string proxyPath;
+    // The take's other files beside the clip that the app doesn't read for
+    // it -- the GoPro MAX's `.THM` preview and its later chapters' `.LRV`,
+    // the DJI Avata 360's `.SRT` -- every part's that were there when the
+    // clip was read. They belong to the clip: removing it from the file
+    // system takes them too.
+    std::vector<std::string> sideFiles;
 
     // What the file records besides the picture. Facts for the Media
     // information panel; the motion track itself comes from ReadClipImu.

@@ -1298,6 +1298,10 @@ void testDjiAvata360(const std::filesystem::path& osv, const std::filesystem::pa
     camera::MediaInfo info;
     CHECK(camera::ProbeMediaInfo(osv.string(), info, err) && info.cameraClip &&
           info.proxyPath == clip->proxyPath);
+    // The .SRT belongs to the clip, though nothing reads it.
+    std::filesystem::path srt = osv;
+    srt.replace_extension(".SRT");
+    CHECK(clip->sideFiles == std::vector<std::string>{srt.string()});
     // The motion: the fused attitude alone, 4 kHz, every frame timed, the
     // readout from DJI's line time; level while the drone hovers at the start
     // (pitch -0.5, roll 1.9 deg by its own attitude).
@@ -1347,6 +1351,16 @@ void testDjiAvata360(const std::filesystem::path& osv, const std::filesystem::pa
     std::filesystem::create_symlink(std::filesystem::absolute(osv), alone);
     const auto clipAlone = camera::ReadClipMetadata(alone.string(), &err);
     CHECK(clipAlone && clipAlone->proxyPath.empty() && clipAlone->gpsFixes == clip->gpsFixes);
+    CHECK(clipAlone && clipAlone->sideFiles.empty());
+    // Renamed, it still finds its .SRT by the name the file holds.
+    const std::filesystem::path renamedDir = dir / "dji_renamed";
+    std::filesystem::create_directories(renamedDir);
+    const std::filesystem::path renamed = renamedDir / "flight.OSV";
+    std::filesystem::create_symlink(std::filesystem::absolute(osv), renamed);
+    std::filesystem::create_symlink(std::filesystem::absolute(srt), renamedDir / srt.filename());
+    const auto clipRenamed = camera::ReadClipMetadata(renamed.string(), &err);
+    CHECK(clipRenamed && clipRenamed->sideFiles ==
+                             std::vector<std::string>{(renamedDir / srt.filename()).string()});
     const auto imuAlone = camera::ReadClipImu(alone.string());
     CHECK(imu && imuAlone && imuAlone->orientation.size() == imu->orientation.size() &&
           imuAlone->offsetSec == imu->offsetSec);
@@ -1561,6 +1575,12 @@ void testGoproChapters(const std::filesystem::path& first)
     CHECK(camera::ClipFileOf(at("GS022266.360")) == first.string());
     CHECK(camera::ClipFileOf(at("GS032266.360")) == first.string());
     CHECK(camera::ClipFileOf(at("GS022266.LRV")) == at("GS022266.360"));
+    // Every chapter's .THM and the later chapters' .LRV belong to the clip
+    // (the first chapter's .LRV is its proxy).
+    CHECK(clip->proxyPath == at("GS012266.LRV"));
+    CHECK(clip->sideFiles == (std::vector<std::string>{at("GS012266.THM"), at("GS022266.THM"),
+                                                       at("GS022266.LRV"), at("GS032266.THM"),
+                                                       at("GS032266.LRV")}));
 
     // One motion track over the whole take, strictly in order, its frames
     // at their clip time through every chapter.
@@ -1622,6 +1642,7 @@ void testGoproMissingChapters(const std::filesystem::path& first, const std::fil
         const std::string gs03 = (sub / "GS032266.360").string();
         const auto clip = camera::ReadClipMetadata(gs01);
         CHECK(clip && clip->parts.size() == 2);
+        CHECK(clip && clip->sideFiles.empty()); // only the .360 files are here
         if (clip && clip->parts.size() == 2) {
             CHECK(clip->parts[1].path == gs03);
             CHECK(std::llabs(clip->parts[1].startUs - 2 * kChapterUs) < 1000);

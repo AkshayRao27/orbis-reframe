@@ -54,9 +54,12 @@ QStringList takeFiles(const MediaItem &item, const camera::ClipMetadata *metadat
     const QStringList own = item.files() + item.partFiles();
     for (const QString &file : own)
         addOnce(files, file);
-    if (metadata)
+    if (metadata) {
         for (const QString &file : proxyFiles(*metadata))
             addOnce(files, file);
+        for (const std::string &file : metadata->sideFiles)
+            addExisting(files, QString::fromStdString(file));
+    }
     for (const QString &file : backupAudioFiles(own))
         addOnce(files, file);
     return files;

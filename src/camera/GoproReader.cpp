@@ -685,6 +685,16 @@ CameraReader::Result GoproReader::read(const std::vector<orbiscore::InsvStreamIn
     // placed by the camera's clock, and whether the take begins or may go
     // on in a file that isn't here.
     findChapters(out, streams[0], mode);
+    // Each chapter's .THM preview (the media pool reads the first through
+    // readThumbnail), and the later chapters' .LRV: the clip's proxy is the
+    // first chapter's.
+    for (size_t k = 0; k < out.parts.size(); ++k) {
+        const fs::path chapter(out.parts[k].path);
+        for (const std::string& f :
+             {sibling(chapter, ".THM"), k > 0 ? sibling(chapter, ".LRV") : std::string()})
+            if (!f.empty())
+                out.sideFiles.push_back(f);
+    }
 
     // The motion: the gyro's rate, measured from the first two sensor
     // samples rather than assumed.

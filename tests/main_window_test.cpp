@@ -1001,8 +1001,9 @@ void testRemoveCompanions(const Ctx &c, const RemovalControls &ui)
 
 void testRemoveProxies(const Ctx &c)
 {
-    // The camera reader names the take's proxies: the clip's own and each
-    // part's, once each. A file it can't read has no proxies.
+    // The camera reader names the take's proxies, the clip's own and each
+    // part's, once each, and its side files; those not on the disk are left
+    // out. A file it can't read has none.
     MediaItem cameraTake;
     cameraTake.path = QDir(c.dir).filePath(QStringLiteral("take-1.insv"));
     cameraTake.kind = MediaItem::Kind::Clip360;
@@ -1020,6 +1021,13 @@ void testRemoveProxies(const Ctx &c)
     writeFile(proxy1); // proxy2 stays off the disk
     CHECK(mediaremoval::proxyFiles(metadata) == QStringList{proxy1});
     CHECK(!mediaremoval::proxyFiles(metadata).contains(proxy2));
+    const QString side1 = QDir(c.dir).filePath(QStringLiteral("take-1.THM"));
+    const QString side2 = QDir(c.dir).filePath(QStringLiteral("take-2.THM"));
+    writeFile(side1); // side2 stays off the disk
+    camera::ClipMetadata withSides = metadata;
+    withSides.sideFiles = {side1.toStdString(), side2.toStdString()};
+    CHECK(mediaremoval::takeFiles(cameraTake, &withSides) ==
+          (QStringList{cameraTake.path, cameraTake.parts[1].path, proxy1, side1}));
     const QStringList collected = mediaremoval::takeFiles(cameraTake, &metadata);
     CHECK(collected == (QStringList{cameraTake.path, cameraTake.parts[1].path, proxy1}));
     CHECK(mediaremoval::takeFiles(cameraTake, nullptr) ==

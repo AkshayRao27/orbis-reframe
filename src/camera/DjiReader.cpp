@@ -598,6 +598,13 @@ CameraReader::Result DjiReader::read(const std::vector<orbiscore::InsvStreamInfo
     out.proxyPath = sibling(self, self.stem().string(), ".LRF");
     if (out.proxyPath.empty() && held)
         out.proxyPath = sibling(self, fs::path(*held).stem().string(), ".LRF");
+    // The subtitle file the camera writes beside the take; nothing reads it
+    // (the .OSV holds the same facts).
+    std::string srt = sibling(self, self.stem().string(), ".SRT");
+    if (srt.empty() && held)
+        srt = sibling(self, fs::path(*held).stem().string(), ".SRT");
+    if (!srt.empty())
+        out.sideFiles.push_back(srt);
     // One clip, one file; the proxy holds both lenses side by side, the
     // first lens track on the left (docs/formats/dji-360.md).
     Part part{out.path, {}, 0, streams[0].durationUs, {}};

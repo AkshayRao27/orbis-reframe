@@ -27,12 +27,13 @@ QStringList proxyFiles(const camera::ClipMetadata &metadata);
 QStringList backupAudioFiles(const QStringList &files);
 
 // Every file of `item`: its own files, its split parts, the camera's proxies
-// in `metadata` (skipped when it is null), and the backup sound files beside
-// them.
+// and the take's side files in `metadata` (skipped when it is null), and the
+// backup sound files beside them.
 QStringList takeFiles(const MediaItem &item, const camera::ClipMetadata *metadata);
 
 // The same, with the camera's metadata read for every item but audio through
-// `readMetadata`. A file the reader doesn't know adds no proxies.
+// `readMetadata`. A file the reader doesn't know adds no proxies or side
+// files.
 QStringList takeFiles(const MediaItem &item, const MetadataReader &readMetadata);
 
 } // namespace mediaremoval
