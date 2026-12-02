@@ -35,6 +35,7 @@
 #include <QPlatformSurfaceEvent>
 #include <QPushButton>
 #include <QResizeEvent>
+#include <QScreen>
 #include <QSet>
 #include <QSettings>
 #include <QSplitter>
@@ -155,9 +156,15 @@ MainWindow::MainWindow(QVulkanInstance *vulkanInstance, ClipBackend clipBackend,
 
     // The normal size, and the place where the platform lets a window choose
     // it, from the last close. The first start uses 1280x760. A saved
-    // maximized state comes back on top of the normal size.
+    // maximized state comes back on top of the normal size. A size saved on
+    // a bigger screen is cut to this one's (the window's minimum size still
+    // wins); otherwise leaving the maximized state -- a saved one, or the one
+    // GNOME gives a window that big by itself -- gives a window bigger than
+    // the screen.
     QSettings settings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"));
-    const QRect normal = settings.value(QStringLiteral("mainWindow/geometry")).toRect();
+    QRect normal = settings.value(QStringLiteral("mainWindow/geometry")).toRect();
+    if (normal.isValid() && screen())
+        normal.setSize(normal.size().boundedTo(screen()->availableGeometry().size()));
     if (normal.isValid())
         setGeometry(normal);
     else

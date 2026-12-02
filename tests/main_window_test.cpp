@@ -73,6 +73,7 @@
 #include <QProgressDialog>
 #include <QProxyStyle>
 #include <QPushButton>
+#include <QScreen>
 #include <QScrollBar>
 #include <QSet>
 #include <QSettings>
@@ -782,7 +783,7 @@ void testFullScreenCloseKeepsNormalSize()
 // wider than its 800x800 screen, so relax it to take the user's size.
 void testMaximizedCloseKeepsNormalSize()
 {
-    const QSize maximizedSize(900, 700);
+    const QSize maximizedSize(790, 700); // inside the offscreen platform's 800x800 screen
     {
         MainWindow w(nullptr, standIns());
         w.setMinimumSize(1, 1);
@@ -809,7 +810,7 @@ void testMaximizedCloseKeepsNormalSize()
 // next restart, which opens normal.
 void testNormalCloseAfterMaximizedRestart()
 {
-    const QSize maximizedSize(900, 700);
+    const QSize maximizedSize(790, 700); // inside the offscreen platform's 800x800 screen
     {
         MainWindow w(nullptr, standIns());
         // The saved state waits for the startup method, after show().
@@ -834,6 +835,47 @@ void testNormalCloseAfterMaximizedRestart()
     }
 }
 
+// A size saved on a bigger screen (here 4000x3000 on the offscreen
+// platform's 800x800 one) comes back no bigger than the screen, or than the
+// window's minimum size where that is bigger -- also as the size to return
+// to from a saved maximized state, and as the size the next close saves.
+void testOversizedSavedSize()
+{
+    const WindowSettings before = storedWindowSettings();
+    const auto save = [](const QRect &geometry, bool maximized) {
+        QSettings settings(QStringLiteral("orbis-reframe"), QStringLiteral("orbis-reframe"));
+        settings.setValue(QStringLiteral("mainWindow/geometry"), geometry);
+        settings.setValue(QStringLiteral("mainWindow/maximized"), maximized);
+        settings.sync();
+    };
+    const auto fits = [](const MainWindow &w) {
+        const QSize screen = w.screen()->availableGeometry().size();
+        const QSize bound = screen.expandedTo(w.minimumSize()).expandedTo(w.minimumSizeHint());
+        return w.width() <= bound.width() && w.height() <= bound.height();
+    };
+    const QRect huge(0, 0, 4000, 3000);
+    save(huge, false);
+    {
+        MainWindow w(nullptr, standIns());
+        CHECK(fits(w));
+        startWindow(w);
+        CHECK(!w.isMaximized() && fits(w));
+        CHECK(w.close());
+    }
+    CHECK(storedWindowSettings().geometry.width() < huge.width());
+    CHECK(storedWindowSettings().geometry.height() < huge.height());
+    save(huge, true);
+    {
+        MainWindow w(nullptr, standIns());
+        startWindow(w);
+        CHECK(w.isMaximized());
+        w.showNormal();
+        QApplication::processEvents();
+        CHECK(!w.isMaximized() && fits(w));
+    }
+    save(before.geometry, before.maximized);
+}
+
 // The window keeps its normal size between starts. A close writes it, with
 // whether the window was maximized. A resize alone and a cancelled close
 // write nothing.
@@ -847,6 +889,7 @@ void testWindowGeometry(const Ctx &c)
     testFullScreenCloseKeepsNormalSize();
     testMaximizedCloseKeepsNormalSize();
     testNormalCloseAfterMaximizedRestart();
+    testOversizedSavedSize();
 }
 
 // The Media tab's two file-system removals: both ask first, Cancel leaves
