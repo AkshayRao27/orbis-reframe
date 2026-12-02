@@ -15,6 +15,9 @@ class QScrollArea;
 class QSlider;
 class QVBoxLayout;
 
+// A noise mode's name, as the Audio tab lists it ("Voice only", ...).
+QString noiseModeName(orbiscore::NoiseMode mode);
+
 // What the Audio tab shows of one audio clip.
 struct AudioClipState {
     int clipId = 0;  // TrackClip::id
@@ -57,6 +60,7 @@ signals:
 
 private:
     void setNoise(const orbiscore::NoiseReduction &n);
+    void showNoiseWarning();
     void emitIfEdited();
     void emitTrackIfEdited();
     void emitNoiseIfEdited();
@@ -65,6 +69,7 @@ private:
     QLabel *m_clipName = nullptr;
     QComboBox *m_noiseMode = nullptr;
     int m_lastNoiseIndex = 0; // to go back to when a voice mode can't run
+    QLabel *m_noiseWarning = nullptr; // the clip's voice mode can't run here
     QSlider *m_noiseStrength = nullptr; // percent
     QLabel *m_noiseStrengthValue = nullptr;
     QSlider *m_trackGain = nullptr;

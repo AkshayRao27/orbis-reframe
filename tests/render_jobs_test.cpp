@@ -108,6 +108,20 @@ void testMix()
         CHECK(near(m.gain, std::pow(10.0, -12.0 / 20.0))); // clip + track
         CHECK(m.fadeInFrames == 500 * 48 && m.fadeOutFrames == 250 * 48);
     }
+
+    // The clips the export warns about when the voice modes can't run: the
+    // mixed ones with a voice mode, not the left-out ones.
+    CHECK(renderjobs::voiceModeClips(t).empty());
+    orbiscore::NoiseReduction voice;
+    voice.mode = orbiscore::NoiseMode::VoiceAmbience;
+    for (const int id : {a, quiet})
+        t.setAudioClipNoise(id, voice);
+    const auto voiced = renderjobs::voiceModeClips(t);
+    CHECK(voiced.size() == 1 && voiced[0].first == "a.wav" &&
+          voiced[0].second == orbiscore::NoiseMode::VoiceAmbience);
+    voice.mode = orbiscore::NoiseMode::Wind;
+    t.setAudioClipNoise(a, voice);
+    CHECK(renderjobs::voiceModeClips(t).empty());
 }
 
 void testOverlays()

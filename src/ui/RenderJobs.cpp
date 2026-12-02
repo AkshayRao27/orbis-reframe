@@ -340,6 +340,22 @@ std::vector<orbiscore::MixClip> mixClips(const Timeline &timeline)
     return mix;
 }
 
+std::vector<std::pair<QString, orbiscore::NoiseMode>> voiceModeClips(const Timeline &timeline)
+{
+    std::vector<std::pair<QString, orbiscore::NoiseMode>> out;
+    for (int i = 0; i < timeline.trackCount(); ++i) {
+        const Track &t = timeline.trackAt(i);
+        if (t.muted || t.kind != Track::Kind::Audio)
+            continue;
+        for (const TrackClip &c : t.clips)
+            if (!c.muted && !c.mediaMissing &&
+                (c.noise.mode == orbiscore::NoiseMode::Voice ||
+                 c.noise.mode == orbiscore::NoiseMode::VoiceAmbience))
+                out.emplace_back(QFileInfo(c.sourcePath).fileName(), c.noise.mode);
+    }
+    return out;
+}
+
 SourceTimeMap sourceTimeMap(const Timeline &timeline)
 {
     std::vector<SourceTimeMap::Span> spans;

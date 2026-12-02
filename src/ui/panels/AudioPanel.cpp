@@ -1,6 +1,7 @@
 #include "AudioPanel.h"
 
 #include "../../core/AudioLimits.h"
+#include "../Theme.h"
 
 #include <orbis-core/audio/NoiseFilter.h> // orbiscore::voiceModesReady
 
@@ -17,13 +18,36 @@
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QSlider>
+#include <QStandardItemModel>
 #include <QVBoxLayout>
 #include <QWidget>
 
 #include <algorithm>
 #include <cmath>
 
+QString noiseModeName(orbiscore::NoiseMode mode)
+{
+    switch (mode) {
+    case orbiscore::NoiseMode::Off:
+        return AudioClipSection::tr("Off");
+    case orbiscore::NoiseMode::Wind:
+        return AudioClipSection::tr("Wind reduction");
+    case orbiscore::NoiseMode::MotorcycleWind:
+        return AudioClipSection::tr("MC: Wind reduction");
+    case orbiscore::NoiseMode::Hiss:
+        return AudioClipSection::tr("Hiss / hum");
+    case orbiscore::NoiseMode::Voice:
+        return AudioClipSection::tr("Voice only");
+    case orbiscore::NoiseMode::VoiceAmbience:
+        return AudioClipSection::tr("Voice + ambience");
+    }
+    return {};
+}
+
 namespace {
+
+// An entry setNoise added for a mode this build doesn't list.
+constexpr int kUnavailableRole = Qt::UserRole + 1;
 
 // Debian's ONNX Runtime package for the version built against (CMakeLists.txt).
 #ifdef ORBISCORE_ORT_PACKAGE
@@ -77,15 +101,14 @@ AudioClipSection::AudioClipSection(QWidget *parent)
 
     // Noise reduction.
     m_noiseMode = new QComboBox(this);
-    m_noiseMode->addItem(tr("Off"), int(orbiscore::NoiseMode::Off));
-    m_noiseMode->addItem(tr("Wind reduction"), int(orbiscore::NoiseMode::Wind));
-    m_noiseMode->addItem(tr("MC: Wind reduction"), int(orbiscore::NoiseMode::MotorcycleWind));
-    m_noiseMode->addItem(tr("Hiss / hum"), int(orbiscore::NoiseMode::Hiss));
+    for (const auto mode : {orbiscore::NoiseMode::Off, orbiscore::NoiseMode::Wind,
+                            orbiscore::NoiseMode::MotorcycleWind, orbiscore::NoiseMode::Hiss})
+        m_noiseMode->addItem(noiseModeName(mode), int(mode));
 #ifdef ORBISCORE_HAVE_VOICE
     // Listed even when ONNX Runtime or the model is missing: picking one then
     // says why it can't run (below) instead of the modes just not being there.
-    m_noiseMode->addItem(tr("Voice only"), int(orbiscore::NoiseMode::Voice));
-    m_noiseMode->addItem(tr("Voice + ambience"), int(orbiscore::NoiseMode::VoiceAmbience));
+    for (const auto mode : {orbiscore::NoiseMode::Voice, orbiscore::NoiseMode::VoiceAmbience})
+        m_noiseMode->addItem(noiseModeName(mode), int(mode));
 #endif
     m_noiseMode->setToolTip(
         tr("Noise reduction for this clip, in playback and export.\n"
@@ -100,6 +123,13 @@ AudioClipSection::AudioClipSection(QWidget *parent)
            "Voice + ambience: keeps speech and turns everything else down evenly.\n"
            "The voice modes make jumping to another point take a moment longer."));
     form()->addRow(tr("Noise"), m_noiseMode);
+    // A clip's voice mode that can't run here (no ONNX Runtime, no model):
+    // kept, and said, since its sound plays and exports unfiltered.
+    m_noiseWarning = new QLabel(this);
+    m_noiseWarning->setWordWrap(true);
+    m_noiseWarning->setTextFormat(Qt::RichText);
+    form()->addRow(QString(), m_noiseWarning);
+    form()->setRowVisible(m_noiseWarning, false);
     auto *strengthRow = new QWidget(this);
     auto *sl = new QHBoxLayout(strengthRow);
     sl->setContentsMargins(0, 0, 0, 0);
@@ -180,6 +210,7 @@ AudioClipSection::AudioClipSection(QWidget *parent)
             }
         }
         m_lastNoiseIndex = index;
+        showNoiseWarning();
         m_noiseStrength->parentWidget()->setEnabled(mode != orbiscore::NoiseMode::Off);
         if (!m_updating && mode != orbiscore::NoiseMode::Off) {
             // A newly picked mode starts at its own default strength.
@@ -240,12 +271,44 @@ void AudioClipSection::setState(const AudioClipState &s)
 // Called with m_updating set: reflects `n`, doesn't emit.
 void AudioClipSection::setNoise(const orbiscore::NoiseReduction &n)
 {
+    // A mode this build doesn't list (a voice mode, built without ONNX
+    // Runtime) is kept, as an entry that can't be picked again: shown as Off,
+    // a strength edit would save Off over it.
+    for (int i = m_noiseMode->count() - 1; i >= 0; --i)
+        if (m_noiseMode->itemData(i, kUnavailableRole).toBool())
+            m_noiseMode->removeItem(i);
+    if (m_noiseMode->findData(int(n.mode)) < 0) {
+        m_noiseMode->addItem(tr("%1 (unavailable)").arg(noiseModeName(n.mode)), int(n.mode));
+        const int i = m_noiseMode->count() - 1;
+        m_noiseMode->setItemData(i, true, kUnavailableRole);
+        if (auto *model = qobject_cast<QStandardItemModel *>(m_noiseMode->model()))
+            model->item(i)->setEnabled(false);
+    }
     m_noiseMode->setCurrentIndex(std::max(0, m_noiseMode->findData(int(n.mode))));
     m_lastNoiseIndex = m_noiseMode->currentIndex();
+    showNoiseWarning();
     const int pct = int(std::lround(std::clamp(n.strength, 0.0f, 1.0f) * 100.0f));
     m_noiseStrength->setValue(pct);
     m_noiseStrengthValue->setText(tr("%1 %").arg(pct));
     m_noiseStrength->parentWidget()->setEnabled(n.mode != orbiscore::NoiseMode::Off);
+}
+
+void AudioClipSection::showNoiseWarning()
+{
+    const auto mode = static_cast<orbiscore::NoiseMode>(m_noiseMode->currentData().toInt());
+    std::string why;
+    const bool cantRun =
+        (mode == orbiscore::NoiseMode::Voice || mode == orbiscore::NoiseMode::VoiceAmbience) &&
+        !orbiscore::voiceModesReady(&why);
+    if (cantRun)
+        m_noiseWarning->setText(
+            QStringLiteral("<span style='color:%1'>&#9888; %2</span>")
+                .arg(theme::colors().warning.name(),
+                     tr("“%1” can't run on this computer: %2. Playback and export keep the "
+                        "background sound.")
+                         .arg(noiseModeName(mode), QString::fromStdString(why))
+                         .toHtmlEscaped()));
+    form()->setRowVisible(m_noiseWarning, cantRun);
 }
 
 void AudioClipSection::emitNoiseIfEdited()

@@ -30,6 +30,7 @@
 #include "panels/StabilizationPanel.h"
 #include "panels/StitchingPanel.h"
 
+#include <orbis-core/audio/NoiseFilter.h> // orbiscore::voiceModesReady
 #include <QAction>
 #include <QApplication>
 #include <QStandardItemModel>
@@ -290,6 +291,68 @@ void testAudioSections(SettingsSidebar &bar)
     audio->setNoClip();
     settle();
     CHECK(hint() == selectHint && selectHint.startsWith(QLatin1String("Select")));
+    bar.setCurrentIndex(0);
+}
+
+// A clip saved with a voice mode, on a computer where the voice modes can't
+// run (here: no model directory set): the mode stays -- a strength edit
+// saves it, not Off -- and a warning under it says its sound plays and
+// exports unfiltered. Built without the voice modes, its entry is there to
+// show it, but can't be picked.
+void testVoiceModeUnavailable(SettingsSidebar &bar)
+{
+    std::string why;
+    if (orbiscore::voiceModesReady(&why)) {
+        std::printf("  (the voice modes run here: the unavailable case skipped)\n");
+        return;
+    }
+    bar.setOpen(true);
+    bar.setCurrentIndex(1);
+    AudioPanel *audio = bar.audio();
+    AudioClipState talk;
+    talk.clipId = 30;
+    talk.trackId = 4;
+    talk.trackName = QStringLiteral("Voice");
+    talk.label = QStringLiteral("talk.wav");
+    talk.spanMs = 5000;
+    talk.noise.mode = orbiscore::NoiseMode::Voice;
+    talk.noise.strength = 1.0f;
+    audio->setClips({talk}, QStringLiteral("Selected audio clip"));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QApplication::processEvents();
+    SettingsPanel *section = audio->sections().value(0);
+    auto *mode = section ? section->findChild<QComboBox *>() : nullptr;
+    CHECK(mode);
+    if (!mode)
+        return;
+    CHECK(mode->currentData().toInt() == int(orbiscore::NoiseMode::Voice));
+    const auto warning = [&]() -> const QLabel * {
+        for (const QLabel *l : section->findChildren<QLabel *>())
+            if (l->text().contains(QLatin1String("can't run on this computer")))
+                return l;
+        return nullptr;
+    };
+    CHECK(warning() && warning()->isVisibleTo(section) &&
+          warning()->text().contains(QLatin1String("Voice only")) &&
+          warning()->text().contains(QString::fromStdString(why).toHtmlEscaped()));
+#ifndef ORBISCORE_HAVE_VOICE
+    CHECK(mode->currentText().contains(QLatin1String("unavailable")));
+    if (auto *model = qobject_cast<QStandardItemModel *>(mode->model()))
+        CHECK(!model->item(mode->currentIndex())->isEnabled());
+#endif
+
+    QSignalSpy noise(audio, &AudioPanel::noiseEdited);
+    const QList<QSlider *> sliders = section->findChildren<QSlider *>();
+    CHECK(!sliders.isEmpty());
+    if (!sliders.isEmpty())
+        sliders[0]->setValue(60); // the noise strength
+    CHECK(noise.size() == 1 && noise.last().at(0).toInt() == 30 &&
+          noise.last().at(1).value<orbiscore::NoiseReduction>().mode == orbiscore::NoiseMode::Voice);
+
+    // Another mode picked: no warning.
+    mode->setCurrentIndex(mode->findData(int(orbiscore::NoiseMode::Wind)));
+    CHECK(!warning() || !warning()->isVisibleTo(section));
+    audio->setNoClip();
     bar.setCurrentIndex(0);
 }
 
@@ -1477,6 +1540,7 @@ int main(int argc, char **argv)
     testSections(bar);
     testScopes(bar);
     testAudioSections(bar);
+    testVoiceModeUnavailable(bar);
     testTabKeys(bar);
     testStitchingPanel(bar);
     testOverlayLayer(bar);
