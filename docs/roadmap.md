@@ -16,23 +16,38 @@ The rules every change keeps are in [`architecture.md`](architecture.md).
 
 ## Next, in order
 
-1. **Interval photos as a timelapse** (*maintainer*), the GPS left: an
-   Interval series of `.insp` 360 photos (the X5's: a JPEG with both
-   fisheyes, the lens calibration and a moment of IMU in the trailer, GPS
-   in the Exif). Built: the series opens as one clip -- a clip in parts,
-   one photo per part, the parts opened as playback reaches them, read
-   ahead on several threads -- and plays, stabilizes and exports like the
-   camera's own timelapse video. The clip's speed sets the pace. Each
-   photo is levelled by the gravity the camera stores with it (its own
-   estimate, the vehicle's acceleration already out), so Horizon lock and
-   Lean follow work; the photos hold no heading (no gyro, and the GPS a
-   single fix on the samples), so Direction lock doesn't, and says why.
-   The photos carry no lens-guard table, so they take the one every X5
-   video carries, and lens 1, which the camera places a little differently
-   in its photos than in video, has its own measured correction (from one
-   series so far; re-fitted when more arrive). Left: the photos' GPS as a
-   track for the map and gauges, only where its fixes change. The first
-   step of *360 photos* below.
+1. **Clip report** (*maintainer*): a file a camera's owner makes in the
+   app and attaches to an issue, carrying what we otherwise learn from
+   their clips, so support for a camera can start before any footage
+   changes hands. Not started.
+   - *Where.* **File ▸ Clip report…** for any file, including one the app
+     refuses to open; **Save clip report…** on a clip's menu; offered by the
+     message when a clip won't open; and `orbis-reframe --clip-report FILE…
+     [-o report.json]`, which needs no window or GPU. The app shows the
+     report before it is saved. Nothing is sent anywhere.
+   - *What, first (no pictures).* The take's files; the container (box
+     tree, every track, the codec headers in full); the camera's own
+     metadata, decoded without knowing its schema, so unknown fields show;
+     what the reader made of it (camera row, defaults taken because the
+     file didn't say, a refusal and why); IMU, exposure and GPS statistics;
+     and for a recording split over several files, how the parts compare
+     and whether frames and motion data continue across each join. The
+     metadata dump is one method per camera family on `CameraReader`; a
+     file no reader claims still gets the generic parts.
+   - *Then.* Our measurements as numbers: the seam fit, the clip's sync,
+     the image-against-gyro sweep and the IMU axis map (on a clip recorded
+     with the turns the manual asks for). Last, opt-in: the camera's
+     thumbnail and a few small frames, shown before saving.
+   - *Privacy by default.* No folder names, no GPS positions or altitude
+     (also values in unknown fields that look like coordinates), the
+     serial number hashed. Recording dates and times stay: the checks
+     across a split recording need them. The report says at its top what
+     it holds.
+   - *Format.* One pretty-printed JSON file with a format version, aimed
+     at well under 1 MB.
+   - *First,* on its own: when the app refuses a split recording's later
+     part, the message names what differs (codec, size, pixel format,
+     time base or codec header) with both values.
 
 Everything else planned is under *Planned, not scheduled* below.
 
@@ -223,38 +238,6 @@ each is in its document in [`formats/`](formats/README.md).
     and the preview's tracks and keys; (3) exporting a clip. Later: a
     **Clips only** filter in the Media tab, the output shape per clip, and
     exporting several clips at once (*Batch export*, below).
-- **Clip report** (*maintainer*): a file a camera's owner makes in the app and attaches
-  to an issue, carrying what we otherwise learn from their clips, so
-  support for a camera can start before any footage changes hands.
-  Planned, not started.
-  - *Where.* **File ▸ Clip report…** for any file, including one the app
-    refuses to open; **Save clip report…** on a clip's menu; offered by the
-    message when a clip won't open; and `orbis-reframe --clip-report FILE…
-    [-o report.json]`, which needs no window or GPU. The app shows the
-    report before it is saved. Nothing is sent anywhere.
-  - *What, first (no pictures).* The take's files; the container (box
-    tree, every track, the codec headers in full); the camera's own
-    metadata, decoded without knowing its schema, so unknown fields show;
-    what the reader made of it (camera row, defaults taken because the
-    file didn't say, a refusal and why); IMU, exposure and GPS statistics;
-    and for a recording split over several files, how the parts compare
-    and whether frames and motion data continue across each join. The
-    metadata dump is one method per camera family on `CameraReader`; a
-    file no reader claims still gets the generic parts.
-  - *Then.* Our measurements as numbers: the seam fit, the clip's sync,
-    the image-against-gyro sweep and the IMU axis map (on a clip recorded
-    with the turns the manual asks for). Last, opt-in: the camera's
-    thumbnail and a few small frames, shown before saving.
-  - *Privacy by default.* No folder names, no GPS positions or altitude
-    (also values in unknown fields that look like coordinates), the
-    serial number hashed. Recording dates and times stay: the checks
-    across a split recording need them. The report says at its top what
-    it holds.
-  - *Format.* One pretty-printed JSON file with a format version, aimed
-    at well under 1 MB.
-  - *First,* on its own: when the app refuses a split recording's later
-    part, the message names what differs (codec, size, pixel format,
-    time base or codec header) with both values.
 - **Video effects** (*maintainer*), more of them: a library of effects in the left
   sidebar's **Effects** tab, dragged onto a clip and adjusted in the
   right sidebar. Built: the library, a clip's effects (`fx::ClipEffects`
@@ -459,8 +442,11 @@ each is in its document in [`formats/`](formats/README.md).
   picture.
 - **360 photos**: `.insp` photos as stills on the timeline, reframed with
   keyframes like a clip, and exported as a flat photo; later DNG and HDR
-  brackets. An Interval series as a timelapse comes first (*Next*,
-  built but for its GPS).
+  brackets. Built first: an Interval series opens as a timelapse (one
+  clip, a photo per part), plays, levels by the gravity the camera stores
+  with each photo, and exports. Its GPS waits for a sample series whose
+  fix changes: on ours every photo carries one stale fix
+  ([`formats/insta360-x5.md`](formats/insta360-x5.md) §3.6).
 - **Speed ramps**: speed keyframed inside a clip instead of one speed per
   clip. Every conversion between timeline and source time follows the
   curve: playback, export, keyframes, overlays, privacy regions,

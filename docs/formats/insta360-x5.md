@@ -282,7 +282,7 @@ frame rate); **wanted** means no clip yet.
 | Single-lens FreeFrame | 3840² 30…24, 2720² / 1920² 60…24 | `PRO_VID_….mp4` | none | **wanted** |
 | Single-lens Me Mode | 4K 30…24, 2.7K / 1080p 120…24 | `.insv` (4K, and 50 fps and up), `.mp4` (2.7K / 1080p at 30 and below) | none | **wanted** |
 | Single-lens PureVideo | | `.mp4` | none | wanted |
-| 360 Photo, Interval | 72 MP, 18 MP | `IMG_…` `.insp` (a JPEG, §3.6), `.dng` | 77 Interval `.insp` at 72 MP, two series | enough to start `.insp` support |
+| 360 Photo, Interval | 72 MP, 18 MP | `IMG_…` `.insp` (a JPEG, §3.6), `.dng` | 77 Interval `.insp` at 72 MP, two series | enough to start `.insp` support; **wanted**: a series shot while moving with GPS connected, to see whether its fix changes (§3.6) |
 | 360 Photo single shot, HDR, Starlapse, Burst; DNG; 18 MP | | | none | **wanted** |
 | Single-lens Photo | 36 MP, 9 MP | `.insp`, `.dng` | none | wanted, low |
 | Audio: Auto Wind Noise Reduction, Voice Focus, Stereo, 360 Audio | 48 kHz AAC | | ❓ which ours used; one with a Mic Air too | **one clip of each wanted** (field 121, §5.1) |
@@ -436,8 +436,12 @@ v1.11.10):
 - **GPS: one fix in the Exif** (latitude, longitude, altitude; no time,
   speed or course) and no GPS record. On the Demo series **all 77 photos
   carry the same fix** while the bike covers kilometres: a stale position,
-  not a track. Whether a photo ever gets a fresh one (another GPS source,
-  firmware) is open.
+  not a track. It isn't even where the series was taken: the next
+  recording (`_078`, a timelapse started 17 s after the last photo) has a
+  live GPS track, and its first fix is 15 km from the photos' one. So the
+  camera had GPS and still didn't refresh the photos' fix. Whether a photo
+  ever gets a fresh one (another GPS source, firmware) is open; the app
+  doesn't use the photos' GPS until a series shows one.
 - No orientation record (type 24) and no heading of any kind.
 - **In the app**: an Interval series opens as one clip
   (`Insta360Reader`): the photos beside the one opened with the same
