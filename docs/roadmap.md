@@ -223,7 +223,7 @@ each is in its document in [`formats/`](formats/README.md).
     and the preview's tracks and keys; (3) exporting a clip. Later: a
     **Clips only** filter in the Media tab, the output shape per clip, and
     exporting several clips at once (*Batch export*, below).
-- **Clip report**: a file a camera's owner makes in the app and attaches
+- **Clip report** (*maintainer*): a file a camera's owner makes in the app and attaches
   to an issue, carrying what we otherwise learn from their clips, so
   support for a camera can start before any footage changes hands.
   Planned, not started.
