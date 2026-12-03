@@ -292,13 +292,14 @@ following the keyframes.
 - **Delete a stretch of keyframes:** drag along the keyframe lane at the
   bottom of the clip, over the keyframes you want to go. They take the
   highlight colour (orange in the default theme) and the stretch is
-  tinted. `Shift`+drag adds another stretch. Press `Delete`, or right-click
-  the clip and choose **Delete keyframes (N)**: they're all deleted, as
-  one step that `Ctrl+Z` brings back. While keyframes are selected,
-  `Delete` deletes them and never the clip. `Esc`, a click on the lane
-  between keyframes, or a click on any clip outside the lane clears the
-  selection. A drag in the lane never moves the clip; the clip's ends
-  still trim it.
+  tinted. `Ctrl`+drag adds another stretch, or takes keyframes out of
+  the selection where it passes over selected ones. Press `Delete`, or
+  right-click the clip and choose **Delete keyframes (N)**: they're all
+  deleted, as one step that `Ctrl+Z` brings back. While keyframes are
+  selected, `Delete` deletes them and never the clip. `Esc`, a click on
+  the lane between keyframes, or a click on any clip outside the lane
+  clears the selection. A drag in the lane never moves the clip; the
+  clip's ends still trim it.
 - **Delete all keyframes of a clip:** move the playhead into the clip, and
   click **Delete all keyframes** in the edit toolbar (`Ctrl+Shift+K`).
 

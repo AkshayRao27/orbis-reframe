@@ -261,13 +261,14 @@ void TimelineWidget::mousePressEvent(QMouseEvent *e)
             return;
         // A sweep along the key lane (or from a diamond, also one on the
         // clip's in or out point) selects the keys in it: from scratch, or
-        // with Shift added to those already selected in this clip.
+        // with Ctrl flipped in what's already selected in this clip -- the
+        // desktop convention, as in the Media tab.
         if (k.row >= 0 || inKeyLane(h.row, e->pos())) {
             m_drag = Drag::KeySelect;
             m_keyPressOnDiamond = k.row >= 0;
-            const bool add = (e->modifiers() & Qt::ShiftModifier) &&
-                             keySelectionClipId() == m_rows[h.row].clip.id;
-            m_keySelBase = add ? m_keySel : KeySelection();
+            m_keyFlip = e->modifiers() & Qt::ControlModifier;
+            const bool keep = m_keyFlip && keySelectionClipId() == m_rows[h.row].clip.id;
+            m_keySelBase = keep ? m_keySel : KeySelection();
             return;
         }
         const QRect &rc = m_rows[m_dragRow].rect;
@@ -296,9 +297,9 @@ void TimelineWidget::mousePressEvent(QMouseEvent *e)
         if (k.index >= 0 || inOverlayLane(h.track, h.clip, e->pos())) {
             m_drag = Drag::KeySelect;
             m_keyPressOnDiamond = k.index >= 0;
-            const bool add = (e->modifiers() & Qt::ShiftModifier) &&
-                             keySelectionTrackClipId() == clipId;
-            m_keySelBase = add ? m_keySel : KeySelection();
+            m_keyFlip = e->modifiers() & Qt::ControlModifier;
+            const bool keep = m_keyFlip && keySelectionTrackClipId() == clipId;
+            m_keySelBase = keep ? m_keySel : KeySelection();
             m_keySelBase.overlay = true;
             m_keySelBase.clipId = clipId;
             return;
@@ -712,9 +713,9 @@ void TimelineWidget::mouseReleaseEvent(QMouseEvent *e)
             selectKeysTo(e->pos());
         // A sweep that caught no key leaves nothing selected; so does a
         // click on the lane between keys (one on a diamond only seeks, and
-        // Shift keeps what's there).
+        // Ctrl keeps what's there).
         if (m_dragMoved ? m_keySel.keys.isEmpty()
-                        : !m_keyPressOnDiamond && !(e->modifiers() & Qt::ShiftModifier))
+                        : !m_keyPressOnDiamond && !(e->modifiers() & Qt::ControlModifier))
             m_keySel = KeySelection();
         break;
     case Drag::Reorder:
@@ -849,14 +850,14 @@ bool TimelineWidget::event(QEvent *e)
         else if (h.kind == Hit::MainClip && !m_rows[h.row].clip.keySourceMs.isEmpty() &&
                  inKeyLane(h.row, he->pos()))
             QToolTip::showText(he->globalPos(),
-                               tr("Drag along the keyframes to select them (Shift+drag adds "
-                                  "more), then press Delete to remove them."),
+                               tr("Drag along the keyframes to select them (Ctrl+drag adds or "
+                                  "takes out more), then press Delete to remove them."),
                                this);
         else if (h.kind == Hit::TrackClip && !m_tracks[h.track].clips[h.clip].keySourceMs.isEmpty() &&
                  inOverlayLane(h.track, h.clip, he->pos()))
             QToolTip::showText(he->globalPos(),
-                               tr("Drag along the keyframes to select them (Shift+drag adds "
-                                  "more), then press Delete to remove them."),
+                               tr("Drag along the keyframes to select them (Ctrl+drag adds or "
+                                  "takes out more), then press Delete to remove them."),
                                this);
         else if (h.kind == Hit::MainClip && m_rows[h.row].clip.keySourceMs.isEmpty())
             QToolTip::showText(he->globalPos(),

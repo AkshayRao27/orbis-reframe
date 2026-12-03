@@ -408,7 +408,7 @@ void dragWith(QWidget *w, QPoint from, QPoint to, Qt::KeyboardModifiers mods)
 }
 
 // The key lane: a drag along it selects the keys it sweeps (clamped to its
-// clip) instead of moving the clip, Shift+drag adds, a click between keys
+// clip) instead of moving the clip, Ctrl+drag flips, a click between keys
 // or on the clip's body clears; a diamond click seeks and keeps the
 // selection. Selected keys draw in the accent colour. Delete (the
 // widget's deleteSelectedKeys, the clip menu) asks for them, once; the
@@ -445,12 +445,32 @@ void testKeyLane()
     };
     CHECK(pixel(2000) == accent && pixel(3000) == accent && pixel(1000) != accent);
 
-    // Shift adds; a sweep past the clip's end stops at it (b's key isn't
+    // Ctrl adds; a sweep past the clip's end stops at it (b's key isn't
     // caught, a's on the trim-out is).
-    dragWith(&f.w, lane(5000), lane(17000), Qt::ShiftModifier);
+    dragWith(&f.w, lane(5000), lane(17000), Qt::ControlModifier);
     CHECK(f.w.selectedKeys() == (QVector<qint64>{2000, 3000, 6000, 10000}));
     CHECK(f.w.keySelectionClipId() == 1);
-    // Without Shift a sweep starts over.
+    // Ctrl over selected keys takes them out and adds the others; the tint
+    // follows.
+    dragWith(&f.w, lane(2500), lane(6500), Qt::ControlModifier);
+    CHECK(f.w.selectedKeys() == (QVector<qint64>{2000, 4000, 10000}));
+    CHECK(pixel(2000) == accent && pixel(3000) != accent && pixel(4000) == accent &&
+          pixel(6000) != accent);
+    // Flipped from the press's selection: a key the sweep leaves again is
+    // as it was.
+    QTest::mousePress(&f.w, Qt::LeftButton, Qt::ControlModifier, lane(2500));
+    for (const qint64 ms : {3500, 5000, 6500, 5000, 3500}) {
+        QMouseEvent move(QEvent::MouseMove, lane(ms), f.w.mapToGlobal(lane(ms)), Qt::NoButton,
+                         Qt::LeftButton, Qt::ControlModifier);
+        QApplication::sendEvent(&f.w, &move);
+    }
+    QTest::mouseRelease(&f.w, Qt::LeftButton, Qt::ControlModifier, lane(3500));
+    CHECK(f.w.selectedKeys() == (QVector<qint64>{2000, 3000, 4000, 10000}));
+    CHECK(pixel(3000) == accent && pixel(6000) != accent);
+    // A Ctrl click on the lane between keys keeps them.
+    QTest::mouseClick(&f.w, Qt::LeftButton, Qt::ControlModifier, lane(5000));
+    CHECK(f.w.selectedKeys() == (QVector<qint64>{2000, 3000, 4000, 10000}));
+    // Without Ctrl a sweep starts over.
     drag(&f.w, lane(3500), lane(4500));
     CHECK(f.w.selectedKeys() == QVector<qint64>{4000});
 
@@ -635,7 +655,7 @@ void testKeyLanePasteMenu()
 }
 
 // An overlay clip's key lane works as a video clip's: a sweep selects its
-// look keys (clamped to it) instead of moving it, Shift adds, Delete and its
+// look keys (clamped to it) instead of moving it, Ctrl adds, Delete and its
 // menu ask for them; picking another clip clears them; its left end still
 // trims; an audio clip has no lane.
 void testOverlayKeyLane()
@@ -677,7 +697,7 @@ void testOverlayKeyLane()
     CHECK(f.w.keySelectionTrackClipId() == 200 && f.w.keySelectionClipId() == 0);
     CHECK(sel.last().at(0).toInt() == 200 && moved.isEmpty());
     CHECK(f.w.grab().toImage().pixelColor(Fixture::x(7000), laneY) == theme::colors().accent);
-    dragWith(&f.w, lane(4500), lane(5500), Qt::ShiftModifier);
+    dragWith(&f.w, lane(4500), lane(5500), Qt::ControlModifier);
     CHECK(f.w.selectedKeys() == (QVector<qint64>{1000, 3000}));
     drag(&f.w, lane(8500), lane(15000)); // past its end: stops there
     CHECK(f.w.selectedKeys() == QVector<qint64>{6000});

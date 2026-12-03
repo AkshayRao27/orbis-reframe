@@ -96,8 +96,9 @@ class QTimer;
 //   makes overlay rows taller than audio ones); one highlights on hover,
 //   and clicking it seeks the playhead to that frame -> seekRequested (and
 //   selects the clip). A drag in the lane selects the keys in its span
-//   instead of moving the clip (Shift+drag adds to the selection; a click
-//   on the lane between keys clears it); the selection stays in one clip
+//   instead of moving the clip (Ctrl+drag flips the keys it sweeps: adds
+//   those not selected, takes out those that are; a click on the lane
+//   between keys clears it); the selection stays in one clip
 //   and is view state, dropped when that clip's keys change.
 //   deleteSelectedKeys() or the clip menu's "Delete keyframes" ->
 //   keysDeleteRequested / trackClipKeysDeleteRequested. The clip menu's
@@ -480,8 +481,8 @@ private:
     static QRect keyLaneRect(const QRect &rc, int laneH);
     bool inKeyLane(int row, QPoint pos) const; // a main-track clip's
     bool inOverlayLane(int track, int clip, QPoint pos) const;
-    // A KeySelect drag at pos: the press's selection (with Shift) plus the
-    // keys between the press and pos, clamped to the clip.
+    // A KeySelect drag at pos: the keys between the press and pos, clamped
+    // to the clip -- alone, or (with Ctrl) flipped in the press's selection.
     void selectKeysTo(QPoint pos);
     // An overlay clip by id, or null (with its track's index).
     const TrackClipView *trackClipById(int id, int *trackIndex = nullptr) const;
@@ -579,7 +580,8 @@ private:
         QVector<qint64> clipKeys;
     };
     KeySelection m_keySel;
-    KeySelection m_keySelBase; // a KeySelect drag's start: kept (Shift) or empty
+    KeySelection m_keySelBase; // a KeySelect drag's start: kept (Ctrl) or empty
+    bool m_keyFlip = false;    // a Ctrl KeySelect drag: flips the keys it sweeps
     bool m_keyPressOnDiamond = false; // the KeySelect press sought to a key
 
     enum class Drag {

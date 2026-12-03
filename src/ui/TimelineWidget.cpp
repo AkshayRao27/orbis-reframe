@@ -742,6 +742,39 @@ const TimelineWidget::TrackClipView *TimelineWidget::trackClipById(int id, int *
     return nullptr;
 }
 
+// The stretches tinted in a key lane after a Ctrl sweep over `swept` flips
+// the keys in it: what was tinted outside the sweep, and what of the sweep
+// wasn't -- so the tint still covers exactly the selected keys.
+static QVector<std::pair<qint64, qint64>>
+flipSpans(QVector<std::pair<qint64, qint64>> spans, std::pair<qint64, qint64> swept)
+{
+    std::sort(spans.begin(), spans.end());
+    QVector<std::pair<qint64, qint64>> merged; // the tint as disjoint stretches
+    for (const auto &s : spans) {
+        if (!merged.isEmpty() && s.first <= merged.back().second)
+            merged.back().second = std::max(merged.back().second, s.second);
+        else
+            merged.push_back(s);
+    }
+    QVector<std::pair<qint64, qint64>> out;
+    const auto add = [&out](qint64 from, qint64 to) {
+        if (to > from)
+            out.push_back({from, to});
+    };
+    qint64 uncovered = swept.first; // the sweep's start not yet tinted before
+    for (const auto &[from, to] : merged) {
+        add(from, std::min(to, swept.first));
+        add(std::max(from, swept.second), to);
+        if (to >= swept.first && from <= swept.second) {
+            add(uncovered, std::min(from, swept.second));
+            uncovered = std::max(uncovered, to);
+        }
+    }
+    add(uncovered, swept.second);
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
 void TimelineWidget::selectKeysTo(QPoint pos)
 {
     // The clip swept: a main-track row (m_dragRow), or an overlay clip
@@ -787,11 +820,20 @@ void TimelineWidget::selectKeysTo(QPoint pos)
     m_keySel = m_keySelBase;
     m_keySel.clipId = id;
     m_keySel.clipKeys = *keys;
-    m_keySel.spans.push_back({source(lo), source(hi)});
+    // Worked out from the press's selection on every move, so a key the
+    // sweep leaves again is as it was.
+    if (m_keyFlip)
+        m_keySel.spans = flipSpans(m_keySel.spans, {source(lo), source(hi)});
+    else
+        m_keySel.spans.push_back({source(lo), source(hi)});
     for (const qint64 ks : *keys) {
         const qint64 t = keyAtMs(ks);
-        if (shows(ks) && t >= lo && t <= hi && !m_keySel.keys.contains(ks))
+        if (!shows(ks) || t < lo || t > hi)
+            continue;
+        if (!m_keySel.keys.contains(ks))
             m_keySel.keys.push_back(ks);
+        else if (m_keyFlip)
+            m_keySel.keys.removeOne(ks);
     }
     std::sort(m_keySel.keys.begin(), m_keySel.keys.end());
     update();

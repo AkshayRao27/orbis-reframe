@@ -87,9 +87,10 @@ the next. This works like the reframe keyframes of the 360° view
 - **Clear** removes all keyframes. The PiP stays as it looks at the
   playhead.
 - To remove a stretch of keyframes, drag along the keyframe lane at the
-  bottom of the PiP clip, over the keyframes you want to go (`Shift`+drag
-  adds another stretch), and press `Delete`, or right-click the clip and
-  choose **Delete keyframes (N)**. It works as for reframe keyframes
+  bottom of the PiP clip, over the keyframes you want to go (`Ctrl`+drag
+  adds another stretch or takes keyframes out), and press `Delete`, or
+  right-click the clip and choose **Delete keyframes (N)**. It works as
+  for reframe keyframes
   ([Changing and deleting keyframes](reframing.md#changing-and-deleting-keyframes)).
   If that leaves none, the PiP stays as it looks at the playhead.
 - **Easing** sets how the PiP moves from the keyframe at the playhead
