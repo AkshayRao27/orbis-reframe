@@ -60,9 +60,9 @@ lens guards (the clips so far carry no lens-guard profiles) are unchecked.
 
 **Insta360 X4 Air:** experimental -- 8K, 6K and 4K clips open, stitch,
 play from the camera's preview file, stabilize and export, from one camera
-of ours. The two lenses meet about 1.4° apart at the seam, so near
-things there show twice; the seam isn't fixed yet. A recording the camera
-split into two files may not play past the first (one owner's take
+of ours. Its lens calibration is read as measured on that camera; if the
+seam on your clips looks doubled, please open an issue. A recording the
+camera split into two files may not play past the first (one owner's take
 didn't).
 
 **Insta360 ONE X2:** experimental -- 5.7K clips (one file per lens, added
