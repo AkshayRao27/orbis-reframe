@@ -223,6 +223,38 @@ each is in its document in [`formats/`](formats/README.md).
     and the preview's tracks and keys; (3) exporting a clip. Later: a
     **Clips only** filter in the Media tab, the output shape per clip, and
     exporting several clips at once (*Batch export*, below).
+- **Clip report**: a file a camera's owner makes in the app and attaches
+  to an issue, carrying what we otherwise learn from their clips, so
+  support for a camera can start before any footage changes hands.
+  Planned, not started.
+  - *Where.* **File ▸ Clip report…** for any file, including one the app
+    refuses to open; **Save clip report…** on a clip's menu; offered by the
+    message when a clip won't open; and `orbis-reframe --clip-report FILE…
+    [-o report.json]`, which needs no window or GPU. The app shows the
+    report before it is saved. Nothing is sent anywhere.
+  - *What, first (no pictures).* The take's files; the container (box
+    tree, every track, the codec headers in full); the camera's own
+    metadata, decoded without knowing its schema, so unknown fields show;
+    what the reader made of it (camera row, defaults taken because the
+    file didn't say, a refusal and why); IMU, exposure and GPS statistics;
+    and for a recording split over several files, how the parts compare
+    and whether frames and motion data continue across each join. The
+    metadata dump is one method per camera family on `CameraReader`; a
+    file no reader claims still gets the generic parts.
+  - *Then.* Our measurements as numbers: the seam fit, the clip's sync,
+    the image-against-gyro sweep and the IMU axis map (on a clip recorded
+    with the turns the manual asks for). Last, opt-in: the camera's
+    thumbnail and a few small frames, shown before saving.
+  - *Privacy by default.* No folder names, no GPS positions or altitude
+    (also values in unknown fields that look like coordinates), the
+    serial number hashed. Recording dates and times stay: the checks
+    across a split recording need them. The report says at its top what
+    it holds.
+  - *Format.* One pretty-printed JSON file with a format version, aimed
+    at well under 1 MB.
+  - *First,* on its own: when the app refuses a split recording's later
+    part, the message names what differs (codec, size, pixel format,
+    time base or codec header) with both values.
 - **Video effects** (*maintainer*), more of them: a library of effects in the left
   sidebar's **Effects** tab, dragged onto a clip and adjusted in the
   right sidebar. Built: the library, a clip's effects (`fx::ClipEffects`
