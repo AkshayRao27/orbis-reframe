@@ -16,7 +16,12 @@ The rules every change keeps are in [`architecture.md`](architecture.md).
 
 ## Next, in order
 
-1. **Clip report** (*maintainer*): a file a camera's owner makes in the
+1. **A video's stitch settings and measurements** (*maintainer*): the
+   file's stitch settings and what is measured from it move from its
+   timeline clips to its **Media** tab entry, so a file that isn't on the
+   timeline has them too -- step (2) of *Clip mode* (below), built first
+   because clip mode's clips build on it. Not started.
+2. **Clip report** (*maintainer*): a file a camera's owner makes in the
    app and attaches to an issue, carrying what we otherwise learn from
    their clips, so support for a camera can start before any footage
    changes hands. Not started.
@@ -167,13 +172,47 @@ each is in its document in [`formats/`](formats/README.md).
 - **Clip mode**: cut clips out of a recording and export each one on its
   own, without the timeline -- for footage that is only stitched,
   reframed and stabilized here and edited further in another program.
-  Planned, not started.
+  Planned, not started; step (2) is scheduled (*Next*, above).
   - *A video's own settings.* Each 360° video in the **Media** tab has its
     own stabilization and colour, saved in the project and undoable. Its
     preview uses them (today it borrows the last timeline clip's
     stabilization and shows no colour). A clip cut from the video, and the
     video put on the timeline, start with a copy of them; changing them
     later doesn't change clips already made.
+  - *A video's stitch settings and measurements* belong to the file, not
+    to a clip on the timeline. Its stitch settings (lens guard, stitch
+    method, seam colour blend, seam flow, lens calibration) are kept in
+    its **Media** tab entry (`MediaItem`), the one place they're set; the
+    **Stitching** section edits them, on the timeline and in a preview
+    alike, and its **Apply to all** reaches every 360° file in the
+    project. What is measured from the file (sync fine-tune, seam
+    correction, lens colour) stays kept per file as now, outside undo.
+    Every clip of the file -- on the timeline, in clip mode, being
+    exported -- carries a copy of both, set whole whenever the file's
+    change, so the viewport, the exports and the subject tracker go on
+    reading them from the clip. A file added to the project starts with
+    its camera's defaults: the lens guard its file offers, the new
+    stitcher with seam colour blend and seam flow, and the camera's kept
+    lens calibration if there is one (today a new timeline clip takes the
+    nearest clip's stitch settings). Loading a project keeps the file's
+    own.
+    - *In the project file* a timeline clip keeps its `stitch` and
+      measured values as now, where older builds read them. The media
+      entry has them only for a file without a timeline clip (previewed,
+      or with clips only), so a project whose files are all on the
+      timeline is written as before. On load the media entry's values are
+      taken, else the file's first timeline clip's. Stitch settings in a
+      media entry raise the format version; measured values there don't
+      (an older build ignores them and measures again), since they're
+      written without the user doing anything.
+    - *Measuring* covers every file in use: on the timeline, with clips,
+      or previewed. A previewed file is measured first, a few seconds
+      after it opens, so clicking through the Media tab starts nothing.
+      Opening another file cancels a running measurement only for a file
+      nothing else needs (no clips, not on the timeline); one that is
+      needed keeps its place in the queue. Nothing is measured while
+      playing, as now. The seam analysis (depth-aware seam) covers the
+      clips' stretches, never a whole previewed video.
   - *Clips.* A clip is a whole clip as the timeline has them (`ClipItem`:
     the source, its in and out, reframe keyframes and panes, stabilization,
     colour, effects, privacy blur), kept in the project beside the
@@ -182,9 +221,8 @@ each is in its document in [`formats/`](formats/README.md).
     the project from the moment it's started, and every edit to it is saved
     and undoable like any other; nothing waits for a "save clip". The
     project file gets the list of clips (older files load with none). The
-    measurements kept per file -- the sync fine-tune, seam correction, lens
-    colour, seam analysis -- serve every clip of a video, as they serve its
-    timeline clips. Reframe keys are in the video's own time already, so a
+    file's stitch settings and measurements (above) serve every clip of
+    it. Reframe keys are in the video's own time already, so a
     clip copies onto the timeline as it is.
   - *In the Media tab* a video's clips are listed under it, folded or open;
     selecting one opens it in the preview. Right-click a clip: **Edit**,
@@ -201,13 +239,21 @@ each is in its document in [`formats/`](formats/README.md).
     selected; clicking that area no longer does.
     - *Nothing selected* is the video: `Space` plays all of it, dragging
       the view only looks around (no keys), and the settings sidebar edits
-      the video's own settings.
+      the video's own settings: **Stitching** (the file's), **Stabilization**
+      and **Colour**. Its clip sections (**Reframe**, **Split screen**,
+      **Effects**, **Privacy**, **Audio**) are disabled, saying to select
+      a clip or start one with `I`.
     - *A clip selected* is that clip, and the playhead stays inside it:
       `Space` plays to its out and stops there (and from its in again),
       `Home` / `End` go to its in and out, and the player bar's progress
       and time are the clip's, from 0:00, as in the exported file. The
-      picture is the clip as it exports; the settings sidebar edits it.
-      `Esc` goes back to the video.
+      picture is the clip as it exports; the settings sidebar edits it,
+      every section as on the timeline: the same panels, not a sidebar of
+      its own. `Esc` goes back to the video.
+    - *The timeline's things*: the sidebar's **Picture in picture**,
+      **Overlay** and **Transition** tabs are disabled in clip mode, and
+      the Overlays and Transitions libraries' drops are refused: a clip
+      has none of them.
     - *Selecting*: a first click on a clip, or on the video's track,
       selects it; the playhead stays where it is, or goes to the clip's in
       if it was outside the clip. A second click on what's selected moves
@@ -234,8 +280,9 @@ each is in its document in [`formats/`](formats/README.md).
   - *Not in a clip*: transitions, overlays, titles, gauges and extra audio
     tracks; they belong to the timeline. Looping playback is a feature of
     its own, not part of this.
-  - *Order*: (1) the video's own settings; (2) clips, the Media tab's list
-    and the preview's tracks and keys; (3) exporting a clip. Later: a
+  - *Order*: (1) the video's own settings; (2) its stitch settings and
+    measurements in the media list; (3) clips, the Media tab's list and
+    the preview's tracks and keys; (4) exporting a clip. Later: a
     **Clips only** filter in the Media tab, the output shape per clip, and
     exporting several clips at once (*Batch export*, below).
 - **Video effects** (*maintainer*), more of them: a library of effects in the left
