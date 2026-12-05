@@ -266,7 +266,7 @@ private:
     void updateSyncStatus();
     void updateSeamStatus();
     // The seam alignment fine-tune and lens colour for a source
-    // (ClipItem::seamCorrection / lensColour), each if it was measured under
+    // (SourceMeasured::seamCorrection / lensColour), each if it was measured under
     // the current lens-guard setting (else none). pushSeamCorrection() hands
     // every timeline source's values to the playback controller.
     void seamCorrectionFor(const QString &clipPath, orbiscore::SeamCorrection &seam,

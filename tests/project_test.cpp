@@ -210,16 +210,16 @@ void testProjectJson()
             CHECK(rm.path.size() == 2 && rm.path[1].tMs == 3100 && rm.path[1].dir[0] == 0.1f &&
                   rm.path[1].dir[2] == 0.79f);
         }
-        CHECK(a.syncAdjustMs > -3.11 && a.syncAdjustMs < -3.09); // round-trips
-        CHECK(std::isnan(b.syncAdjustMs));                        // never measured
+        CHECK(a.measured.syncAdjustMs > -3.11 && a.measured.syncAdjustMs < -3.09); // round-trips
+        CHECK(std::isnan(b.measured.syncAdjustMs));                                // never measured
         // A new clip cut from a measured source inherits its fine-tune.
         const int a2 = tl->appendClip(insideSrc, 10000, 29.97, 1920, 960);
-        CHECK(tl->clipById(a2)->syncAdjustMs == a.syncAdjustMs);
-        CHECK(tl->clipById(a2)->seamAdjustGuard == 2);
-        CHECK(tl->clipById(a2)->seamCorrection.lens1RotDeg[0] == -0.55);
-        CHECK(tl->clipById(a2)->seamCorrection.lens1Centre[0] == 0.0012 &&
-              tl->clipById(a2)->seamCorrection.lens1Centre[1] == -0.0004);
-        CHECK(tl->clipById(a2)->seamCorrection.radialScale == 0.9992);
+        CHECK(tl->clipById(a2)->measured.syncAdjustMs == a.measured.syncAdjustMs);
+        CHECK(tl->clipById(a2)->measured.seamAdjustGuard == 2);
+        CHECK(tl->clipById(a2)->measured.seamCorrection.lens1RotDeg[0] == -0.55);
+        CHECK(tl->clipById(a2)->measured.seamCorrection.lens1Centre[0] == 0.0012 &&
+              tl->clipById(a2)->measured.seamCorrection.lens1Centre[1] == -0.0004);
+        CHECK(tl->clipById(a2)->measured.seamCorrection.radialScale == 0.9992);
 
         const stitch::PreviewStitchConfig &sc = p.previewStitch();
         CHECK(sc.width == 2560 && sc.height == 1280);
@@ -1397,7 +1397,7 @@ void testMeasurementsWritten()
     p.timeline()->appendClip(a, 10000, 30.0);
     p.timeline()->setSourceSyncAdjust(a, -1.5); // untitled: waits for the save
     CHECK(p.save(file));
-    CHECK(savedClip(0).syncAdjustMs == -1.5);
+    CHECK(savedClip(0).measured.syncAdjustMs == -1.5);
 
     p.timeline()->setSourceSyncAdjust(a, -3.1);
     p.timeline()->setSourceSeamCorrection(b, {{-0.5, 0.25, 0.1}}, 2);
@@ -1409,9 +1409,10 @@ void testMeasurementsWritten()
     CHECK(p.timeline()->sourceSeamCorrection(b, 2, seam) && seam.lens1RotDeg[1] == 0.25);
     CHECK(!p.timeline()->sourceSeamCorrection(b, 1, seam) && seam.lens1RotDeg[1] == 0.0); // another guard
     CHECK(!p.timeline()->sourceSeamCorrection(a, 2, seam));
-    CHECK(savedClip(0).syncAdjustMs == -3.1 && savedClip(2).syncAdjustMs == -3.1);
-    CHECK(std::isnan(savedClip(1).syncAdjustMs));
-    CHECK(savedClip(1).seamAdjustGuard == 2 && savedClip(1).seamCorrection.lens1RotDeg[1] == 0.25);
+    CHECK(savedClip(0).measured.syncAdjustMs == -3.1 && savedClip(2).measured.syncAdjustMs == -3.1);
+    CHECK(std::isnan(savedClip(1).measured.syncAdjustMs));
+    CHECK(savedClip(1).measured.seamAdjustGuard == 2 &&
+          savedClip(1).measured.seamCorrection.lens1RotDeg[1] == 0.25);
 
     // A fine-tune under the older key was measured against the older timing:
     // left out on load (measured again), and taken out when the new one is
@@ -1429,9 +1430,10 @@ void testMeasurementsWritten()
         CHECK(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
         f.write(text);
     }
-    CHECK(std::isnan(savedClip(0).syncAdjustMs) && std::isnan(savedClip(2).syncAdjustMs));
+    CHECK(std::isnan(savedClip(0).measured.syncAdjustMs) &&
+          std::isnan(savedClip(2).measured.syncAdjustMs));
     p.timeline()->setSourceSyncAdjust(a, 0.4);
-    CHECK(savedClip(0).syncAdjustMs == 0.4 && !fileText().contains("\"syncAdjustMs\""));
+    CHECK(savedClip(0).measured.syncAdjustMs == 0.4 && !fileText().contains("\"syncAdjustMs\""));
 
     // The lens colour likewise: per source and lens guard, straight into the file.
     orbiscore::LensColour colour;
@@ -1444,8 +1446,8 @@ void testMeasurementsWritten()
     CHECK(p.timeline()->sourceLensColour(b, 2, got) && got == colour);
     CHECK(!p.timeline()->sourceLensColour(b, 1, got) && got == orbiscore::LensColour{});
     CHECK(!p.timeline()->sourceLensColour(a, 2, got));
-    CHECK(savedClip(1).lensColourGuard == 2 && savedClip(1).lensColour == colour);
-    CHECK(savedClip(0).lensColourGuard == -1);
+    CHECK(savedClip(1).measured.lensColourGuard == 2 && savedClip(1).measured.lensColour == colour);
+    CHECK(savedClip(0).measured.lensColourGuard == -1);
 
     // With unsaved edits: only the measurement reaches the file.
     p.timeline()->appendClip(b, 10000, 30.0);
@@ -1464,7 +1466,7 @@ void testMeasurementsWritten()
         Project q;
         CHECK(q.load(file) && q.timeline()->count() == 3);
         if (q.timeline()->count() == 3)
-            CHECK(q.timeline()->clipAt(1).syncAdjustMs == 2.0);
+            CHECK(q.timeline()->clipAt(1).measured.syncAdjustMs == 2.0);
     }
     CHECK(Autosave::hasRecovery(file)); // rewritten after the file
 }
@@ -1519,36 +1521,38 @@ void testMeasurementsSurviveUndo()
     tl->setSourceSyncAdjust(a, 7.0);
     tl->setClipSpeed(tl->clipAt(0).id, 2.0);
     p.undo();
-    CHECK(tl->clipAt(0).speed == 1.0 && tl->clipAt(0).syncAdjustMs == 7.0);
+    CHECK(tl->clipAt(0).speed == 1.0 && tl->clipAt(0).measured.syncAdjustMs == 7.0);
     CHECK(p.save(file));
-    CHECK(savedClip().speed == 1.0 && savedClip().syncAdjustMs == 7.0);
+    CHECK(savedClip().speed == 1.0 && savedClip().measured.syncAdjustMs == 7.0);
     p.redo();
-    CHECK(tl->clipAt(0).speed == 2.0 && tl->clipAt(0).syncAdjustMs == 7.0);
+    CHECK(tl->clipAt(0).speed == 2.0 && tl->clipAt(0).measured.syncAdjustMs == 7.0);
 
     // Measured while an edit hasn't settled yet: the same.
     tl->setClipSpeed(tl->clipAt(0).id, 3.0);
     tl->setSourceSyncAdjust(a, 9.0);
     p.undo();
-    CHECK(tl->clipAt(0).speed == 2.0 && tl->clipAt(0).syncAdjustMs == 9.0);
+    CHECK(tl->clipAt(0).speed == 2.0 && tl->clipAt(0).measured.syncAdjustMs == 9.0);
     p.redo();
-    CHECK(tl->clipAt(0).speed == 3.0 && tl->clipAt(0).syncAdjustMs == 9.0);
+    CHECK(tl->clipAt(0).speed == 3.0 && tl->clipAt(0).measured.syncAdjustMs == 9.0);
 
     // Per calibration.
     const stitch::LensCalibration cal = sampleCalibration();
     tl->setSourceSeamCorrection(a, {{-0.5, 0.25, 0.1}}, int(G::Premium));
     tl->setSourceStitch(a, G::Premium, M::DepthSeam, cal); // drops it
-    CHECK(tl->clipAt(0).seamAdjustGuard == -1);
+    CHECK(tl->clipAt(0).measured.seamAdjustGuard == -1);
     tl->setSourceSeamCorrection(a, {{0.3, -0.1, 0.0}}, int(G::Premium));
     p.undo();
-    CHECK(!tl->clipAt(0).lensCalibration && tl->clipAt(0).seamAdjustGuard == int(G::Premium) &&
-          tl->clipAt(0).seamCorrection.lens1RotDeg[1] == 0.25);
+    CHECK(!tl->clipAt(0).sourceStitch.lensCalibration &&
+          tl->clipAt(0).measured.seamAdjustGuard == int(G::Premium) &&
+          tl->clipAt(0).measured.seamCorrection.lens1RotDeg[1] == 0.25);
     p.redo();
-    CHECK(tl->clipAt(0).lensCalibration == cal &&
-          tl->clipAt(0).seamAdjustGuard == int(G::Premium) &&
-          tl->clipAt(0).seamCorrection.lens1RotDeg[0] == 0.3);
+    CHECK(tl->clipAt(0).sourceStitch.lensCalibration == cal &&
+          tl->clipAt(0).measured.seamAdjustGuard == int(G::Premium) &&
+          tl->clipAt(0).measured.seamCorrection.lens1RotDeg[0] == 0.3);
     // The file was saved without the calibration: it has the first one.
-    CHECK(!savedClip().lensCalibration && savedClip().seamCorrection.lens1RotDeg[1] == 0.25);
-    CHECK(savedClip().syncAdjustMs == 9.0);
+    CHECK(!savedClip().sourceStitch.lensCalibration &&
+          savedClip().measured.seamCorrection.lens1RotDeg[1] == 0.25);
+    CHECK(savedClip().measured.syncAdjustMs == 9.0);
 }
 
 // A recovery file knows which save it was made from. A measurement written
@@ -1594,7 +1598,7 @@ void testRecoveryOfSave()
         CHECK(q.modified() && q.timeline()->count() == 1);
         if (q.timeline()->count() == 1)
             CHECK(q.timeline()->clipAt(0).trimOutMs == 6000 &&
-                  q.timeline()->clipAt(0).syncAdjustMs == 5.0);
+                  q.timeline()->clipAt(0).measured.syncAdjustMs == 5.0);
     }
 
     // Saved after it: stale, though newer than the project file.
@@ -1701,7 +1705,7 @@ void testOldSeamMeasurement()
     CHECK(q.load(file) && q.timeline()->count() == 1);
     orbiscore::SeamCorrection seam;
     CHECK(!q.timeline()->sourceSeamCorrection(a, 2, seam) && seam == orbiscore::SeamCorrection{});
-    CHECK(q.timeline()->clipAt(0).seamAdjustGuard == -1);
+    CHECK(q.timeline()->clipAt(0).measured.seamAdjustGuard == -1);
 
     // Measured on the X5's lens model before its radial models were
     // exchanged ("method" 2): measured again too.
@@ -1719,7 +1723,7 @@ void testOldSeamMeasurement()
     Project r;
     CHECK(r.load(file) && r.timeline()->count() == 1);
     CHECK(!r.timeline()->sourceSeamCorrection(a, 2, seam));
-    CHECK(r.timeline()->clipAt(0).seamAdjustGuard == -1);
+    CHECK(r.timeline()->clipAt(0).measured.seamAdjustGuard == -1);
 }
 
 // A lens colour from another estimator (a "method" this build doesn't know)
@@ -1764,7 +1768,7 @@ void testLensColourMethod()
     f.close();
     Project q;
     CHECK(q.load(file) && q.timeline()->count() == 1);
-    CHECK(q.timeline()->clipAt(0).lensColourGuard == -1);
+    CHECK(q.timeline()->clipAt(0).measured.lensColourGuard == -1);
 }
 
 void testProjectLibrary()
@@ -1991,13 +1995,15 @@ void testLensCalibrationJson()
         Timeline *tl = p.timeline();
         const int a1 = tl->appendClip(a, 10000, 30.0, 7680, 3840, 2);
         tl->setSourceSeamCorrection(a, {{-0.5, 0.25, 0.1}}, 2);
-        CHECK(!tl->clipById(a1)->lensCalibration);
+        CHECK(!tl->clipById(a1)->sourceStitch.lensCalibration);
         tl->setSourceStitch(a, G::Premium, stitch::PreviewStitchConfig::Method::DepthSeam, cal);
         const int a2 = tl->appendClip(a, 10000, 30.0, 7680, 3840, 2); // the same file
-        CHECK(tl->clipById(a1)->lensCalibration == cal && tl->clipById(a2)->lensCalibration == cal);
+        CHECK(tl->clipById(a1)->sourceStitch.lensCalibration == cal &&
+              tl->clipById(a2)->sourceStitch.lensCalibration == cal);
         // Measured through the file's calibration: gone.
         orbiscore::SeamCorrection seam;
-        CHECK(!tl->sourceSeamCorrection(a, seam) && tl->clipById(a1)->seamAdjustGuard == -1);
+        CHECK(!tl->sourceSeamCorrection(a, seam) &&
+              tl->clipById(a1)->measured.seamAdjustGuard == -1);
         CHECK(p.save(file, &err));
         CHECK(document().value("version").toInt() == Project::kStitchFormatVersion);
         const QJsonObject st = document()
@@ -2012,11 +2018,13 @@ void testLensCalibrationJson()
         Timeline *tl = p.timeline();
         CHECK(tl->count() == 2);
         // Read back to the last bit: it stitches the same.
-        CHECK(tl->clipAt(0).lensCalibration == cal && tl->clipAt(1).lensCalibration == cal);
+        CHECK(tl->clipAt(0).sourceStitch.lensCalibration == cal &&
+              tl->clipAt(1).sourceStitch.lensCalibration == cal);
         tl->setSourceStitch(a, G::Premium, stitch::PreviewStitchConfig::Method::DepthSeam, std::nullopt);
-        CHECK(!tl->clipAt(0).lensCalibration && !tl->clipAt(1).lensCalibration);
+        CHECK(!tl->clipAt(0).sourceStitch.lensCalibration &&
+              !tl->clipAt(1).sourceStitch.lensCalibration);
         p.undo();
-        CHECK(tl->clipAt(0).lensCalibration == cal);
+        CHECK(tl->clipAt(0).sourceStitch.lensCalibration == cal);
         tl->setSourceStitch(a, G::Premium, stitch::PreviewStitchConfig::Method::DepthSeam, std::nullopt);
         CHECK(p.save(file, &err));
         CHECK(document().value("version").toInt() < Project::kStitchFormatVersion);
@@ -2223,14 +2231,18 @@ void testClipStitchJson()
         Timeline *tl = p.timeline();
         const int a1 = tl->appendClip(a, 10000, 30.0, 7680, 3840, 2);
         // A clip of a project with no 360 clip yet: the new stitcher.
-        CHECK(tl->clipById(a1)->lensGuard == G::Premium && tl->clipById(a1)->stitchMethod == M::New);
+        CHECK(tl->clipById(a1)->sourceStitch.lensGuard == G::Premium &&
+              tl->clipById(a1)->sourceStitch.stitchMethod == M::New);
         tl->setSourceStitch(a, G::None, M::FixedSeam, std::nullopt);
         const int a2 = tl->appendClip(a, 10000, 30.0, 7680, 3840, 2); // the same file
-        CHECK(tl->clipById(a2)->lensGuard == G::None && tl->clipById(a2)->stitchMethod == M::FixedSeam);
+        CHECK(tl->clipById(a2)->sourceStitch.lensGuard == G::None &&
+              tl->clipById(a2)->sourceStitch.stitchMethod == M::FixedSeam);
         const int b1 = tl->appendClip(b, 8000, 30.0, 7680, 3840, 2); // the neighbour's
-        CHECK(tl->clipById(b1)->lensGuard == G::None && tl->clipById(b1)->stitchMethod == M::FixedSeam);
+        CHECK(tl->clipById(b1)->sourceStitch.lensGuard == G::None &&
+              tl->clipById(b1)->sourceStitch.stitchMethod == M::FixedSeam);
         tl->setSourceStitch(b, G::Standard, M::DepthSeam, std::nullopt);
-        CHECK(tl->clipById(a1)->lensGuard == G::None && tl->clipById(b1)->lensGuard == G::Standard);
+        CHECK(tl->clipById(a1)->sourceStitch.lensGuard == G::None &&
+              tl->clipById(b1)->sourceStitch.lensGuard == G::Standard);
         CHECK(p.save(file, &err));
         // Mixed: the builds before, which read one setting for all, refuse it.
         CHECK(document().value("version").toInt() == Project::kFlatClipFormatVersion);
@@ -2246,15 +2258,18 @@ void testClipStitchJson()
         CHECK(p.load(file, &err));
         const Timeline *tl = p.timeline();
         CHECK(tl->count() == 3);
-        CHECK(tl->clipAt(0).lensGuard == G::None && tl->clipAt(0).stitchMethod == M::FixedSeam);
-        CHECK(tl->clipAt(1).lensGuard == G::None);
-        CHECK(tl->clipAt(2).lensGuard == G::Standard && tl->clipAt(2).stitchMethod == M::DepthSeam);
+        CHECK(tl->clipAt(0).sourceStitch.lensGuard == G::None &&
+              tl->clipAt(0).sourceStitch.stitchMethod == M::FixedSeam);
+        CHECK(tl->clipAt(1).sourceStitch.lensGuard == G::None);
+        CHECK(tl->clipAt(2).sourceStitch.lensGuard == G::Standard &&
+              tl->clipAt(2).sourceStitch.stitchMethod == M::DepthSeam);
 
         // An edit, and undo puts it back.
         p.timeline()->setSourceStitch(b, G::Premium, M::FixedSeam, std::nullopt);
         CHECK(p.canUndo() && p.modified());
         p.undo();
-        CHECK(tl->clipAt(2).lensGuard == G::Standard && tl->clipAt(2).stitchMethod == M::DepthSeam);
+        CHECK(tl->clipAt(2).sourceStitch.lensGuard == G::Standard &&
+              tl->clipAt(2).sourceStitch.stitchMethod == M::DepthSeam);
 
         // All the same: still the plain version, the project-wide value theirs.
         p.timeline()->setSourceStitch(b, G::None, M::FixedSeam, std::nullopt);
@@ -2268,7 +2283,8 @@ void testClipStitchJson()
         // blend and seam flow (on by default).
         Project p;
         CHECK(p.load(file, &err));
-        CHECK(p.timeline()->clipAt(2).seamColourBlend && p.timeline()->clipAt(2).seamFlow);
+        CHECK(p.timeline()->clipAt(2).sourceStitch.seamColourBlend &&
+              p.timeline()->clipAt(2).sourceStitch.seamFlow);
         p.timeline()->setSourceStitch(b, G::None, M::New, std::nullopt);
         CHECK(p.save(file, &err));
         CHECK(document().value("version").toInt() == Project::kStitchFormatVersion);
@@ -2288,22 +2304,23 @@ void testClipStitchJson()
         CHECK(st.contains("seamFlow") && !st.value("seamFlow").toBool(true));
         Project q;
         CHECK(q.load(file, &err));
-        CHECK(q.timeline()->clipAt(2).stitchMethod == M::New);
-        CHECK(!q.timeline()->clipAt(2).seamColourBlend && !q.timeline()->clipAt(2).seamFlow);
+        CHECK(q.timeline()->clipAt(2).sourceStitch.stitchMethod == M::New);
+        CHECK(!q.timeline()->clipAt(2).sourceStitch.seamColourBlend &&
+              !q.timeline()->clipAt(2).sourceStitch.seamFlow);
         q.timeline()->setSourceSeamFlow(b, true);
-        CHECK(q.canUndo() && q.modified() && q.timeline()->clipAt(2).seamFlow);
+        CHECK(q.canUndo() && q.modified() && q.timeline()->clipAt(2).sourceStitch.seamFlow);
         q.undo();
-        CHECK(!q.timeline()->clipAt(2).seamFlow);
-        CHECK(q.timeline()->clipAt(0).stitchMethod == M::FixedSeam);
+        CHECK(!q.timeline()->clipAt(2).sourceStitch.seamFlow);
+        CHECK(q.timeline()->clipAt(0).sourceStitch.stitchMethod == M::FixedSeam);
         q.timeline()->setSourceSeamColourBlend(b, true);
-        CHECK(q.canUndo() && q.modified() && q.timeline()->clipAt(2).seamColourBlend);
+        CHECK(q.canUndo() && q.modified() && q.timeline()->clipAt(2).sourceStitch.seamColourBlend);
         q.undo();
-        CHECK(!q.timeline()->clipAt(2).seamColourBlend);
+        CHECK(!q.timeline()->clipAt(2).sourceStitch.seamColourBlend);
         q.timeline()->setSourceSeamColourBlend(b, true);
         CHECK(q.save(file, &err));
         Project r;
         CHECK(r.load(file, &err));
-        CHECK(r.timeline()->clipAt(2).seamColourBlend);
+        CHECK(r.timeline()->clipAt(2).sourceStitch.seamColourBlend);
 
         // Another method picked with seam flow off: the choice is kept in
         // the file, and switching back after a reopen finds it off, as in
@@ -2319,17 +2336,21 @@ void testClipStitchJson()
         CHECK(st.contains("seamFlow") && !st.value("seamFlow").toBool(true));
         Project s;
         CHECK(s.load(file, &err));
-        CHECK(s.timeline()->clipAt(2).stitchMethod == M::FixedSeam);
-        CHECK(!s.timeline()->clipAt(2).seamColourBlend && !s.timeline()->clipAt(2).seamFlow);
+        CHECK(s.timeline()->clipAt(2).sourceStitch.stitchMethod == M::FixedSeam);
+        CHECK(!s.timeline()->clipAt(2).sourceStitch.seamColourBlend &&
+              !s.timeline()->clipAt(2).sourceStitch.seamFlow);
         s.timeline()->setSourceStitch(b, G::None, M::New, std::nullopt);
-        CHECK(!s.timeline()->clipAt(2).seamColourBlend && !s.timeline()->clipAt(2).seamFlow);
+        CHECK(!s.timeline()->clipAt(2).sourceStitch.seamColourBlend &&
+              !s.timeline()->clipAt(2).sourceStitch.seamFlow);
         // Through undo / redo of the switch.
         s.undo();
-        CHECK(s.timeline()->clipAt(2).stitchMethod == M::FixedSeam);
-        CHECK(!s.timeline()->clipAt(2).seamColourBlend && !s.timeline()->clipAt(2).seamFlow);
+        CHECK(s.timeline()->clipAt(2).sourceStitch.stitchMethod == M::FixedSeam);
+        CHECK(!s.timeline()->clipAt(2).sourceStitch.seamColourBlend &&
+              !s.timeline()->clipAt(2).sourceStitch.seamFlow);
         s.redo();
-        CHECK(s.timeline()->clipAt(2).stitchMethod == M::New);
-        CHECK(!s.timeline()->clipAt(2).seamColourBlend && !s.timeline()->clipAt(2).seamFlow);
+        CHECK(s.timeline()->clipAt(2).sourceStitch.stitchMethod == M::New);
+        CHECK(!s.timeline()->clipAt(2).sourceStitch.seamColourBlend &&
+              !s.timeline()->clipAt(2).sourceStitch.seamFlow);
 
         // Both on again (the default) with another method: nothing to keep,
         // the plain version.
@@ -2363,8 +2384,8 @@ void testClipStitchJson()
         Project p;
         CHECK(p.load(file, &err));
         for (int i = 0; i < p.timeline()->count(); ++i)
-            CHECK(p.timeline()->clipAt(i).lensGuard == G::Standard &&
-                  p.timeline()->clipAt(i).stitchMethod == M::DepthSeam);
+            CHECK(p.timeline()->clipAt(i).sourceStitch.lensGuard == G::Standard &&
+                  p.timeline()->clipAt(i).sourceStitch.stitchMethod == M::DepthSeam);
 
         // A file that doesn't name a stitcher at all is from before the new
         // stitcher became the default: the old one, as it was saved with.
@@ -2376,7 +2397,7 @@ void testClipStitchJson()
         Project q;
         CHECK(q.load(file, &err));
         for (int i = 0; i < q.timeline()->count(); ++i)
-            CHECK(q.timeline()->clipAt(i).stitchMethod == M::DepthSeam);
+            CHECK(q.timeline()->clipAt(i).sourceStitch.stitchMethod == M::DepthSeam);
         doc.remove("previewStitch");
         CHECK(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
         f.write(QJsonDocument(doc).toJson());
@@ -2384,7 +2405,7 @@ void testClipStitchJson()
         Project r;
         CHECK(r.load(file, &err));
         for (int i = 0; i < r.timeline()->count(); ++i)
-            CHECK(r.timeline()->clipAt(i).stitchMethod == M::DepthSeam);
+            CHECK(r.timeline()->clipAt(i).sourceStitch.stitchMethod == M::DepthSeam);
         for (int i = 0; i < clips.size(); ++i) { // a clip's own "stitch" without one
             QJsonObject c = clips.at(i).toObject();
             c["stitch"] = QJsonObject{{"lensGuard", "premium"}};
@@ -2398,8 +2419,8 @@ void testClipStitchJson()
         Project s;
         CHECK(s.load(file, &err));
         for (int i = 0; i < s.timeline()->count(); ++i)
-            CHECK(s.timeline()->clipAt(i).lensGuard == G::Premium &&
-                  s.timeline()->clipAt(i).stitchMethod == M::DepthSeam);
+            CHECK(s.timeline()->clipAt(i).sourceStitch.lensGuard == G::Premium &&
+                  s.timeline()->clipAt(i).sourceStitch.stitchMethod == M::DepthSeam);
     }
     {
         // A new project's clip: the new stitcher, saved as such and read back.
@@ -2414,8 +2435,9 @@ void testClipStitchJson()
         CHECK(st.value("method").toString() == "new");
         Project q;
         CHECK(q.load(file, &err));
-        CHECK(q.timeline()->clipAt(0).stitchMethod == M::New && q.timeline()->clipAt(0).seamColourBlend &&
-              q.timeline()->clipAt(0).seamFlow);
+        CHECK(q.timeline()->clipAt(0).sourceStitch.stitchMethod == M::New &&
+              q.timeline()->clipAt(0).sourceStitch.seamColourBlend &&
+              q.timeline()->clipAt(0).sourceStitch.seamFlow);
     }
 }
 

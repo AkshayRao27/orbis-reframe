@@ -110,7 +110,7 @@ public:
         bool flat = false;
         double fps = 0.0;
         qint64 sourceDurationMs = 0;
-        // The clip's stitch settings (ClipItem::lensGuard / stitchMethod /
+        // The clip's stitch settings (SourceStitch::lensGuard / stitchMethod /
         // lensCalibration), the same for every segment of a file; the source
         // is opened with them over the preview config's (setPreviewConfig).
         stitch::PreviewStitchConfig::LensGuard lensGuard = stitch::PreviewStitchConfig::LensGuard::Premium;
@@ -120,8 +120,8 @@ public:
         // ahead of time, reports it through openFailed and plays black.
         bool missing = false;
         std::optional<stitch::LensCalibration> lensCalibration;
-        bool seamColourBlend = true; // ClipItem::seamColourBlend, as lensGuard
-        bool seamFlow = true; // ClipItem::seamFlow, likewise
+        bool seamColourBlend = true; // SourceStitch::seamColourBlend, as lensGuard
+        bool seamFlow = true; // SourceStitch::seamFlow, likewise
         // A piece cutAtGaps() cut out of a clip: the clip's inMs, which its
         // timeline times are rounded from, so the pieces add up to the
         // clip's span and map source time as the clip does. Unset for a

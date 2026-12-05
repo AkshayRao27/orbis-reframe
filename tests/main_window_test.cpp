@@ -2090,33 +2090,34 @@ void testStitching(const Ctx &c)
     // New clips: the new stitcher.
     CHECK(guard->currentIndex() == int(G::Premium) && method->currentIndex() == int(M::New));
     guard->setCurrentIndex(int(G::None));
-    CHECK(c.timeline->clipAt(0).lensGuard == G::None);
-    CHECK(c.timeline->clipAt(1).lensGuard == G::Premium); // another file
+    CHECK(c.timeline->clipAt(0).sourceStitch.lensGuard == G::None);
+    CHECK(c.timeline->clipAt(1).sourceStitch.lensGuard == G::Premium); // another file
     CHECK(waitFor([&] { return lastOpenedWith(c.clipA, G::None, M::New); }));
     settle();
     CHECK(seekTo(c, kClipMs + 500));
     CHECK(waitFor([&] { return guard->currentIndex() == int(G::Premium); })); // the second clip's
     CHECK(waitFor([&] { return lastOpenedWith(c.clipB, G::Premium, M::New); }));
     method->setCurrentIndex(int(M::FixedSeam));
-    CHECK(c.timeline->clipAt(1).stitchMethod == M::FixedSeam &&
-          c.timeline->clipAt(0).lensGuard == G::None);
+    CHECK(c.timeline->clipAt(1).sourceStitch.stitchMethod == M::FixedSeam &&
+          c.timeline->clipAt(0).sourceStitch.lensGuard == G::None);
     CHECK(waitFor([&] { return lastOpenedWith(c.clipB, G::Premium, M::FixedSeam); }));
     settle();
     method->setCurrentIndex(int(M::DepthSeam));
-    CHECK(c.timeline->clipAt(1).stitchMethod == M::DepthSeam);
+    CHECK(c.timeline->clipAt(1).sourceStitch.stitchMethod == M::DepthSeam);
     CHECK(waitFor([&] { return lastOpenedWith(c.clipB, G::Premium, M::DepthSeam); }));
     settle();
     all->click();
-    CHECK(c.timeline->clipAt(0).lensGuard == G::Premium &&
-          c.timeline->clipAt(0).stitchMethod == M::DepthSeam);
+    CHECK(c.timeline->clipAt(0).sourceStitch.lensGuard == G::Premium &&
+          c.timeline->clipAt(0).sourceStitch.stitchMethod == M::DepthSeam);
     undo->trigger();
-    CHECK(c.timeline->clipAt(0).lensGuard == G::None && c.timeline->clipAt(0).stitchMethod == M::New);
+    CHECK(c.timeline->clipAt(0).sourceStitch.lensGuard == G::None &&
+          c.timeline->clipAt(0).sourceStitch.stitchMethod == M::New);
     undo->trigger();
-    CHECK(c.timeline->clipAt(1).stitchMethod == M::FixedSeam);
+    CHECK(c.timeline->clipAt(1).sourceStitch.stitchMethod == M::FixedSeam);
     undo->trigger();
-    CHECK(c.timeline->clipAt(1).stitchMethod == M::New);
+    CHECK(c.timeline->clipAt(1).sourceStitch.stitchMethod == M::New);
     undo->trigger();
-    CHECK(c.timeline->clipAt(0).lensGuard == G::Premium);
+    CHECK(c.timeline->clipAt(0).sourceStitch.lensGuard == G::Premium);
     CHECK(waitFor([&] {
         return guard->currentIndex() == int(G::Premium) && method->currentIndex() == int(M::New);
     }));
@@ -2144,12 +2145,12 @@ void testStitchingWithoutGuards(const Ctx &c)
     writeFile(lead);
     writeFile(dir + QStringLiteral("/VID_20250816_110155_10_004.insv"));
     const int n = c.timeline->count();
-    CHECK(c.timeline->clipAt(n - 1).lensGuard == G::Premium); // what it would inherit
+    CHECK(c.timeline->clipAt(n - 1).sourceStitch.lensGuard == G::Premium); // what it would inherit
     emit c.timelineWidget->clipFilesDropped({lead}, n);
     CHECK(waitFor([&] { return c.timeline->count() == n + 1; }));
     if (c.timeline->count() != n + 1)
         return;
-    CHECK(c.timeline->clipAt(n).lensGuard == G::None);
+    CHECK(c.timeline->clipAt(n).sourceStitch.lensGuard == G::None);
 
     // Its panel: None, greyed out, the line shown; an X5 clip's isn't.
     qint64 start = 0;
@@ -2165,7 +2166,7 @@ void testStitchingWithoutGuards(const Ctx &c)
 
     // Apply to all from the X5 clip: the take keeps None.
     all->click();
-    CHECK(c.timeline->clipAt(n).lensGuard == G::None);
+    CHECK(c.timeline->clipAt(n).sourceStitch.lensGuard == G::None);
     // ... and from the take: only its stitcher goes onto the X5 clips.
     settle();
     CHECK(seekTo(c, start + 500));
@@ -2173,14 +2174,14 @@ void testStitchingWithoutGuards(const Ctx &c)
     method->setCurrentIndex(int(M::FixedSeam));
     settle();
     all->click();
-    CHECK(c.timeline->clipAt(0).lensGuard == G::Premium &&
-          c.timeline->clipAt(0).stitchMethod == M::FixedSeam);
+    CHECK(c.timeline->clipAt(0).sourceStitch.lensGuard == G::Premium &&
+          c.timeline->clipAt(0).sourceStitch.stitchMethod == M::FixedSeam);
     undo->trigger();
     undo->trigger();
     undo->trigger();
     CHECK(c.timeline->count() == n);
-    CHECK(c.timeline->clipAt(0).lensGuard == G::Premium &&
-          c.timeline->clipAt(0).stitchMethod == M::New);
+    CHECK(c.timeline->clipAt(0).sourceStitch.lensGuard == G::Premium &&
+          c.timeline->clipAt(0).sourceStitch.stitchMethod == M::New);
 }
 
 // A file previewed before its facts are read stitches with the lens guard
@@ -2198,7 +2199,7 @@ void testPreviewLensGuard(const Ctx &c)
     const QString lead = dir + QStringLiteral("/VID_20250817_090000_00_007.insv");
     writeFile(lead);
     writeFile(dir + QStringLiteral("/VID_20250817_090000_10_007.insv"));
-    CHECK(c.timeline->clipAt(c.timeline->count() - 1).lensGuard == G::Premium);
+    CHECK(c.timeline->clipAt(c.timeline->count() - 1).sourceStitch.lensGuard == G::Premium);
     emit panel->filesDropped({lead});
     CHECK(waitFor([&] { return c.project->mediaPool()->contains(lead); }));
     emit panel->previewRequested(lead);

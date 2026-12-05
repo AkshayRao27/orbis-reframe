@@ -36,10 +36,10 @@ public:
     // No clip to show: a new clip's settings, greyed out (Calibrate lenses
     // stays: it needs no clip). Does not emit.
     void setNoClip();
-    // The clip's seam colour blend (ClipItem::seamColourBlend), offered
+    // The clip's seam colour blend (SourceStitch::seamColourBlend), offered
     // only with the new stitcher. Does not emit.
     void setSeamColourBlend(bool on);
-    // ... and its seam flow (ClipItem::seamFlow), likewise. Does not emit.
+    // ... and its seam flow (SourceStitch::seamFlow), likewise. Does not emit.
     void setSeamFlow(bool on);
     // One line about the current clip's seam alignment and lens colour
     // (empty hides it); `details`, the measured figures, go in its tooltip.

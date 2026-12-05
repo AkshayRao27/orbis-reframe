@@ -5,15 +5,12 @@
 #include "PaneLayout.h"
 #include "ReframeTrack.h"
 #include "SourceGap.h"
+#include "SourceStitch.h"
 #include <BlurAddition.h>   // privacy::BlurAddition (header-only, no deps)
 #include <BlurRemoval.h>    // privacy::BlurRemoval (header-only, no deps)
 #include <ClipEffects.h>    // fx::ClipEffects (no Qt)
 #include <ColorLut.h>       // color::Grade (no Qt)
 #include <orbis-core/stab/GyroStabilizer.h> // orbiscore::StabConfig (POD; no FFmpeg/Qt)
-#include <IStitchSource.h>  // stitch::PreviewStitchConfig::LensGuard (POD; no FFmpeg)
-#include <LensCalibration.h> // stitch::LensCalibration (plain data)
-#include <orbis-core/stitch/LensColour.h>     // orbiscore::LensColour (POD)
-#include <orbis-core/stitch/SeamCorrection.h> // orbiscore::SeamCorrection (POD)
 
 #include <QList>
 #include <QString>
@@ -204,44 +201,12 @@ struct ClipItem {
     static constexpr double kMaxSpeed = 16.0;
     double speed = 1.0;
 
-    // How the source's two lens pictures are joined (Stitching panel): what
-    // was fitted over the lenses when it was filmed, and the stitching method
-    // (see stitch::PreviewStitchConfig::Method). A property of the source file, so
-    // clips cut from the same file share it (Timeline::setSourceStitch); a
-    // clip of a new file takes the nearest 360 clip's (Timeline::insertClip).
-    // Unused on a flat clip.
-    stitch::PreviewStitchConfig::LensGuard lensGuard = stitch::PreviewStitchConfig::LensGuard::Premium;
-    stitch::PreviewStitchConfig::Method stitchMethod = stitch::PreviewStitchConfig::Method::New;
-    // The new stitcher's seam colour blend (stitch::PreviewStitchConfig::
-    // seamColourBlend); used only with Method::New. Shared like lensGuard.
-    bool seamColourBlend = true;
-    // Its seam flow (stitch::PreviewStitchConfig::seamFlow); likewise.
-    bool seamFlow = true;
-    // The camera's own lens calibration (Calibrate lenses) in place of the
-    // one its file carries; none = the file's. A copy, not a reference to
-    // the app's: the project stitches the same wherever it is opened,
-    // whatever is calibrated later. Shared like lensGuard.
-    std::optional<stitch::LensCalibration> lensCalibration;
-
-    // Measured video<->IMU sync fine-tune for this source, ms, added to the
-    // trailer-derived offset (stitch::MeasureClipSync). NaN = not measured yet.
-    // A property of the source file, so clips cut from the same file share it.
-    double syncAdjustMs = std::numeric_limits<double>::quiet_NaN();
-
-    // Measured seam alignment fine-tune for this source
-    // (stitch::MeasureClipSeam), a correction of the lens calibration.
-    // Measured under a lens-guard profile, recorded in
-    // seamAdjustGuard (stitch::PreviewStitchConfig::LensGuard as int; -1 = not
-    // measured) -- a different guard setting needs a new measurement. Shared
-    // by clips of the same source, like syncAdjustMs.
-    orbiscore::SeamCorrection seamCorrection;
-    int seamAdjustGuard = -1;
-    // Measured lens colour for this source (stitch::MeasureClipLensColour):
-    // how its two lenses differ in colour, matched in the stitch. Measured
-    // with the seam correction under a lens-guard profile, recorded in
-    // lensColourGuard (-1 = not measured); shared like seamCorrection.
-    orbiscore::LensColour lensColour;
-    int lensColourGuard = -1;
+    // The source file's stitch settings and what was measured from it
+    // (SourceStitch.h): a copy of the file's, the same on every clip of it.
+    // A clip of a new file takes the nearest 360 clip's stitch settings
+    // (Timeline::newClip). Unused on a flat clip.
+    SourceStitch sourceStitch;
+    SourceMeasured measured;
 
     qint64 trimmedDurationMs() const { return trimOutMs - trimInMs; }
     // The clip's span on the timeline: the trimmed source span at `speed`.

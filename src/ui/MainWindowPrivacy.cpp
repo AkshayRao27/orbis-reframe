@@ -189,13 +189,13 @@ platescan::Request MainWindow::plateRequestFor(const ClipItem &c)
     req.fromMs = from;
     req.toMs = to;
     req.fps = c.fps;
-    req.syncAdjustMs = std::isnan(c.syncAdjustMs) ? 0.0 : c.syncAdjustMs;
+    req.syncAdjustMs = std::isnan(c.measured.syncAdjustMs) ? 0.0 : c.measured.syncAdjustMs;
     seamCorrectionFor(c.sourcePath, req.seamCorrection, req.lensColour);
-    req.lensGuard = c.lensGuard;
-    req.lensCalibration = c.lensCalibration;
-    req.stitchMethod = c.stitchMethod;
-    req.seamColourBlend = c.seamColourBlend;
-    req.seamFlow = c.seamFlow;
+    req.lensGuard = c.sourceStitch.lensGuard;
+    req.lensCalibration = c.sourceStitch.lensCalibration;
+    req.stitchMethod = c.sourceStitch.stitchMethod;
+    req.seamColourBlend = c.sourceStitch.seamColourBlend;
+    req.seamFlow = c.sourceStitch.seamFlow;
     req.captureTiming = StabilizerCache::captureTimingOn(c);
     return req;
 }

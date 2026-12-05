@@ -114,7 +114,7 @@ void setStab(ReframeExportController::ClipJob &job, const ClipItem &c, const Tra
             return imu ? std::make_shared<const orbiscore::ImuTrack>(std::move(*imu)) : nullptr;
         };
     job.stabConfig = c.stabilization;
-    job.stabSyncMs = std::isnan(c.syncAdjustMs) ? 0.0 : c.syncAdjustMs;
+    job.stabSyncMs = std::isnan(c.measured.syncAdjustMs) ? 0.0 : c.measured.syncAdjustMs;
 }
 
 // A 360 clip's view as a layer's pictures (ClipViewSource): what the export
@@ -127,11 +127,11 @@ ClipViewSource::Spec viewSpec(const ClipItem &c, const Timeline &timeline,
     job.clipPath = c.sourcePath;
     job.colorGrade = c.renderGrade();
     job.blur = privacy.blurFor(c);
-    job.lensGuard = c.lensGuard;
-    job.lensCalibration = c.lensCalibration;
-    job.stitchMethod = c.stitchMethod;
-    job.seamColourBlend = c.seamColourBlend;
-    job.seamFlow = c.seamFlow;
+    job.lensGuard = c.sourceStitch.lensGuard;
+    job.lensCalibration = c.sourceStitch.lensCalibration;
+    job.stitchMethod = c.sourceStitch.stitchMethod;
+    job.seamColourBlend = c.sourceStitch.seamColourBlend;
+    job.seamFlow = c.sourceStitch.seamFlow;
     timeline.sourceSeamCorrection(c.sourcePath, job.seamCorrection);
     timeline.sourceLensColour(c.sourcePath, job.lensColour);
     setViews(job, c);
@@ -157,8 +157,10 @@ QString viewKey(const ClipItem &c, const Timeline &timeline)
                       .arg(c.color.contrast)
                       .arg(c.color.saturation)
                       .arg(c.color.temperature)
-                      .arg(int(c.lensGuard))
-                      .arg(int(c.stitchMethod) * 4 + (c.seamColourBlend ? 1 : 0) + (c.seamFlow ? 2 : 0))
+                      .arg(int(c.sourceStitch.lensGuard))
+                      .arg(int(c.sourceStitch.stitchMethod) * 4 +
+                           (c.sourceStitch.seamColourBlend ? 1 : 0) +
+                           (c.sourceStitch.seamFlow ? 2 : 0))
                       .arg(seam.lens1RotDeg[0])
                       .arg(seam.lens1RotDeg[1])
                       .arg(seam.lens1RotDeg[2]);
@@ -173,11 +175,12 @@ QString viewKey(const ClipItem &c, const Timeline &timeline)
                .arg(s.autoLevel)
                .arg(s.pitchOffsetRad)
                .arg(s.rollOffsetRad)
-               .arg(std::isnan(c.syncAdjustMs) ? 0.0 : c.syncAdjustMs);
+               .arg(std::isnan(c.measured.syncAdjustMs) ? 0.0 : c.measured.syncAdjustMs);
     if (s.lockDirection)
         key += QStringLiteral(",dir%1").arg(s.directionSec);
-    if (c.lensCalibration) // which one: when it was made
-        key += QStringLiteral("|cal%1").arg(QString::fromStdString(c.lensCalibration->created));
+    if (c.sourceStitch.lensCalibration) // which one: when it was made
+        key += QStringLiteral("|cal%1").arg(
+            QString::fromStdString(c.sourceStitch.lensCalibration->created));
     key += QStringLiteral("|%1,%2,%3,%4,%5,%6")
                .arg(colour.logRatio[0])
                .arg(colour.logRatio[1])
@@ -665,11 +668,11 @@ ReframeExportController::ClipJob clipJob(const ClipItem &c, const Timeline &time
     job.speed = c.speed;
     job.colorGrade = c.renderGrade();
     job.blur = privacy.blurFor(c);
-    job.lensGuard = c.lensGuard;
-    job.lensCalibration = c.lensCalibration;
-    job.stitchMethod = c.stitchMethod;
-    job.seamColourBlend = c.seamColourBlend;
-    job.seamFlow = c.seamFlow;
+    job.lensGuard = c.sourceStitch.lensGuard;
+    job.lensCalibration = c.sourceStitch.lensCalibration;
+    job.stitchMethod = c.sourceStitch.stitchMethod;
+    job.seamColourBlend = c.sourceStitch.seamColourBlend;
+    job.seamFlow = c.sourceStitch.seamFlow;
     timeline.sourceSeamCorrection(c.sourcePath, job.seamCorrection);
     timeline.sourceLensColour(c.sourcePath, job.lensColour);
     if (nativeStab)

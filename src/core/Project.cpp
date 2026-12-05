@@ -1290,14 +1290,16 @@ void Project::noteMeasured(const ClipItem &clip)
 {
     using LensGuard = stitch::PreviewStitchConfig::LensGuard;
     Measured &m = m_measured[clip.sourcePath];
-    if (!std::isnan(clip.syncAdjustMs))
-        m.syncAdjustMs = clip.syncAdjustMs;
-    if (clip.seamAdjustGuard >= 0)
-        m.seam[measuredStitchKey(clip.lensCalibration, LensGuard(clip.seamAdjustGuard))] =
-            seamAdjustToJson(clip.seamCorrection, clip.seamAdjustGuard).dump();
-    if (clip.lensColourGuard >= 0)
-        m.colour[measuredStitchKey(clip.lensCalibration, LensGuard(clip.lensColourGuard))] =
-            lensColourToJson(clip.lensColour, clip.lensColourGuard).dump();
+    if (!std::isnan(clip.measured.syncAdjustMs))
+        m.syncAdjustMs = clip.measured.syncAdjustMs;
+    if (clip.measured.seamAdjustGuard >= 0)
+        m.seam[measuredStitchKey(clip.sourceStitch.lensCalibration,
+                                 LensGuard(clip.measured.seamAdjustGuard))] =
+            seamAdjustToJson(clip.measured.seamCorrection, clip.measured.seamAdjustGuard).dump();
+    if (clip.measured.lensColourGuard >= 0)
+        m.colour[measuredStitchKey(clip.sourceStitch.lensCalibration,
+                                   LensGuard(clip.measured.lensColourGuard))] =
+            lensColourToJson(clip.measured.lensColour, clip.measured.lensColourGuard).dump();
 }
 
 QByteArray Project::withMeasured(const QByteArray &document, const QDir *projectDir) const
@@ -1545,8 +1547,9 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
             {"color", colorGradeToJson(c.color, projectDir)},
             {"speed", c.speed},
             {"stabilization", stabilizationToJson(c.stabilization)},
-            {"stitch", json{{"lensGuard", lensGuardName(c.lensGuard)},
-                            {"depthSeam", c.stitchMethod == stitch::PreviewStitchConfig::Method::DepthSeam}}},
+            {"stitch", json{{"lensGuard", lensGuardName(c.sourceStitch.lensGuard)},
+                            {"depthSeam", c.sourceStitch.stitchMethod ==
+                                              stitch::PreviewStitchConfig::Method::DepthSeam}}},
         });
         if (!c.effects.isEmpty()) {
             clips.back()["effects"] = effectsToJson(c.effects, projectDir);
@@ -1555,16 +1558,19 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
         // The new stitcher's seam choices go along while another method is
         // picked too (when either is off), so that switching back after a
         // reopen finds them as they were.
-        const bool newStitcher = c.stitchMethod == stitch::PreviewStitchConfig::Method::New;
-        if (!c.flat && (newStitcher || !c.seamColourBlend || !c.seamFlow)) {
+        const bool newStitcher =
+            c.sourceStitch.stitchMethod == stitch::PreviewStitchConfig::Method::New;
+        if (!c.flat && (newStitcher || !c.sourceStitch.seamColourBlend ||
+                        !c.sourceStitch.seamFlow)) {
             if (newStitcher)
                 clips.back()["stitch"]["method"] = "new";
-            clips.back()["stitch"]["seamColourBlend"] = c.seamColourBlend;
-            clips.back()["stitch"]["seamFlow"] = c.seamFlow;
+            clips.back()["stitch"]["seamColourBlend"] = c.sourceStitch.seamColourBlend;
+            clips.back()["stitch"]["seamFlow"] = c.sourceStitch.seamFlow;
             anyNewStitcher = true;
         }
-        if (c.lensCalibration && !c.flat) {
-            clips.back()["stitch"]["calibration"] = lenscal::ToJson(*c.lensCalibration);
+        if (c.sourceStitch.lensCalibration && !c.flat) {
+            clips.back()["stitch"]["calibration"] =
+                lenscal::ToJson(*c.sourceStitch.lensCalibration);
             anyLensCalibration = true;
         }
         // The split, with every pane camera (kept ones of a smaller layout
@@ -1595,8 +1601,8 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
                            c.stabilization.mode == orbiscore::StabMode::DirectionLock;
         if (!firstStitched)
             firstStitched = &c;
-        else if (c.lensGuard != firstStitched->lensGuard ||
-                 c.stitchMethod != firstStitched->stitchMethod)
+        else if (c.sourceStitch.lensGuard != firstStitched->sourceStitch.lensGuard ||
+                 c.sourceStitch.stitchMethod != firstStitched->sourceStitch.stitchMethod)
             mixedStitch = true;
         if (c.blurPlates || !c.plateScan.isEmpty() || !c.blurRemovals.empty() ||
             !c.blurAdditions.empty()) {
@@ -1615,12 +1621,14 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
         if (!c.hiddenMarks.isEmpty())
             clips.back()["hiddenMarks"] = marksToJson(c.hiddenMarks);
         anyMark = anyMark || !c.marks.isEmpty() || !c.hiddenMarks.isEmpty();
-        if (!std::isnan(c.syncAdjustMs))
-            clips.back()["syncFineTuneMs"] = c.syncAdjustMs; // absent until measured
-        if (c.seamAdjustGuard >= 0) // absent until measured
-            clips.back()["seamAdjust"] = seamAdjustToJson(c.seamCorrection, c.seamAdjustGuard);
-        if (c.lensColourGuard >= 0) // absent until measured
-            clips.back()["lensColour"] = lensColourToJson(c.lensColour, c.lensColourGuard);
+        if (!std::isnan(c.measured.syncAdjustMs))
+            clips.back()["syncFineTuneMs"] = c.measured.syncAdjustMs; // absent until measured
+        if (c.measured.seamAdjustGuard >= 0) // absent until measured
+            clips.back()["seamAdjust"] = seamAdjustToJson(c.measured.seamCorrection,
+                                                          c.measured.seamAdjustGuard);
+        if (c.measured.lensColourGuard >= 0) // absent until measured
+            clips.back()["lensColour"] = lensColourToJson(c.measured.lensColour,
+                                                          c.measured.lensColourGuard);
     }
 
     // Each at its cut: the index of the clip before it.
@@ -1733,8 +1741,8 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
     // The project-wide stitch settings an older build reads: the clips' own.
     stitch::PreviewStitchConfig stitchForOlder = m_previewStitch;
     if (firstStitched) {
-        stitchForOlder.lensGuard = firstStitched->lensGuard;
-        stitchForOlder.method = firstStitched->stitchMethod;
+        stitchForOlder.lensGuard = firstStitched->sourceStitch.lensGuard;
+        stitchForOlder.method = firstStitched->sourceStitch.stitchMethod;
     }
     json doc = {
         {"format", kFormatTag},

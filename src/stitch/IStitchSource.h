@@ -55,7 +55,7 @@ struct CaptureTiming {
 // The stitch knobs, handed to IStitchSource::Open. width / height are the
 // preview's (View menu; Project::previewStitch); lensGuard / method /
 // seamColourBlend / seamFlow are the clip's own (Stitching panel;
-// ClipItem::lensGuard / stitchMethod / seamColourBlend / seamFlow).
+// SourceStitch::lensGuard / stitchMethod / seamColourBlend / seamFlow).
 //
 // NativeStitchSource honours all of them. Stabilization is not a stitch
 // setting: orbiscore::StabConfig.
@@ -114,7 +114,7 @@ struct PreviewStitchConfig {
 
     // The camera's own lens calibration (Calibrate lenses) in place of the
     // file's; none = the file's. The guard is in it: no guard profile goes
-    // on top. The clip's own, like lensGuard (ClipItem::lensCalibration).
+    // on top. The clip's own, like lensGuard (SourceStitch::lensCalibration).
     std::optional<LensCalibration> lensCalibration;
 
     // The picture from the camera's low-res preview files (camera::

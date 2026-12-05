@@ -119,7 +119,7 @@ public:
         // The Colour panel grade (its LUT and four adjustments), static for
         // the whole clip (no colour keyframing). Default => neutral.
         color::Grade colorGrade;
-        // The clip's stitch settings (ClipItem::lensGuard / stitchMethod /
+        // The clip's stitch settings (SourceStitch::lensGuard / stitchMethod /
         // lensCalibration) -- same geometry as the preview.
         stitch::PreviewStitchConfig::LensGuard lensGuard = stitch::PreviewStitchConfig::LensGuard::Premium;
         stitch::PreviewStitchConfig::Method stitchMethod = stitch::PreviewStitchConfig::Method::New;

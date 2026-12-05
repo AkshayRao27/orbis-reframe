@@ -433,7 +433,7 @@ public slots:
     // cut from a path it names. Emits mediaMissingChanged() like
     // setSourcesMissing. Returns the paths whose clips changed.
     QStringList setSourceGaps(const QHash<QString, QList<SourceGap>> &gaps);
-    // The stitch settings (ClipItem::lensGuard / stitchMethod /
+    // The stitch settings (SourceStitch::lensGuard / stitchMethod /
     // lensCalibration) for every clip cut from `sourcePath`; the Stitching
     // panel edits them. A different calibration drops the source's seam
     // fine-tune and lens colour (measured through the old one). Emits
@@ -441,20 +441,20 @@ public slots:
     void setSourceStitch(const QString &sourcePath, stitch::PreviewStitchConfig::LensGuard lensGuard,
                          stitch::PreviewStitchConfig::Method method,
                          const std::optional<stitch::LensCalibration> &calibration);
-    // The new stitcher's seam colour blend (ClipItem::seamColourBlend) for
+    // The new stitcher's seam colour blend (SourceStitch::seamColourBlend) for
     // every clip cut from `sourcePath`. Emits clipStitchChanged per clip
     // that changed.
     void setSourceSeamColourBlend(const QString &sourcePath, bool on);
-    // Its seam flow (ClipItem::seamFlow), likewise.
+    // Its seam flow (SourceStitch::seamFlow), likewise.
     void setSourceSeamFlow(const QString &sourcePath, bool on);
-    // Measured sync fine-tune (ClipItem::syncAdjustMs) for every clip cut from
+    // Measured sync fine-tune (SourceMeasured::syncAdjustMs) for every clip cut from
     // `sourcePath`.
     void setSourceSyncAdjust(const QString &sourcePath, double ms);
-    // Measured seam fine-tune (ClipItem::seamCorrection / seamAdjustGuard) for
+    // Measured seam fine-tune (SourceMeasured::seamCorrection / seamAdjustGuard) for
     // every clip cut from `sourcePath`.
     void setSourceSeamCorrection(const QString &sourcePath, const orbiscore::SeamCorrection &seam,
                              int lensGuard);
-    // Measured lens colour (ClipItem::lensColour / lensColourGuard) for every
+    // Measured lens colour (SourceMeasured::lensColour / lensColourGuard) for every
     // clip cut from `sourcePath`. Emits clipSeamChanged per clip that changed.
     void setSourceLensColour(const QString &sourcePath, const orbiscore::LensColour &colour,
                              int lensGuard);
@@ -466,7 +466,7 @@ public slots:
     bool sourceSeamCorrection(const QString &sourcePath, int lensGuard,
                               orbiscore::SeamCorrection &seam) const;
     // The same, measured under the lens guards the source is set to now
-    // (ClipItem::lensGuard): what its stitch uses.
+    // (SourceStitch::lensGuard): what its stitch uses.
     bool sourceSeamCorrection(const QString &sourcePath, orbiscore::SeamCorrection &seam) const;
     // A source's lens colour, as sourceSeamCorrection: measured under
     // `lensGuard`, or under the guards the source is set to now.

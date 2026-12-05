@@ -48,7 +48,8 @@ void MainWindow::connectStitchAndStabilization()
                 if (c && !c->flat)
                     m_timeline->setSourceStitch(
                         c->sourcePath, guard, method,
-                        lensCalibrationForGuard(c->sourcePath, c->lensCalibration, guard));
+                        lensCalibrationForGuard(c->sourcePath, c->sourceStitch.lensCalibration,
+                                                guard));
             });
     connect(m_stitchingPanel, &StitchingPanel::seamColourBlendEdited, this, [this](bool on) {
         const ClipItem *c = m_timeline->clipById(editClipId());
@@ -63,7 +64,8 @@ void MainWindow::connectStitchAndStabilization()
     connect(m_stitchingPanel, &StitchingPanel::calibrationChosen, this, [this](int index) {
         const ClipItem *c = m_timeline->clipById(editClipId());
         if (c && !c->flat && index >= 0 && index < int(m_calibrationChoices.size()))
-            m_timeline->setSourceStitch(c->sourcePath, c->lensGuard, c->stitchMethod,
+            m_timeline->setSourceStitch(c->sourcePath, c->sourceStitch.lensGuard,
+                                        c->sourceStitch.stitchMethod,
                                         m_calibrationChoices[index]);
     });
     connect(m_stitchingPanel, &StitchingPanel::calibrateRequested, this,
@@ -95,20 +97,21 @@ void MainWindow::connectStitchAndStabilization()
         // guard profiles onto a file that has this one. A ONE X2 clip's
         // None doesn't strip an X5 clip's guards, and an X5 clip's Premium
         // doesn't land on a file that would stitch bare anyway.
-        const StitchingPanel::Method method = c->stitchMethod;
-        const bool seamColourBlend = c->seamColourBlend;
-        const bool seamFlow = c->seamFlow;
+        const StitchingPanel::Method method = c->sourceStitch.stitchMethod;
+        const bool seamColourBlend = c->sourceStitch.seamColourBlend;
+        const bool seamFlow = c->sourceStitch.seamFlow;
         const stitch::LensGuardProfiles from = m_clipFacts->profiles(c->sourcePath);
-        const StitchingPanel::LensGuard guard = from.usable(c->lensGuard);
+        const StitchingPanel::LensGuard guard = from.usable(c->sourceStitch.lensGuard);
         for (int i = 0; i < m_timeline->count(); ++i) {
             const ClipItem &o = m_timeline->clipAt(i);
             if (o.flat)
                 continue;
             const stitch::LensGuardProfiles to = m_clipFacts->profiles(o.sourcePath);
             const bool takesGuard = from.any() && to.any() && to.has(guard);
-            const auto g = takesGuard ? guard : o.lensGuard;
+            const auto g = takesGuard ? guard : o.sourceStitch.lensGuard;
             m_timeline->setSourceStitch(o.sourcePath, g, method,
-                                        lensCalibrationForGuard(o.sourcePath, o.lensCalibration, g));
+                                        lensCalibrationForGuard(o.sourcePath,
+                                                                o.sourceStitch.lensCalibration, g));
             m_timeline->setSourceSeamColourBlend(o.sourcePath, seamColourBlend);
             m_timeline->setSourceSeamFlow(o.sourcePath, seamFlow);
         }
@@ -439,9 +442,10 @@ void MainWindow::syncStitchingPanel()
         m_stitchingPanel->setCameraStitched(false);
         return;
     }
-    m_stitchingPanel->setState(c->lensGuard, c->stitchMethod, m_clipFacts->profiles(c->sourcePath));
-    m_stitchingPanel->setSeamColourBlend(c->seamColourBlend);
-    m_stitchingPanel->setSeamFlow(c->seamFlow);
+    m_stitchingPanel->setState(c->sourceStitch.lensGuard, c->sourceStitch.stitchMethod,
+                               m_clipFacts->profiles(c->sourcePath));
+    m_stitchingPanel->setSeamColourBlend(c->sourceStitch.seamColourBlend);
+    m_stitchingPanel->setSeamFlow(c->sourceStitch.seamFlow);
 
     // The calibrations: the camera file's, the clip's own, and the one kept
     // for its camera and guard if that's another (a newer one).
@@ -460,16 +464,16 @@ void MainWindow::syncStitchingPanel()
     m_calibrationChoices = {std::nullopt};
     QStringList labels{tr("From the camera file")}, tips{QString()};
     int current = 0;
-    if (c->lensCalibration) {
-        m_calibrationChoices.push_back(c->lensCalibration);
-        labels << tr("Calibrated %1").arg(label(*c->lensCalibration));
-        tips << tip(*c->lensCalibration);
+    if (c->sourceStitch.lensCalibration) {
+        m_calibrationChoices.push_back(c->sourceStitch.lensCalibration);
+        labels << tr("Calibrated %1").arg(label(*c->sourceStitch.lensCalibration));
+        tips << tip(*c->sourceStitch.lensCalibration);
         current = 1;
     }
-    const auto kept = storedLensCalibration(c->sourcePath, c->lensGuard);
-    if (kept && kept != c->lensCalibration) {
+    const auto kept = storedLensCalibration(c->sourcePath, c->sourceStitch.lensGuard);
+    if (kept && kept != c->sourceStitch.lensCalibration) {
         m_calibrationChoices.push_back(kept);
-        labels << (c->lensCalibration ? tr("Calibrated %1 (the camera's latest)")
+        labels << (c->sourceStitch.lensCalibration ? tr("Calibrated %1 (the camera's latest)")
                                       : tr("Calibrated %1"))
                       .arg(label(*kept));
         tips << tip(*kept);
@@ -505,10 +509,11 @@ void MainWindow::applyStoredLensCalibration(const QString &sourcePath)
         const ClipItem &c = m_timeline->clipAt(i);
         if (c.sourcePath != sourcePath)
             continue;
-        if (c.flat || c.lensCalibration)
+        if (c.flat || c.sourceStitch.lensCalibration)
             return;
-        if (const auto cal = storedLensCalibration(sourcePath, c.lensGuard))
-            m_timeline->setSourceStitch(sourcePath, c.lensGuard, c.stitchMethod, cal);
+        if (const auto cal = storedLensCalibration(sourcePath, c.sourceStitch.lensGuard))
+            m_timeline->setSourceStitch(sourcePath, c.sourceStitch.lensGuard,
+                                        c.sourceStitch.stitchMethod, cal);
         return;
     }
 }
@@ -521,7 +526,9 @@ void MainWindow::openLensCalibration()
                           : (m_clipPath.isEmpty() ? QDir::homePath()
                                                   : QFileInfo(m_clipPath).absolutePath());
     auto *dlg = new LensCalibrationDialog(
-        dir, c && !c->flat ? c->lensGuard : stitch::PreviewStitchConfig::LensGuard::Premium, this);
+        dir,
+        c && !c->flat ? c->sourceStitch.lensGuard : stitch::PreviewStitchConfig::LensGuard::Premium,
+        this);
     dlg->setAttribute(Qt::WA_DeleteOnClose);
     connect(dlg, &LensCalibrationDialog::calibrationSaved, this,
             [this](const stitch::LensCalibration &cal, bool useInProject) {
@@ -532,14 +539,15 @@ void MainWindow::openLensCalibration()
                     for (int i = 0; i < m_timeline->count(); ++i) {
                         const ClipItem &o = m_timeline->clipAt(i);
                         if (o.flat || done.contains(o.sourcePath) ||
-                            static_cast<int>(o.lensGuard) != cal.lensGuard)
+                            static_cast<int>(o.sourceStitch.lensGuard) != cal.lensGuard)
                             continue;
                         done << o.sourcePath;
                         const auto meta = camera::ReadClipMetadata(o.sourcePath.toStdString());
                         if (meta && meta->serial == cal.serial && meta->lenses.size() == 2 &&
                             cal.matchesFile(meta->lenses[0].calibration,
                                             meta->lenses[1].calibration))
-                            m_timeline->setSourceStitch(o.sourcePath, o.lensGuard, o.stitchMethod,
+                            m_timeline->setSourceStitch(o.sourcePath, o.sourceStitch.lensGuard,
+                                                        o.sourceStitch.stitchMethod,
                                                         cal);
                     }
                 }

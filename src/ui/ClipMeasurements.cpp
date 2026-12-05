@@ -73,7 +73,7 @@ const ClipItem *ClipMeasurements::measurableClip(const QString &clipPath) const
 // the lenses from their calibration alone.
 bool ClipMeasurements::usesOldStitcher(const ClipItem &c)
 {
-    return c.stitchMethod != stitch::PreviewStitchConfig::Method::New;
+    return c.sourceStitch.stitchMethod != stitch::PreviewStitchConfig::Method::New;
 }
 
 bool ClipMeasurements::roomForAnother()
@@ -198,15 +198,16 @@ void ClipMeasurements::maybeAnalyseSeam(const QString &clipPath)
     for (int i = 0; i < t->count(); ++i) {
         const ClipItem &c = t->clipAt(i);
         if (c.sourcePath == clipPath &&
-            c.stitchMethod == stitch::PreviewStitchConfig::Method::DepthSeam && !c.flat &&
-            !c.mediaMissing && c.lensGuard == clip->lensGuard &&
-            c.lensCalibration == clip->lensCalibration)
+            c.sourceStitch.stitchMethod == stitch::PreviewStitchConfig::Method::DepthSeam &&
+            !c.flat && !c.mediaMissing &&
+            c.sourceStitch.lensGuard == clip->sourceStitch.lensGuard &&
+            c.sourceStitch.lensCalibration == clip->sourceStitch.lensCalibration)
             ranges.emplace_back(c.trimInMs, c.trimOutMs);
     }
     if (ranges.empty())
         return;
-    const stitch::SeamAnalysisKey key{clipPath.toStdString(), clip->lensGuard, seam, colour,
-                                      clip->lensCalibration};
+    const stitch::SeamAnalysisKey key{clipPath.toStdString(), clip->sourceStitch.lensGuard, seam,
+                                      colour, clip->sourceStitch.lensCalibration};
     const std::shared_ptr<stitch::SeamAnalysis> analysis = stitch::SeamAnalysisFor(key);
     qint64 total = 0, done = 0;
     for (const auto &[in, out] : ranges) {
@@ -271,8 +272,8 @@ void ClipMeasurements::maybeMeasureSync(const QString &clipPath)
         return; // again shortly, or when one running ends
     m_syncMeasuringPath = clipPath;
     m_syncCancel = false;
-    const auto guard = clip->lensGuard;
-    const auto cal = clip->lensCalibration;
+    const auto guard = clip->sourceStitch.lensGuard;
+    const auto cal = clip->sourceStitch.lensCalibration;
     const int session = m_session;
     m_syncThread = QThread::create([this, path, in, out, clipPath, guard, cal, session] {
         const stitch::ClipSyncResult r =
@@ -314,8 +315,8 @@ void ClipMeasurements::maybeMeasureSeam(const QString &clipPath)
         return;
     const std::string path = clipPath.toStdString();
     const qint64 in = clip->trimInMs, out = clip->trimOutMs;
-    const auto guard = clip->lensGuard;
-    const auto cal = clip->lensCalibration;
+    const auto guard = clip->sourceStitch.lensGuard;
+    const auto cal = clip->sourceStitch.lensCalibration;
     m_seamMeasuringPath = clipPath;
     m_seamCancel = false;
     const int session = m_session;
@@ -335,8 +336,8 @@ void ClipMeasurements::maybeMeasureSeam(const QString &clipPath)
             const ClipItem *now = measurableClip(clipPath);
             orbiscore::SeamCorrection had;
             const bool current = session == m_session;
-            if (current && r.ok && now && guard == now->lensGuard &&
-                cal == now->lensCalibration &&
+            if (current && r.ok && now && guard == now->sourceStitch.lensGuard &&
+                cal == now->sourceStitch.lensCalibration &&
                 !m_project->timeline()->sourceSeamCorrection(clipPath, had))
                 m_project->timeline()->setSourceSeamCorrection(
                     clipPath, r.correction, static_cast<int>(guard)); // -> clipSeamChanged
@@ -367,8 +368,8 @@ void ClipMeasurements::maybeMeasureColour(const QString &clipPath)
         return;
     const std::string path = clipPath.toStdString();
     const qint64 in = clip->trimInMs, out = clip->trimOutMs;
-    const auto guard = clip->lensGuard;
-    const auto cal = clip->lensCalibration;
+    const auto guard = clip->sourceStitch.lensGuard;
+    const auto cal = clip->sourceStitch.lensCalibration;
     m_colourMeasuringPath = clipPath;
     m_colourCancel = false;
     const int session = m_session;
@@ -389,8 +390,8 @@ void ClipMeasurements::maybeMeasureColour(const QString &clipPath)
             m_project->timeline()->sourceSeamCorrection(clipPath, seamNow);
             orbiscore::LensColour had;
             const bool current = session == m_session;
-            if (current && r.ok && now && guard == now->lensGuard &&
-                cal == now->lensCalibration && seam == seamNow &&
+            if (current && r.ok && now && guard == now->sourceStitch.lensGuard &&
+                cal == now->sourceStitch.lensCalibration && seam == seamNow &&
                 !m_project->timeline()->sourceLensColour(clipPath, had))
                 m_project->timeline()->setSourceLensColour(
                     clipPath, r.colour, static_cast<int>(guard)); // -> clipSeamChanged

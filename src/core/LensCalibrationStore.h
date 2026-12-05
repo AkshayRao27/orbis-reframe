@@ -4,7 +4,7 @@
 // and lens guard, in the app's data folder (<AppData>/calibrations/
 // <serial>-<guard>.json, LensCalibrationJson). App-wide, because they belong
 // to the camera, not to a project; a clip that uses one keeps its own copy in
-// the project (ClipItem::lensCalibration), so this is only where new clips
+// the project (SourceStitch::lensCalibration), so this is only where new clips
 // take theirs from.
 
 #include <LensCalibration.h>

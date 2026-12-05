@@ -261,26 +261,26 @@ ClipItem Timeline::newClip(int index, const QString &sourcePath, qint64 sourceDu
                 from = k;
         if (from >= 0) {
             c.stabilization = m_clips.at(from).stabilization;
-            c.lensGuard = m_clips.at(from).lensGuard;
-            c.stitchMethod = m_clips.at(from).stitchMethod;
-            c.seamColourBlend = m_clips.at(from).seamColourBlend;
-            c.seamFlow = m_clips.at(from).seamFlow;
+            c.sourceStitch.lensGuard = m_clips.at(from).sourceStitch.lensGuard;
+            c.sourceStitch.stitchMethod = m_clips.at(from).sourceStitch.stitchMethod;
+            c.sourceStitch.seamColourBlend = m_clips.at(from).sourceStitch.seamColourBlend;
+            c.sourceStitch.seamFlow = m_clips.at(from).sourceStitch.seamFlow;
         }
-        c.lensGuard = lensGuards.forNewClip(c.lensGuard);
+        c.sourceStitch.lensGuard = lensGuards.forNewClip(c.sourceStitch.lensGuard);
     }
     for (const ClipItem &o : m_clips) // the stitch and fine-tunes belong to the source file
         if (o.sourcePath == sourcePath) {
-            c.lensGuard = o.lensGuard;
-            c.stitchMethod = o.stitchMethod;
-            c.seamColourBlend = o.seamColourBlend;
-            c.seamFlow = o.seamFlow;
-            c.lensCalibration = o.lensCalibration;
-            if (!std::isnan(o.syncAdjustMs))
-                c.syncAdjustMs = o.syncAdjustMs;
-            c.seamCorrection = o.seamCorrection;
-            c.seamAdjustGuard = o.seamAdjustGuard;
-            c.lensColour = o.lensColour;
-            c.lensColourGuard = o.lensColourGuard;
+            c.sourceStitch.lensGuard = o.sourceStitch.lensGuard;
+            c.sourceStitch.stitchMethod = o.sourceStitch.stitchMethod;
+            c.sourceStitch.seamColourBlend = o.sourceStitch.seamColourBlend;
+            c.sourceStitch.seamFlow = o.sourceStitch.seamFlow;
+            c.sourceStitch.lensCalibration = o.sourceStitch.lensCalibration;
+            if (!std::isnan(o.measured.syncAdjustMs))
+                c.measured.syncAdjustMs = o.measured.syncAdjustMs;
+            c.measured.seamCorrection = o.measured.seamCorrection;
+            c.measured.seamAdjustGuard = o.measured.seamAdjustGuard;
+            c.measured.lensColour = o.measured.lensColour;
+            c.measured.lensColourGuard = o.measured.lensColourGuard;
             break;
         }
     return c;
@@ -797,20 +797,21 @@ void Timeline::setSourceStitch(const QString &sourcePath,
                                const std::optional<stitch::LensCalibration> &calibration)
 {
     for (ClipItem &c : m_clips) {
-        if (c.sourcePath != sourcePath || (c.lensGuard == lensGuard && c.stitchMethod == method &&
-                                           c.lensCalibration == calibration))
+        if (c.sourcePath != sourcePath || (c.sourceStitch.lensGuard == lensGuard &&
+                                           c.sourceStitch.stitchMethod == method &&
+                                           c.sourceStitch.lensCalibration == calibration))
             continue;
-        if (c.lensCalibration != calibration) {
+        if (c.sourceStitch.lensCalibration != calibration) {
             // The seam fine-tune and lens colour were measured through the
             // old calibration: measure again.
-            c.seamCorrection = {};
-            c.seamAdjustGuard = -1;
-            c.lensColour = {};
-            c.lensColourGuard = -1;
+            c.measured.seamCorrection = {};
+            c.measured.seamAdjustGuard = -1;
+            c.measured.lensColour = {};
+            c.measured.lensColourGuard = -1;
         }
-        c.lensGuard = lensGuard;
-        c.stitchMethod = method;
-        c.lensCalibration = calibration;
+        c.sourceStitch.lensGuard = lensGuard;
+        c.sourceStitch.stitchMethod = method;
+        c.sourceStitch.lensCalibration = calibration;
         emit clipStitchChanged(c.id);
     }
 }
@@ -818,9 +819,9 @@ void Timeline::setSourceStitch(const QString &sourcePath,
 void Timeline::setSourceSeamColourBlend(const QString &sourcePath, bool on)
 {
     for (ClipItem &c : m_clips) {
-        if (c.sourcePath != sourcePath || c.seamColourBlend == on)
+        if (c.sourcePath != sourcePath || c.sourceStitch.seamColourBlend == on)
             continue;
-        c.seamColourBlend = on;
+        c.sourceStitch.seamColourBlend = on;
         emit clipStitchChanged(c.id);
     }
 }
@@ -828,9 +829,9 @@ void Timeline::setSourceSeamColourBlend(const QString &sourcePath, bool on)
 void Timeline::setSourceSeamFlow(const QString &sourcePath, bool on)
 {
     for (ClipItem &c : m_clips) {
-        if (c.sourcePath != sourcePath || c.seamFlow == on)
+        if (c.sourcePath != sourcePath || c.sourceStitch.seamFlow == on)
             continue;
-        c.seamFlow = on;
+        c.sourceStitch.seamFlow = on;
         emit clipStitchChanged(c.id);
     }
 }
@@ -838,9 +839,9 @@ void Timeline::setSourceSeamFlow(const QString &sourcePath, bool on)
 void Timeline::setSourceSyncAdjust(const QString &sourcePath, double ms)
 {
     for (ClipItem &c : m_clips) {
-        if (c.sourcePath != sourcePath || c.syncAdjustMs == ms)
+        if (c.sourcePath != sourcePath || c.measured.syncAdjustMs == ms)
             continue;
-        c.syncAdjustMs = ms;
+        c.measured.syncAdjustMs = ms;
         emit clipSyncChanged(c.id, ms);
     }
 }
@@ -850,10 +851,10 @@ void Timeline::setSourceSeamCorrection(const QString &sourcePath,
 {
     for (ClipItem &c : m_clips) {
         if (c.sourcePath != sourcePath ||
-            (c.seamCorrection == seam && c.seamAdjustGuard == lensGuard))
+            (c.measured.seamCorrection == seam && c.measured.seamAdjustGuard == lensGuard))
             continue;
-        c.seamCorrection = seam;
-        c.seamAdjustGuard = lensGuard;
+        c.measured.seamCorrection = seam;
+        c.measured.seamAdjustGuard = lensGuard;
         emit clipSeamChanged(c.id);
     }
 }
@@ -863,10 +864,10 @@ void Timeline::setSourceLensColour(const QString &sourcePath, const orbiscore::L
 {
     for (ClipItem &c : m_clips) {
         if (c.sourcePath != sourcePath ||
-            (c.lensColour == colour && c.lensColourGuard == lensGuard))
+            (c.measured.lensColour == colour && c.measured.lensColourGuard == lensGuard))
             continue;
-        c.lensColour = colour;
-        c.lensColourGuard = lensGuard;
+        c.measured.lensColour = colour;
+        c.measured.lensColourGuard = lensGuard;
         emit clipSeamChanged(c.id);
     }
 }
@@ -875,7 +876,7 @@ double Timeline::sourceSyncAdjust(const QString &sourcePath) const
 {
     for (const ClipItem &c : m_clips)
         if (c.sourcePath == sourcePath)
-            return c.syncAdjustMs;
+            return c.measured.syncAdjustMs;
     return std::nan("");
 }
 
@@ -883,8 +884,8 @@ bool Timeline::sourceSeamCorrection(const QString &sourcePath, int lensGuard,
                                     orbiscore::SeamCorrection &seam) const
 {
     for (const ClipItem &c : m_clips) {
-        if (c.sourcePath == sourcePath && c.seamAdjustGuard == lensGuard) {
-            seam = c.seamCorrection;
+        if (c.sourcePath == sourcePath && c.measured.seamAdjustGuard == lensGuard) {
+            seam = c.measured.seamCorrection;
             return true;
         }
     }
@@ -897,7 +898,8 @@ bool Timeline::sourceSeamCorrection(const QString &sourcePath,
 {
     for (const ClipItem &c : m_clips)
         if (c.sourcePath == sourcePath)
-            return sourceSeamCorrection(sourcePath, static_cast<int>(c.lensGuard), seam);
+            return sourceSeamCorrection(sourcePath, static_cast<int>(c.sourceStitch.lensGuard),
+                                        seam);
     seam = {};
     return false;
 }
@@ -906,8 +908,8 @@ bool Timeline::sourceLensColour(const QString &sourcePath, int lensGuard,
                                 orbiscore::LensColour &colour) const
 {
     for (const ClipItem &c : m_clips) {
-        if (c.sourcePath == sourcePath && c.lensColourGuard == lensGuard) {
-            colour = c.lensColour;
+        if (c.sourcePath == sourcePath && c.measured.lensColourGuard == lensGuard) {
+            colour = c.measured.lensColour;
             return true;
         }
     }
@@ -919,7 +921,7 @@ bool Timeline::sourceLensColour(const QString &sourcePath, orbiscore::LensColour
 {
     for (const ClipItem &c : m_clips)
         if (c.sourcePath == sourcePath)
-            return sourceLensColour(sourcePath, static_cast<int>(c.lensGuard), colour);
+            return sourceLensColour(sourcePath, static_cast<int>(c.sourceStitch.lensGuard), colour);
     colour = {};
     return false;
 }

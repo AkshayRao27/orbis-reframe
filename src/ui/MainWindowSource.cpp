@@ -83,11 +83,11 @@ bool MainWindow::showSource(const QString &path)
                                          m->width, m->height, false, guards);
         c.id = PlaybackController::kSourceClipId;
         clip = c;
-        seg.lensGuard = c.lensGuard;
-        seg.stitchMethod = c.stitchMethod;
-        seg.lensCalibration = c.lensCalibration;
-        seg.seamColourBlend = c.seamColourBlend;
-        seg.seamFlow = c.seamFlow;
+        seg.lensGuard = c.sourceStitch.lensGuard;
+        seg.stitchMethod = c.sourceStitch.stitchMethod;
+        seg.lensCalibration = c.sourceStitch.lensCalibration;
+        seg.seamColourBlend = c.sourceStitch.seamColourBlend;
+        seg.seamFlow = c.sourceStitch.seamFlow;
         own.appendClip(path, m->durationMs, m->fps, m->width, m->height, audioStreamCount(path),
                        false, guards);
         marks = facts.highlightMs;

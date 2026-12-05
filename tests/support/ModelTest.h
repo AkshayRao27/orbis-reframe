@@ -98,8 +98,9 @@ inline void useOldStitcher(Timeline &tl)
 {
     for (int i = 0; i < tl.count(); ++i) {
         const ClipItem &c = tl.clipAt(i);
-        if (!c.flat && c.stitchMethod == stitch::PreviewStitchConfig::Method::New)
-            tl.setSourceStitch(c.sourcePath, c.lensGuard,
-                               stitch::PreviewStitchConfig::Method::DepthSeam, c.lensCalibration);
+        if (!c.flat && c.sourceStitch.stitchMethod == stitch::PreviewStitchConfig::Method::New)
+            tl.setSourceStitch(c.sourcePath, c.sourceStitch.lensGuard,
+                               stitch::PreviewStitchConfig::Method::DepthSeam,
+                               c.sourceStitch.lensCalibration);
     }
 }

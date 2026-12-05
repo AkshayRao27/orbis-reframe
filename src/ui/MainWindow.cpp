@@ -3290,8 +3290,9 @@ void MainWindow::pushTimelineToController()
         // A part of a split recording that's gone plays black; the rest plays.
         segments += PlaybackController::cutAtGaps(
             {c.sourcePath, c.trimInMs, c.trimOutMs, c.speed, c.id, c.flat, c.fps,
-             c.sourceDurationMs, c.lensGuard, c.stitchMethod, c.mediaMissing, c.lensCalibration,
-             c.seamColourBlend, c.seamFlow},
+             c.sourceDurationMs, c.sourceStitch.lensGuard, c.sourceStitch.stitchMethod,
+             c.mediaMissing, c.sourceStitch.lensCalibration, c.sourceStitch.seamColourBlend,
+             c.sourceStitch.seamFlow},
             c.mediaMissing ? QList<SourceGap>() : c.sourceGaps);
         m_captureTimingOn[c.id] = StabilizerCache::captureTimingOn(c);
     }

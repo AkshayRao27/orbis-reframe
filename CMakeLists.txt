@@ -244,6 +244,7 @@ add_library(reframe_model STATIC
     src/core/ClipItem.cpp
     src/core/ClipItem.h
     src/core/SourceGap.h
+    src/core/SourceStitch.h
     src/core/TrackClip.cpp
     src/core/TrackClip.h
     src/core/Gauge.h

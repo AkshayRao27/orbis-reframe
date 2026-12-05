@@ -243,7 +243,7 @@ public:
 
     // The preview's stitch size (View menu), handed to the live
     // playback path via PlaybackController::setPreviewConfig. Its lensGuard /
-    // method are not used: each 360 clip has its own (ClipItem::lensGuard
+    // method are not used: each 360 clip has its own (SourceStitch::lensGuard
     // / stitchMethod); they're only what a project from before that gives its
     // clips on load.
     const stitch::PreviewStitchConfig &previewStitch() const { return m_previewStitch; }
