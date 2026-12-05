@@ -2340,6 +2340,119 @@ void testFileStitch()
     CHECK(tl->clipById(a3)->sourceStitch == edited && tl->clipById(m1)->sourceStitch == edited);
 }
 
+// What's measured from a 360 file without timeline clips (previewed) is kept
+// for the file: not an edit, written into the project file at once, in its
+// media entry with no newer version, read back, kept by an undo; under the
+// lens calibration it was measured through; onto its first clip on the
+// timeline, back into its media entry when that goes.
+void testFileMeasured()
+{
+    using G = stitch::PreviewStitchConfig::LensGuard;
+    QTemporaryDir tmp;
+    CHECK(tmp.isValid());
+    const QString a = tmp.path() + "/a.insv";
+    const QString b = tmp.path() + "/b.insv";
+    const QString moved = tmp.path() + "/moved.insv";
+    for (const QString &f : {a, b, moved})
+        writeFile(f);
+    const QString file = tmp.path() + "/measured.orp";
+    auto document = [&file] {
+        QFile f(file);
+        return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object()
+                                           : QJsonObject();
+    };
+    auto mediaEntry = [&](const QString &path) {
+        for (const QJsonValue v : document().value("media").toArray())
+            if (QDir(tmp.path()).absoluteFilePath(v.toObject().value("source").toString()) == path)
+                return v.toObject();
+        return QJsonObject();
+    };
+    orbiscore::SeamCorrection seam;
+    seam.lens1RotDeg[1] = 0.25;
+    orbiscore::LensColour colour;
+    colour.logRatio[0] = 0.02;
+    QString err;
+
+    Project p;
+    MediaPool *pool = p.mediaPool();
+    CHECK(pool->add({a, MediaItem::Kind::Clip360, 10000, 3840, 1920, 30.0}));
+    CHECK(pool->add({b, MediaItem::Kind::Clip360, 10000, 3840, 1920, 30.0}));
+    CHECK(p.save(file, &err));
+    const int version = document().value("version").toInt();
+    QStringList said;
+    QObject::connect(&p, &Project::sourceMeasured, [&](const QString &path) { said << path; });
+
+    p.setMeasuredSync(a, 1.5);
+    p.setMeasuredSeam(a, seam, int(G::Premium));
+    p.setMeasuredLensColour(a, colour, int(G::Premium));
+    CHECK(said == (QStringList{a, a, a}));
+    CHECK(!p.modified()); // not an edit
+    CHECK(p.fileMeasured(a).syncAdjustMs == 1.5);
+    orbiscore::SeamCorrection s;
+    orbiscore::LensColour k;
+    CHECK(p.fileSeamCorrection(a, s) && s == seam);
+    CHECK(p.fileLensColour(a, k) && k == colour);
+    CHECK(!p.fileSeamCorrection(b, s) && std::isnan(p.fileMeasured(b).syncAdjustMs));
+    // In the file on disk already, in its media entry; the version as it was.
+    const QJsonObject measured = mediaEntry(a).value("measured").toObject();
+    CHECK(measured.value("syncFineTuneMs").toDouble() == 1.5);
+    CHECK(measured.value("seamAdjust").toArray().size() == 1);
+    CHECK(measured.value("lensColour").toArray().size() == 1);
+    CHECK(!mediaEntry(b).contains("measured"));
+    CHECK(document().value("version").toInt() == version);
+
+    // An undo keeps them.
+    const QString c = tmp.path() + "/c.insv";
+    writeFile(c);
+    CHECK(pool->add({c, MediaItem::Kind::Clip360, 10000, 3840, 1920, 30.0}));
+    p.undo();
+    CHECK(!pool->contains(c) && p.fileMeasured(a).syncAdjustMs == 1.5);
+    CHECK(p.fileSeamCorrection(a, s) && s == seam);
+
+    {
+        Project q;
+        CHECK(q.load(file, &err));
+        CHECK(!q.modified());
+        CHECK(q.fileMeasured(a).syncAdjustMs == 1.5);
+        CHECK(q.fileSeamCorrection(a, s) && s == seam);
+        CHECK(q.fileLensColour(a, k) && k == colour);
+
+        // Under another calibration: not measured, the sync still holds;
+        // back on the file's, there again.
+        SourceStitch calibrated = q.fileStitch(a);
+        calibrated.lensCalibration = sampleCalibration();
+        q.mediaPool()->setStitch(a, calibrated);
+        CHECK(!q.fileSeamCorrection(a, s) && q.fileMeasured(a).syncAdjustMs == 1.5);
+        q.setMeasuredSeam(a, orbiscore::SeamCorrection{}, int(G::Premium));
+        CHECK(q.fileSeamCorrection(a, s) && s == orbiscore::SeamCorrection{});
+        q.undo();
+        CHECK(q.fileSeamCorrection(a, s) && s == seam);
+
+        // Its first clip on the timeline takes them; off it again, the
+        // media entry has them -- not while it's on.
+        const int clip = q.timeline()->appendClip(a, 10000, 30.0, 3840, 1920);
+        const SourceMeasured on = q.timeline()->clipById(clip)->measured;
+        CHECK(on.syncAdjustMs == 1.5 && on.seamAdjustGuard == int(G::Premium) &&
+              on.seamCorrection == seam && on.lensColour == colour);
+        CHECK(q.save(file, &err));
+        CHECK(!mediaEntry(a).contains("measured"));
+        CHECK(document().value("timeline").toObject().value("clips").toArray().at(0)
+                  .toObject().value("syncFineTuneMs").toDouble() == 1.5);
+        q.timeline()->removeClip(clip);
+        CHECK(q.save(file, &err));
+        CHECK(mediaEntry(a).value("measured").toObject().value("syncFineTuneMs").toDouble() ==
+              1.5);
+        // Measured both ways now: under the file's calibration and another.
+        CHECK(mediaEntry(a).value("measured").toObject().value("seamAdjust").toArray().size() ==
+              2);
+
+        // A relink carries them.
+        MediaItem to{moved, MediaItem::Kind::Clip360, 10000, 3840, 1920, 30.0};
+        CHECK(q.relinkMedia(a, to) >= 0);
+        CHECK(q.fileMeasured(moved).syncAdjustMs == 1.5 && q.fileSeamCorrection(moved, s));
+    }
+}
+
 void testClipStitchJson()
 {
     using G = stitch::PreviewStitchConfig::LensGuard;
@@ -3906,6 +4019,7 @@ int main(int argc, char **argv)
     testMarksJson();
     testMediaMarks();
     testFileStitch();
+    testFileMeasured();
     testLensCalibrationJson();
     testLensCalibrationStore();
     testPlateScansInUse();

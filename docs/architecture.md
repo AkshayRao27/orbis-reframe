@@ -291,8 +291,12 @@ A project is one `.orp` file (JSON), written by `core/Project`.
   timeline); every clip of the file carries a copy
   (`ClipItem::sourceStitch`, `core/SourceStitch.h`) that `Project` sets
   whole from it, and the viewport, the exports and the tracker read it from
-  the clip. What was measured from the file is kept per file too, outside
-  undo (`Project`), and its clips carry it (`ClipItem::measured`).
+  the clip. What was measured from the file is `Project`'s, per file and
+  outside undo (`m_measured`, the one place it's kept for a file without
+  timeline clips); its clips carry a copy (`ClipItem::measured`), and
+  `ClipMeasurements` measures every file in use -- the timeline's, and the
+  one previewed from the Media tab -- through `Project::setMeasuredSeam` and
+  the like.
 - **Undo comes from it**: an undo point is a snapshot of the whole project
   document, so anything stored in the project is undoable for free, and
   anything that isn't, isn't.

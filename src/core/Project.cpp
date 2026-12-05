@@ -1194,6 +1194,12 @@ int Project::relinkMedia(const QString &from, const MediaItem &to)
     // it, and `to` is there by then.
     m_mediaPool->relink(from, to);
     const int changed = m_timeline->relinkSource(from, to.path);
+    // What was measured from it is the file's, wherever it is now.
+    if (const auto it = m_measured.find(from); it != m_measured.end() && to.path != from) {
+        if (!m_measured.contains(to.path))
+            m_measured.insert(to.path, *it);
+        m_measured.erase(it);
+    }
     // Clips of the two files, now one, stitch alike: the file's.
     if (const MediaItem *m = m_mediaPool->item(to.path); m && m->stitch)
         m_timeline->setSourceStitch(to.path, *m->stitch);
@@ -1227,6 +1233,7 @@ void Project::stitchNewClip(int index)
     // while rebuilding (resetWithClip).
     m_mediaPool->setStitch(path, stitch);
     m_timeline->setSourceStitch(path, stitch);
+    measuredOntoClips(path); // measured in its preview, say
 }
 
 void Project::takeTimelineStitch()
@@ -1359,6 +1366,37 @@ std::string measuredStitchKey(const json &jc, stitch::PreviewStitchConfig::LensG
 // A clip's keys of measured values in a project document.
 constexpr const char *kMeasuredKeys[] = {"syncFineTuneMs", "syncAdjustMs", "seamAdjust",
                                          "lensColour"};
+// A media item's (a 360 file without timeline clips).
+constexpr const char *kMediaMeasuredKey = "measured";
+
+// A media item's measured values ("measured"), for a 360 file without
+// timeline clips: its sync fine-tune, and every seam fine-tune and lens
+// colour kept for it, each with the lens calibration it was measured through
+// ("calibration"; none: the file's) -- the file's stitch settings may have
+// changed since, or not be its own yet. Null for none.
+json mediaMeasuredToJson(double syncAdjustMs, const std::map<std::string, std::string> &seam,
+                         const std::map<std::string, std::string> &colour)
+{
+    const auto list = [](const std::map<std::string, std::string> &values) {
+        json out = json::array();
+        for (const auto &[key, value] : values) {
+            json v = json::parse(value);
+            const std::string calibration = key.substr(0, key.find('\n'));
+            if (!calibration.empty())
+                v["calibration"] = json::parse(calibration);
+            out.push_back(std::move(v));
+        }
+        return out;
+    };
+    json j = json::object();
+    if (!std::isnan(syncAdjustMs))
+        j["syncFineTuneMs"] = syncAdjustMs;
+    if (!seam.empty())
+        j["seamAdjust"] = list(seam);
+    if (!colour.empty())
+        j["lensColour"] = list(colour);
+    return j.empty() ? json() : j;
+}
 
 // The recovery file's key for the saved edit it was made from.
 constexpr const char *kRecoveryOfKey = "recoveryOf";
@@ -1375,6 +1413,7 @@ void Project::onMeasured(int clipId)
     // edit made before or after the measurement keeps the value.
     m_lastSettledSnapshot = withMeasured(m_lastSettledSnapshot, nullptr);
     writeMeasured();
+    emit sourceMeasured(clip->sourcePath);
 }
 
 void Project::noteMeasured(const ClipItem &clip)
@@ -1405,13 +1444,17 @@ QByteArray Project::withMeasured(const QByteArray &document, const QDir *project
         const stitch::PreviewStitchConfig::LensGuard projectGuard =
             doc.contains("previewStitch") ? previewStitchFromJson(doc.at("previewStitch")).lensGuard
                                           : stitch::PreviewStitchConfig{}.lensGuard;
+        const auto resolved = [projectDir](const json &j) {
+            const QString stored = QString::fromStdString(j.value("source", std::string()));
+            return projectDir ? resolvedPath(stored, *projectDir) : stored;
+        };
         bool changed = false;
+        QSet<QString> onTimeline; // the files whose clips carry their values
         for (json &jc : doc["timeline"]["clips"]) {
             if (!jc.is_object() || jc.value("flat", false))
                 continue;
-            const QString stored = QString::fromStdString(jc.value("source", std::string()));
-            const auto it =
-                m_measured.constFind(projectDir ? resolvedPath(stored, *projectDir) : stored);
+            onTimeline.insert(resolved(jc));
+            const auto it = m_measured.constFind(resolved(jc));
             if (it == m_measured.cend())
                 continue;
             json updated = jc;
@@ -1429,6 +1472,23 @@ QByteArray Project::withMeasured(const QByteArray &document, const QDir *project
                 changed = true;
             }
         }
+        // A 360 file without timeline clips: its media item has them, as
+        // buildDocument writes them.
+        if (doc.contains("media") && doc.at("media").is_array())
+            for (json &jm : doc["media"]) {
+                if (!jm.is_object() ||
+                    jm.value("kind", std::string()) != mediaKindName(MediaItem::Kind::Clip360) ||
+                    onTimeline.contains(resolved(jm)))
+                    continue;
+                const auto it = m_measured.constFind(resolved(jm));
+                if (it == m_measured.cend())
+                    continue;
+                json measured = mediaMeasuredToJson(it->syncAdjustMs, it->seam, it->colour);
+                if (measured.is_null() || jm.value(kMediaMeasuredKey, json()) == measured)
+                    continue;
+                jm[kMediaMeasuredKey] = std::move(measured);
+                changed = true;
+            }
         if (!changed)
             return document;
         QByteArray text = QByteArray::fromStdString(doc.dump());
@@ -1445,28 +1505,63 @@ void Project::noteMeasuredIn(const QByteArray &document, const QDir &projectDir)
     using LensGuard = stitch::PreviewStitchConfig::LensGuard;
     try {
         const json doc = json::parse(document.begin(), document.end());
-        if (!doc.is_object() || !doc.contains("timeline") || !doc.at("timeline").is_object() ||
-            !doc.at("timeline").contains("clips") || !doc.at("timeline").at("clips").is_array())
+        if (!doc.is_object())
             return;
-        for (const json &jc : doc.at("timeline").at("clips")) {
-            if (!jc.is_object() || jc.value("flat", false))
-                continue;
-            const QString source =
-                resolvedPath(QString::fromStdString(jc.value("source", std::string())), projectDir);
-            const std::optional<stitch::LensCalibration> calibration = clipCalibration(jc);
-            Measured &m = m_measured[source];
-            if (jc.contains("syncFineTuneMs") && jc.at("syncFineTuneMs").is_number())
-                m.syncAdjustMs = jc.at("syncFineTuneMs").get<double>();
-            orbiscore::SeamCorrection seam;
-            int guard = -1;
-            if (jc.contains("seamAdjust") && seamAdjustFromJson(jc.at("seamAdjust"), seam, guard))
-                m.seam[measuredStitchKey(calibration, LensGuard(guard))] =
-                    seamAdjustToJson(seam, guard).dump();
-            orbiscore::LensColour colour;
-            if (jc.contains("lensColour") && lensColourFromJson(jc.at("lensColour"), colour, guard))
-                m.colour[measuredStitchKey(calibration, LensGuard(guard))] =
-                    lensColourToJson(colour, guard).dump();
-        }
+        if (doc.contains("timeline") && doc.at("timeline").is_object() &&
+            doc.at("timeline").contains("clips") && doc.at("timeline").at("clips").is_array())
+            for (const json &jc : doc.at("timeline").at("clips")) {
+                if (!jc.is_object() || jc.value("flat", false))
+                    continue;
+                const QString source = resolvedPath(
+                    QString::fromStdString(jc.value("source", std::string())), projectDir);
+                const std::optional<stitch::LensCalibration> calibration = clipCalibration(jc);
+                Measured &m = m_measured[source];
+                if (jc.contains("syncFineTuneMs") && jc.at("syncFineTuneMs").is_number())
+                    m.syncAdjustMs = jc.at("syncFineTuneMs").get<double>();
+                orbiscore::SeamCorrection seam;
+                int guard = -1;
+                if (jc.contains("seamAdjust") &&
+                    seamAdjustFromJson(jc.at("seamAdjust"), seam, guard))
+                    m.seam[measuredStitchKey(calibration, LensGuard(guard))] =
+                        seamAdjustToJson(seam, guard).dump();
+                orbiscore::LensColour colour;
+                if (jc.contains("lensColour") &&
+                    lensColourFromJson(jc.at("lensColour"), colour, guard))
+                    m.colour[measuredStitchKey(calibration, LensGuard(guard))] =
+                        lensColourToJson(colour, guard).dump();
+            }
+        // A file without timeline clips: its media item's (mediaMeasuredToJson).
+        if (doc.contains("media") && doc.at("media").is_array())
+            for (const json &jm : doc.at("media")) {
+                if (!jm.is_object() || !jm.contains(kMediaMeasuredKey) ||
+                    !jm.at(kMediaMeasuredKey).is_object())
+                    continue;
+                const json &jv = jm.at(kMediaMeasuredKey);
+                const QString source = resolvedPath(
+                    QString::fromStdString(jm.value("source", std::string())), projectDir);
+                Measured &m = m_measured[source];
+                if (jv.contains("syncFineTuneMs") && jv.at("syncFineTuneMs").is_number())
+                    m.syncAdjustMs = jv.at("syncFineTuneMs").get<double>();
+                const auto calibrationOf = [](const json &v) {
+                    return v.contains("calibration") ? lenscal::FromJson(v.at("calibration"))
+                                                     : std::nullopt;
+                };
+                int guard = -1;
+                if (jv.contains("seamAdjust") && jv.at("seamAdjust").is_array())
+                    for (const json &v : jv.at("seamAdjust")) {
+                        orbiscore::SeamCorrection seam;
+                        if (seamAdjustFromJson(v, seam, guard))
+                            m.seam[measuredStitchKey(calibrationOf(v), LensGuard(guard))] =
+                                seamAdjustToJson(seam, guard).dump();
+                    }
+                if (jv.contains("lensColour") && jv.at("lensColour").is_array())
+                    for (const json &v : jv.at("lensColour")) {
+                        orbiscore::LensColour colour;
+                        if (lensColourFromJson(v, colour, guard))
+                            m.colour[measuredStitchKey(calibrationOf(v), LensGuard(guard))] =
+                                lensColourToJson(colour, guard).dump();
+                    }
+            }
     } catch (const std::exception &) {
         // not a document of ours: nothing measured in it
     }
@@ -1490,6 +1585,125 @@ void Project::writeMeasured()
         !out.commit())
         return;
     emit measurementsWritten();
+}
+
+void Project::takeMeasuredFrom(const QByteArray &document, const QDir &projectDir)
+{
+    noteMeasuredIn(document, projectDir);
+    m_lastSettledSnapshot = snapshot(); // with the media items' values, as it's built
+}
+
+bool Project::onTimeline(const QString &path) const
+{
+    for (int i = 0; i < m_timeline->count(); ++i)
+        if (m_timeline->clipAt(i).sourcePath == path && !m_timeline->clipAt(i).flat)
+            return true;
+    return false;
+}
+
+SourceMeasured Project::keptMeasured(const QString &path) const
+{
+    using LensGuard = stitch::PreviewStitchConfig::LensGuard;
+    SourceMeasured out;
+    const auto it = m_measured.constFind(path);
+    if (it == m_measured.cend())
+        return out;
+    out.syncAdjustMs = it->syncAdjustMs;
+    const SourceStitch s = fileStitch(path);
+    const std::string key = measuredStitchKey(s.lensCalibration, s.lensGuard);
+    int guard = -1;
+    if (const auto seam = it->seam.find(key); seam != it->seam.end() &&
+        seamAdjustFromJson(json::parse(seam->second), out.seamCorrection, guard) &&
+        LensGuard(guard) == s.lensGuard)
+        out.seamAdjustGuard = guard;
+    if (const auto colour = it->colour.find(key); colour != it->colour.end() &&
+        lensColourFromJson(json::parse(colour->second), out.lensColour, guard) &&
+        LensGuard(guard) == s.lensGuard)
+        out.lensColourGuard = guard;
+    return out;
+}
+
+SourceMeasured Project::fileMeasured(const QString &path) const
+{
+    for (int i = 0; i < m_timeline->count(); ++i)
+        if (m_timeline->clipAt(i).sourcePath == path && !m_timeline->clipAt(i).flat)
+            return m_timeline->clipAt(i).measured;
+    return keptMeasured(path);
+}
+
+bool Project::fileSeamCorrection(const QString &path, orbiscore::SeamCorrection &seam) const
+{
+    if (onTimeline(path))
+        return m_timeline->sourceSeamCorrection(path, seam);
+    const SourceMeasured m = keptMeasured(path);
+    seam = m.seamAdjustGuard >= 0 ? m.seamCorrection : orbiscore::SeamCorrection{};
+    return m.seamAdjustGuard >= 0;
+}
+
+bool Project::fileLensColour(const QString &path, orbiscore::LensColour &colour) const
+{
+    if (onTimeline(path))
+        return m_timeline->sourceLensColour(path, colour);
+    const SourceMeasured m = keptMeasured(path);
+    colour = m.lensColourGuard >= 0 ? m.lensColour : orbiscore::LensColour{};
+    return m.lensColourGuard >= 0;
+}
+
+void Project::setMeasuredSync(const QString &path, double ms)
+{
+    if (onTimeline(path)) {
+        m_timeline->setSourceSyncAdjust(path, ms); // -> onMeasured
+        return;
+    }
+    m_measured[path].syncAdjustMs = ms;
+    measuredForFile(path);
+}
+
+void Project::setMeasuredSeam(const QString &path, const orbiscore::SeamCorrection &seam,
+                              int lensGuard)
+{
+    if (onTimeline(path)) {
+        m_timeline->setSourceSeamCorrection(path, seam, lensGuard); // -> onMeasured
+        return;
+    }
+    m_measured[path].seam[measuredStitchKey(fileStitch(path).lensCalibration,
+                                            stitch::PreviewStitchConfig::LensGuard(lensGuard))] =
+        seamAdjustToJson(seam, lensGuard).dump();
+    measuredForFile(path);
+}
+
+void Project::setMeasuredLensColour(const QString &path, const orbiscore::LensColour &colour,
+                                    int lensGuard)
+{
+    if (onTimeline(path)) {
+        m_timeline->setSourceLensColour(path, colour, lensGuard); // -> onMeasured
+        return;
+    }
+    m_measured[path].colour[measuredStitchKey(fileStitch(path).lensCalibration,
+                                              stitch::PreviewStitchConfig::LensGuard(lensGuard))] =
+        lensColourToJson(colour, lensGuard).dump();
+    measuredForFile(path);
+}
+
+void Project::measuredForFile(const QString &path)
+{
+    // As onMeasured: in the undo baseline, so an undo keeps it, and in the
+    // file on disk without saving anything else.
+    m_lastSettledSnapshot = withMeasured(m_lastSettledSnapshot, nullptr);
+    writeMeasured();
+    emit sourceMeasured(path);
+}
+
+void Project::measuredOntoClips(const QString &path)
+{
+    const SourceMeasured kept = keptMeasured(path);
+    const SourceMeasured has = fileMeasured(path);
+    if (std::isnan(has.syncAdjustMs) && !std::isnan(kept.syncAdjustMs))
+        m_timeline->setSourceSyncAdjust(path, kept.syncAdjustMs);
+    if (has.seamAdjustGuard < 0 && kept.seamAdjustGuard >= 0)
+        m_timeline->setSourceSeamCorrection(path, kept.seamCorrection, kept.seamAdjustGuard);
+    if (has.lensColourGuard < 0 && kept.lensColourGuard >= 0)
+        m_timeline->setSourceLensColour(path, kept.lensColour, kept.lensColourGuard);
 }
 
 void Project::setAudioStreamCounter(std::function<int(const QString &)> counter)
@@ -1821,6 +2035,12 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
             bool newStitcher = false, calibrated = false;
             media.back()["stitch"] = sourceStitchToJson(*m.stitch, false, newStitcher, calibrated);
         }
+        // And what was measured from it (m_measured), likewise.
+        if (m.kind == MediaItem::Kind::Clip360 && !stitchedOnTimeline.contains(m.path))
+            if (const auto it = m_measured.constFind(m.path); it != m_measured.cend())
+                if (json measured = mediaMeasuredToJson(it->syncAdjustMs, it->seam, it->colour);
+                    !measured.is_null())
+                    media.back()[kMediaMeasuredKey] = std::move(measured);
     }
 
     // The project-wide stitch settings an older build reads: the clips' own.
@@ -2333,6 +2553,10 @@ QByteArray Project::savedEditHash(const QByteArray &projectFileText)
             if (jc.is_object())
                 for (const char *key : kMeasuredKeys)
                     jc.erase(key);
+    if (doc.contains("media") && doc.at("media").is_array())
+        for (json &jm : doc["media"])
+            if (jm.is_object())
+                jm.erase(kMediaMeasuredKey);
     return QCryptographicHash::hash(QByteArray::fromStdString(doc.dump()),
                                     QCryptographicHash::Sha256)
         .toHex();
@@ -2375,6 +2599,7 @@ bool Project::recover(const QString &autosaveFile, const QString &projectFile, Q
     setFilePath(projectFile);
     setModified(true);
     clearUndoHistory();
+    takeMeasuredFrom(text, projectDir);
     return true;
 }
 
@@ -2400,6 +2625,7 @@ bool Project::load(const QString &path, QString *error)
     setFilePath(path);
     setModified(false);
     clearUndoHistory();
+    takeMeasuredFrom(bytes, projectDir);
     return true;
 }
 

@@ -14,6 +14,7 @@
 
 #include "AudioPlayer.h"
 #include "ClipFactsCache.h"
+#include "ClipMeasurements.h"
 #include "InsetFeed.h"
 #include "MediaPoolPanel.h"
 #include "PlaybackController.h"
@@ -81,6 +82,7 @@ bool MainWindow::showSource(const QString &path)
         ClipItem c = m_timeline->newClip(m_timeline->count(), path, m->durationMs, m->fps,
                                          m->width, m->height, false, guards);
         c.sourceStitch = m_project->fileStitch(path);
+        c.measured = m_project->fileMeasured(path); // measured in an earlier preview, say
         c.id = PlaybackController::kSourceClipId;
         clip = c;
         seg.lensGuard = c.sourceStitch.lensGuard;
@@ -115,6 +117,10 @@ bool MainWindow::showSource(const QString &path)
     m_sourceMarks = marks;
     m_sourcePositionMs = 0;
     m_sourceClip = clip;
+    // A 360 file is measured while it's shown, after a moment (seam,
+    // lens colour, sync), as the timeline's are.
+    m_measurements->setPreviewPath(clip ? path : QString());
+    pushSeamCorrection();
     ensureStabilizers(); // before its first frame is shown
     QMetaObject::invokeMethod(m_controller, [ctrl = m_controller, seg, insets] {
         ctrl->showSource(seg, insets);
@@ -127,6 +133,8 @@ bool MainWindow::showSource(const QString &path)
     m_mediaPanel->setPreview(path, false);
     showMediaInfo(path, true);
     syncStitchingPanel(); // the file's own settings
+    updateSeamStatus();
+    updateSyncStatus();
     updateScreenshotEnabled();
     return true;
 }
@@ -152,6 +160,7 @@ void MainWindow::leaveSource()
     m_sourcePath.clear();
     m_sourceMarks.clear();
     m_sourceClip.reset();
+    m_measurements->setPreviewPath(QString());
     publishStabilizer();
     updateReadProgress();
     QMetaObject::invokeMethod(m_controller, &PlaybackController::showTimeline);
@@ -169,6 +178,8 @@ void MainWindow::leaveSource()
     else
         m_mediaInfoPanel->setNoClip();
     syncStitchingPanel(); // the timeline clip's file again
+    updateSeamStatus();
+    updateSyncStatus();
     updateScreenshotEnabled();
     // Space in the Media list previews its file: back on the timeline, it
     // plays the timeline.

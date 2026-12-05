@@ -15,13 +15,20 @@
 
 #include "../core/ClipItem.h"
 #include "../core/Log.h"
+#include "../core/MediaPool.h"
 #include "../core/Project.h"
 #include "../core/Timeline.h"
 #include "../core/VulkanHwDevice.h" // core::sharedDeviceMemory
 
 ClipMeasurements::ClipMeasurements(Project *project, bool enabled, QObject *parent)
-    : QObject(parent), m_project(project), m_enabled(enabled)
+    : QObject(parent), m_project(project), m_enabled(enabled), m_previewDelay(new QTimer(this))
 {
+    m_previewDelay->setSingleShot(true);
+    m_previewDelay->setInterval(kPreviewDelayMs);
+    connect(m_previewDelay, &QTimer::timeout, this, [this] {
+        m_previewDue = true;
+        schedule();
+    });
 }
 
 ClipMeasurements::~ClipMeasurements()
@@ -60,13 +67,57 @@ QThread *ClipMeasurements::startJob(QThread *thread)
     return thread;
 }
 
-const ClipItem *ClipMeasurements::measurableClip(const QString &clipPath) const
+std::optional<ClipItem> ClipMeasurements::measurableClip(const QString &clipPath) const
 {
     const Timeline *t = m_project->timeline();
     for (int i = 0; i < t->count(); ++i)
-        if (t->clipAt(i).sourcePath == clipPath) // a flat video has no IMU or seam
-            return t->clipAt(i).mediaMissing || t->clipAt(i).flat ? nullptr : &t->clipAt(i);
-    return nullptr;
+        if (t->clipAt(i).sourcePath == clipPath) { // a flat video has no IMU or seam
+            if (t->clipAt(i).mediaMissing || t->clipAt(i).flat)
+                return std::nullopt;
+            return t->clipAt(i);
+        }
+    if (clipPath != m_previewPath || !m_previewDue)
+        return std::nullopt;
+    const MediaItem *m = m_project->mediaPool()->item(clipPath);
+    if (!m || m->missing || m->kind != MediaItem::Kind::Clip360 || m->durationMs <= 0)
+        return std::nullopt;
+    ClipItem c;
+    c.sourcePath = clipPath;
+    c.sourceDurationMs = m->durationMs;
+    c.fps = m->fps;
+    c.sourceWidth = m->width;
+    c.sourceHeight = m->height;
+    c.trimOutMs = m->durationMs;
+    c.sourceStitch = m_project->fileStitch(clipPath);
+    c.measured = m_project->fileMeasured(clipPath);
+    return c;
+}
+
+void ClipMeasurements::cancelFor(const QString &clipPath)
+{
+    if (m_syncMeasuringPath == clipPath)
+        m_syncCancel = true;
+    if (m_seamMeasuringPath == clipPath)
+        m_seamCancel = true;
+    if (m_colourMeasuringPath == clipPath)
+        m_colourCancel = true;
+    if (m_analysisPath == clipPath)
+        m_analysisCancel = true;
+}
+
+void ClipMeasurements::setPreviewPath(const QString &clipPath)
+{
+    if (clipPath == m_previewPath)
+        return;
+    const QString before = m_previewPath;
+    m_previewPath = clipPath;
+    m_previewDue = false;
+    m_previewDelay->stop();
+    // What the file shown before needs no more, unless its clips do.
+    if (!before.isEmpty() && !m_project->onTimeline(before))
+        cancelFor(before);
+    if (!clipPath.isEmpty())
+        m_previewDelay->start();
 }
 
 // The seam fit and the lens colour are the old stitcher's; the new one joins
@@ -115,12 +166,16 @@ void ClipMeasurements::schedule()
         if (m_playing || m_scrubbing)
             return; // picked up again on pause, or when the scrub rests
         const Timeline *t = m_project->timeline();
-        QStringList paths; // the playhead's source first
+        QStringList paths; // the file previewed first, then the playhead's source
         for (int i = 0; i < t->count(); ++i)
             if (!t->clipAt(i).flat && !paths.contains(t->clipAt(i).sourcePath))
                 paths << t->clipAt(i).sourcePath;
         if (paths.removeOne(m_priorityPath))
             paths.prepend(m_priorityPath);
+        if (m_previewDue && !m_previewPath.isEmpty()) {
+            paths.removeOne(m_previewPath);
+            paths.prepend(m_previewPath);
+        }
         for (const QString &path : std::as_const(paths)) {
             maybeMeasureSync(path);
             maybeMeasureSeam(path);
@@ -186,10 +241,10 @@ void ClipMeasurements::maybeAnalyseSeam(const QString &clipPath)
     const Timeline *t = m_project->timeline();
     orbiscore::SeamCorrection seam;
     orbiscore::LensColour colour;
-    if (!(t->sourceSeamCorrection(clipPath, seam) || m_seamFailed.contains(clipPath)) ||
-        !(t->sourceLensColour(clipPath, colour) || m_colourFailed.contains(clipPath)))
+    if (!(m_project->fileSeamCorrection(clipPath, seam) || m_seamFailed.contains(clipPath)) ||
+        !(m_project->fileLensColour(clipPath, colour) || m_colourFailed.contains(clipPath)))
         return;
-    const ClipItem *clip = measurableClip(clipPath);
+    const std::optional<ClipItem> clip = measurableClip(clipPath);
     if (!clip)
         return;
     // The stretches of the source on the timeline with the depth-aware seam
@@ -260,10 +315,10 @@ void ClipMeasurements::maybeMeasureSync(const QString &clipPath)
 {
 #ifdef ORBIS_REFRAME_HAVE_CLIP_SYNC
     if (!m_enabled || clipPath.isEmpty() || m_syncThread ||
-        !std::isnan(m_project->timeline()->sourceSyncAdjust(clipPath)) ||
+        !std::isnan(m_project->fileMeasured(clipPath).syncAdjustMs) ||
         m_syncFailed.contains(clipPath))
         return;
-    const ClipItem *clip = measurableClip(clipPath);
+    const std::optional<ClipItem> clip = measurableClip(clipPath);
     if (!clip)
         return;
     const std::string path = clipPath.toStdString();
@@ -287,8 +342,8 @@ void ClipMeasurements::maybeMeasureSync(const QString &clipPath)
             // Dropped when it's another project's, or a value came
             // meanwhile (an undo).
             const bool current = session == m_session;
-            if (current && r.ok && std::isnan(m_project->timeline()->sourceSyncAdjust(clipPath)))
-                m_project->timeline()->setSourceSyncAdjust(clipPath, r.adjustMs); // -> clipSyncChanged
+            if (current && r.ok && std::isnan(m_project->fileMeasured(clipPath).syncAdjustMs))
+                m_project->setMeasuredSync(clipPath, r.adjustMs); // -> sourceMeasured
             else if (current && !r.ok && !m_syncCancel)
                 m_syncFailed.insert(clipPath, r.failure);
             emit statusChanged();
@@ -307,10 +362,10 @@ void ClipMeasurements::maybeMeasureSeam(const QString &clipPath)
 {
     orbiscore::SeamCorrection seam;
     if (!m_enabled || clipPath.isEmpty() || m_seamThread ||
-        m_project->timeline()->sourceSeamCorrection(clipPath, seam) ||
+        m_project->fileSeamCorrection(clipPath, seam) ||
         m_seamFailed.contains(clipPath))
         return;
-    const ClipItem *clip = measurableClip(clipPath);
+    const std::optional<ClipItem> clip = measurableClip(clipPath);
     if (!clip || !usesOldStitcher(*clip))
         return;
     const std::string path = clipPath.toStdString();
@@ -333,14 +388,14 @@ void ClipMeasurements::maybeMeasureSeam(const QString &clipPath)
             // Stale if the guard or the calibration changed meanwhile: drop
             // it and let the re-measure below run under the new one. Also
             // another project's, or when a value came meanwhile.
-            const ClipItem *now = measurableClip(clipPath);
+            const std::optional<ClipItem> now = measurableClip(clipPath);
             orbiscore::SeamCorrection had;
             const bool current = session == m_session;
             if (current && r.ok && now && guard == now->sourceStitch.lensGuard &&
                 cal == now->sourceStitch.lensCalibration &&
-                !m_project->timeline()->sourceSeamCorrection(clipPath, had))
-                m_project->timeline()->setSourceSeamCorrection(
-                    clipPath, r.correction, static_cast<int>(guard)); // -> clipSeamChanged
+                !m_project->fileSeamCorrection(clipPath, had))
+                m_project->setMeasuredSeam(clipPath, r.correction,
+                                           static_cast<int>(guard)); // -> sourceMeasured
             else if (current && !r.ok && !m_seamCancel)
                 m_seamFailed.insert(clipPath, r.failure);
             emit statusChanged();
@@ -358,12 +413,12 @@ void ClipMeasurements::maybeMeasureColour(const QString &clipPath)
     orbiscore::LensColour colour;
     orbiscore::SeamCorrection seam;
     if (!m_enabled || clipPath.isEmpty() || m_colourThread || m_seamThread ||
-        m_project->timeline()->sourceLensColour(clipPath, colour) ||
+        m_project->fileLensColour(clipPath, colour) ||
         m_colourFailed.contains(clipPath) ||
-        (!m_project->timeline()->sourceSeamCorrection(clipPath, seam) &&
+        (!m_project->fileSeamCorrection(clipPath, seam) &&
          !m_seamFailed.contains(clipPath)))
         return;
-    const ClipItem *clip = measurableClip(clipPath);
+    const std::optional<ClipItem> clip = measurableClip(clipPath);
     if (!clip || !usesOldStitcher(*clip))
         return;
     const std::string path = clipPath.toStdString();
@@ -385,16 +440,16 @@ void ClipMeasurements::maybeMeasureColour(const QString &clipPath)
             // Stale if the guard, the calibration or the seam changed
             // meanwhile: dropped, and measured again below. Also another
             // project's, or when a value came meanwhile.
-            const ClipItem *now = measurableClip(clipPath);
+            const std::optional<ClipItem> now = measurableClip(clipPath);
             orbiscore::SeamCorrection seamNow;
-            m_project->timeline()->sourceSeamCorrection(clipPath, seamNow);
+            m_project->fileSeamCorrection(clipPath, seamNow);
             orbiscore::LensColour had;
             const bool current = session == m_session;
             if (current && r.ok && now && guard == now->sourceStitch.lensGuard &&
                 cal == now->sourceStitch.lensCalibration && seam == seamNow &&
-                !m_project->timeline()->sourceLensColour(clipPath, had))
-                m_project->timeline()->setSourceLensColour(
-                    clipPath, r.colour, static_cast<int>(guard)); // -> clipSeamChanged
+                !m_project->fileLensColour(clipPath, had))
+                m_project->setMeasuredLensColour(clipPath, r.colour,
+                                                 static_cast<int>(guard)); // -> sourceMeasured
             else if (current && !r.ok && !m_colourCancel)
                 m_colourFailed.insert(clipPath, r.failure);
             emit statusChanged();
@@ -435,12 +490,11 @@ QString ClipMeasurements::stitchStatus(const ClipItem *c, QString *details) cons
         return tr("The new stitcher measures nothing from this clip.");
     enum class State { None, Measuring, Done, Failed };
     const QString &path = c->sourcePath;
-    const Timeline *t = m_project->timeline();
 
     orbiscore::SeamCorrection seam;
     QString seamWhy, colourWhy;
     State s = State::None, k = State::None;
-    if (t->sourceSeamCorrection(path, seam)) {
+    if (m_project->fileSeamCorrection(path, seam)) {
         s = State::Done;
     } else if (m_seamMeasuringPath == path) {
         s = State::Measuring;
@@ -449,7 +503,7 @@ QString ClipMeasurements::stitchStatus(const ClipItem *c, QString *details) cons
         seamWhy = failureText(*it, true);
     }
     orbiscore::LensColour colour;
-    if (t->sourceLensColour(path, colour)) {
+    if (m_project->fileLensColour(path, colour)) {
         k = State::Done;
     } else if (m_colourMeasuringPath == path) {
         k = State::Measuring;
@@ -538,7 +592,7 @@ QString ClipMeasurements::syncStatus(const ClipItem *c) const
 {
     if (!c || c->stabilization.mode == orbiscore::StabMode::Off)
         return QString();
-    const double ms = m_project->timeline()->sourceSyncAdjust(c->sourcePath);
+    const double ms = m_project->fileMeasured(c->sourcePath).syncAdjustMs;
     if (!std::isnan(ms))
         return tr("Gyro sync: fine-tuned for this clip (%1 ms).").arg(ms, 0, 'f', 1);
     if (m_syncMeasuringPath == c->sourcePath)

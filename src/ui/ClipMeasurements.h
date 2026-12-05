@@ -8,11 +8,13 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 
 #include <ClipSeam.h> // stitch::MeasureClipSeam
 
 class QThread;
+class QTimer;
 class Project;
 struct ClipItem;
 
@@ -22,12 +24,15 @@ struct ClipItem;
 // lens colour (stitch::MeasureClipLensColour, which needs the lenses lined
 // up), then the seam analysis of the clips' stretches of the source
 // (stitch::AnalyseClipSeam, for the depth-aware seam: it depends on both),
-// one of each kind at a time, for the timeline's sources in order, the
-// playhead's source first. A sync / seam / colour result lands on the
-// Timeline (setSourceSyncAdjust / setSourceSeamCorrection /
-// setSourceLensColour), whose clipSyncChanged / clipSeamChanged say what to
-// rebuild; the seam analysis lands in its cache (stitch::SeamAnalysisFor),
-// where every stitch of the source finds it, and seamAnalysed() says so.
+// one of each kind at a time, for the files in use: the file previewed from
+// the Media tab first (setPreviewPath), then the timeline's sources in
+// order, the playhead's first. A sync / seam / colour result goes to the
+// project for the file (Project::setMeasuredSync and the rest), whose
+// sourceMeasured -- and the Timeline's clipSyncChanged / clipSeamChanged
+// for a file on it -- say what to rebuild; the seam analysis lands in its
+// cache (stitch::SeamAnalysisFor), where every stitch of the source finds
+// it, and seamAnalysed() says so. A file previewed but not on the timeline
+// has no seam analysis: it covers clips' stretches only.
 //
 // They run when a clip is added or a project opened, never while playing:
 // a measurement competes with playback for the GPU and shows as a hitch.
@@ -74,6 +79,13 @@ public:
     void yieldGpu();
     // The source under the playhead: measured first.
     void setPriorityPath(const QString &clipPath);
+    // The 360 file previewed from the Media tab (empty: none): measured
+    // before any other, once it has been shown for kPreviewDelayMs, so
+    // clicking through the Media tab starts nothing. Another file, or none,
+    // in its place cancels what runs for the one before if nothing else
+    // needs it (it isn't on the timeline); what's needed goes on.
+    void setPreviewPath(const QString &clipPath);
+    static constexpr int kPreviewDelayMs = 3000;
     // A source's lens-guard setting changed: its seam and colour
     // measurements, if they failed, may work under the new one.
     void forgetSeamFailure(const QString &clipPath)
@@ -123,8 +135,13 @@ private:
     // during a job) and schedules again shortly.
     bool roomForAnother();
     bool m_roomRetry = false; // roomForAnother's schedule() pending
-    // The first main-track clip cut from `clipPath`, if its file is there.
-    const ClipItem *measurableClip(const QString &clipPath) const;
+    // What `clipPath` is measured as: its first main-track clip, if its file
+    // is there; else, for the file previewed once it's due, the whole file
+    // with its own stitch settings and measured values. None for a flat
+    // video or a file that isn't there.
+    std::optional<ClipItem> measurableClip(const QString &clipPath) const;
+    // Stop what runs for `clipPath` (it gives no result, and no failure).
+    void cancelFor(const QString &clipPath);
     static bool usesOldStitcher(const ClipItem &c);
     // Why a measurement failed, in plain words for the status lines; the
     // technical text goes to the log. `seam`: the seam's, else the sync's.
@@ -166,4 +183,7 @@ private:
     std::atomic<int> m_analysisPermille{0}; // its progress
     QHash<QString, QString> m_analysisFailed; // the technical reason, for the log
     QString m_priorityPath;
+    QString m_previewPath;
+    bool m_previewDue = false; // shown for kPreviewDelayMs
+    QTimer *m_previewDelay = nullptr;
 };

@@ -262,13 +262,16 @@ private:
     // stabilizers (so a cut finds the next one ready), publish, and refresh
     // the paused picture if the current one was new.
     void ensureStabilizers();
-    // The current clip's sync / seam status lines from m_measurements.
+    // The current clip's sync / seam status lines from m_measurements: the
+    // file previewed's while there is one (measuredClip).
     void updateSyncStatus();
     void updateSeamStatus();
+    const ClipItem *measuredClip() const;
     // The seam alignment fine-tune and lens colour for a source
     // (SourceMeasured::seamCorrection / lensColour), each if it was measured under
-    // the current lens-guard setting (else none). pushSeamCorrection() hands
-    // every timeline source's values to the playback controller.
+    // the current lens-guard setting (else none; Project::fileSeamCorrection).
+    // pushSeamCorrection() hands every timeline source's values, and the
+    // file previewed's, to the playback controller.
     void seamCorrectionFor(const QString &clipPath, orbiscore::SeamCorrection &seam,
                            orbiscore::LensColour &colour) const;
     void pushSeamCorrection();

@@ -272,7 +272,8 @@ seam is followed within a fraction of a second.
 
 For that it analyses the parts of each clip you use, once, in the
 background after the seam alignment and lens colour (below), the clip under
-the playhead first, while playback is paused. From then on a frame is
+the playhead first, while playback is paused. A video only previewed from
+the **Media** tab isn't analysed: there's no part of it in use yet. From then on a frame is
 stitched the same way however you get to it: played, stepped back to,
 saved as a screenshot or exported. The analysis is kept in the project's
 cache folder, so it isn't done again next time, and isn't saved in the
@@ -323,17 +324,21 @@ in the file doesn't capture every small difference: on far-away things the
 two pictures can disagree by a few tenths of a degree, which shows as fine
 detail (branches, wires, window frames) slightly doubled along the seam.
 With **Depth-aware seam** or **Fixed seam**, orbis-reframe measures how
-the two lenses line up from the video itself, once for each clip, and
+the two lenses line up from the video itself, once for each file, and
 corrects the lens model by that: how the back lens
 is turned, where its centre is, and how large both lenses draw the picture
 near the seam. Things close to the camera don't line up by this alone; see
 *Depth-aware seam* above. Like the gyro sync (see
 [Stabilization](stabilization.md)), this runs in the background while
-playback is paused, and the result is saved in the project.
+playback is paused, and the result is saved in the project; it serves
+every clip of the file. A 360° video you preview from
+the **Media** tab is measured too, first of all, once it has been shown for
+a few seconds (so clicking through the **Media** tab starts nothing);
+previewing another one stops it, unless the video is on the timeline.
 
 The **Stitching** section shows, in one line, how far this, the lens colour
 measurement (see *Lens colour* below) and the depth-aware seam's analysis
-have got for the clip under the playhead:
+have got for the clip under the playhead, or for the video previewed:
 
 | Message | Meaning |
 |---|---|

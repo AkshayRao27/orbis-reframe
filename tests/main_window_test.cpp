@@ -4054,6 +4054,88 @@ void testMeasurementAcrossProjects(const Ctx &c)
     }
 }
 
+// A file previewed from the Media tab, not on the timeline, is measured too:
+// not before it has been shown for a moment (clicking through the Media tab
+// starts nothing), first of all files, the value kept for the file. Another
+// file shown in its place stops what runs for it -- not for a file the
+// timeline needs, and with no failure for the one stopped. The seam
+// measurement is a stand-in; the others fail on these files, which aren't
+// videos.
+void testPreviewMeasuring(const Ctx &c)
+{
+    std::printf("  preview measuring\n");
+    std::atomic<int> started{0};
+    std::atomic<bool> hold{false};
+    orbiscore::SeamCorrection measured;
+    measured.radialScale = 1.02;
+    const auto standIn = [&](const std::string &, int64_t, int64_t,
+                             stitch::PreviewStitchConfig::LensGuard,
+                             const stitch::LensCalibration *, const std::atomic<bool> *cancel) {
+        ++started;
+        while (hold && !*cancel)
+            QThread::msleep(5);
+        stitch::ClipSeamResult r;
+        r.ok = !*cancel;
+        r.correction = measured;
+        return r;
+    };
+    QTemporaryDir tmp;
+    CHECK(tmp.isValid());
+    const QString a = tmp.path() + "/VID_20260102_100000_00_001.insv";
+    const QString b = tmp.path() + "/VID_20260102_110000_00_002.insv";
+    const QString on = tmp.path() + "/VID_20260102_120000_00_003.insv";
+    for (const QString &f : {a, b, on})
+        writeFile(f);
+    Project p;
+    for (const QString &f : {a, b, on}) {
+        CHECK(p.mediaPool()->add({f, MediaItem::Kind::Clip360, kClipMs, 3840, 1920, kFps}));
+        SourceStitch s; // the old stitcher: the new one measures no seam
+        s.stitchMethod = stitch::PreviewStitchConfig::Method::DepthSeam;
+        p.mediaPool()->setStitch(f, s);
+    }
+    ClipMeasurements m(&p, true);
+    m.setSeamMeasure(standIn);
+    const auto seamOf = [&](const QString &path) {
+        orbiscore::SeamCorrection s;
+        return p.fileSeamCorrection(path, s) ? std::optional(s) : std::nullopt;
+    };
+
+    // Shown, then another before the moment is up: nothing.
+    m.setPreviewPath(a);
+    QTest::qWait(ClipMeasurements::kPreviewDelayMs / 2);
+    m.setPreviewPath(b);
+    QTest::qWait(ClipMeasurements::kPreviewDelayMs / 2 + 200);
+    CHECK(started == 0 && !seamOf(a));
+    // Shown for the moment: measured, kept for the file.
+    CHECK(waitFor([&] { return seamOf(b).has_value(); }, ClipMeasurements::kPreviewDelayMs + 5000));
+    CHECK(seamOf(b) == measured && !seamOf(a));
+
+    // Stopped when another is shown: no value, no failure.
+    hold = true;
+    started = 0;
+    m.setPreviewPath(a);
+    CHECK(waitFor([&] { return started > 0; }, ClipMeasurements::kPreviewDelayMs + 5000));
+    m.setPreviewPath(QString());
+    QTest::qWait(500);
+    CHECK(!seamOf(a));
+    ClipItem shownA;
+    shownA.sourcePath = a;
+    shownA.sourceStitch = p.fileStitch(a);
+    CHECK(!m.stitchStatus(&shownA).contains(QStringLiteral("Couldn't")));
+
+    // A file on the timeline goes on when its preview ends.
+    p.timeline()->appendClip(on, kClipMs, kFps, 3840, 1920);
+    started = 0;
+    m.setPreviewPath(on);
+    CHECK(waitFor([&] { return started > 0; }, ClipMeasurements::kPreviewDelayMs + 5000));
+    m.setPreviewPath(QString());
+    QTest::qWait(300);
+    hold = false;
+    CHECK(waitFor([&] { return seamOf(on).has_value(); }, 5000));
+    for (QThread *j : m.findChildren<QThread *>())
+        j->wait(20000);
+}
+
 // An import still being probed when another project opens leaves nothing
 // behind in it: not its count of files, not a failure already in, and its
 // files not yet started aren't probed. The next project's import counts and
@@ -5107,6 +5189,7 @@ int main(int argc, char **argv)
             testSingleClickDesktop();
             testMeasurementFailureReasons(c);
             testMeasurementAcrossProjects(c);
+            testPreviewMeasuring(c);
             testImportAcrossProjects(c);
             testUntestedCamera(c);
             testCachesAfterReplace(c);

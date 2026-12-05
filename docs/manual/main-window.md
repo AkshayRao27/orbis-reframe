@@ -135,10 +135,13 @@ While a file plays this way:
 - a 360° clip is stitched with its file's own settings, which the
   **Stitching** section shows and changes while it's previewed (see
   [Stitching](stitching.md)): the same as its clips on the timeline, if it
-  has some, which change with it. It's stabilized as it would be if you put
-  it on the timeline now (with the stabilization of the last 360° clip on
-  the timeline; none if there isn't one), but without colour or a split
-  screen: those are set on a clip, once it's on the timeline;
+  has some, which change with it. After a few seconds it's measured as the
+  timeline's videos are (seam alignment, lens colour, gyro sync; see
+  [Seam alignment](stitching.md#seam-alignment)). It's stabilized as it
+  would be if you put it on the timeline now (with the stabilization of the
+  last 360° clip on the timeline; none if there isn't one), but without
+  colour or a split screen: those are set on a clip, once it's on the
+  timeline;
 - **Media information** in the settings sidebar shows the file previewed
   ([Media information](media-information.md));
 - a video shows as it would as the only clip on the video track, fitted
@@ -152,7 +155,8 @@ first or right after, so you always see what you changed. Changing the
 file's stitching keeps it previewed, and so does undoing a mark you set in
 the file or a stitching change of a file not on the timeline. The view, and
 the playhead, are where they were before the preview. Of a preview, the
-file's marks and its stitch settings are saved in the project.
+file's marks, its stitch settings and what was measured from it are saved
+in the project.
 
 ## The timeline
 

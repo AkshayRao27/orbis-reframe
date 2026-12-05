@@ -205,7 +205,11 @@ public:
     // MediaItem::stitch), written only for a file with none of its clips on
     // the main track -- whose clips carry them as before -- came after
     // 0.11.0 with no new version either: an older build has nothing to keep
-    // them in for a file not on its timeline, and leaves them out.
+    // them in for a file not on its timeline, and leaves them out. So did
+    // what was measured from such a file ("measured": "syncFineTuneMs", and
+    // every "seamAdjust" and "lensColour" kept for it, each with the
+    // "calibration" it was measured through): an older build measures it
+    // again.
     static constexpr int kFormatVersion = 23;
     static constexpr int kEffectsFormatVersion = 23;
     static constexpr int kViewShapeFormatVersion = 23;
@@ -284,6 +288,28 @@ public:
     // The stitch settings of the 360 video at `path`: its own, else its
     // defaults (setStitchDefaults).
     SourceStitch fileStitch(const QString &path) const;
+
+    // What was measured from the 360 video at `path` (SourceMeasured): its
+    // timeline clips' while it has some, else what was measured under its
+    // stitch settings now (fileStitch) -- kept for the file, outside undo,
+    // for one previewed from the Media tab. fileSeamCorrection and
+    // fileLensColour: the seam fine-tune and lens colour measured under the
+    // lens guard it's set to now (as Timeline::sourceSeamCorrection), false
+    // and none without.
+    SourceMeasured fileMeasured(const QString &path) const;
+    // Whether the file at `path` has a 360 clip on the main track, which
+    // then carries its stitch settings and measured values.
+    bool onTimeline(const QString &path) const;
+    bool fileSeamCorrection(const QString &path, orbiscore::SeamCorrection &seam) const;
+    bool fileLensColour(const QString &path, orbiscore::LensColour &colour) const;
+    // A measurement of the file at `path` (ClipMeasurements), under its
+    // stitch settings now: onto its timeline clips if it has some, else kept
+    // for the file. Not an edit: written into the project file at once
+    // (writeMeasured). Each emits sourceMeasured().
+    void setMeasuredSync(const QString &path, double ms);
+    void setMeasuredSeam(const QString &path, const orbiscore::SeamCorrection &seam, int lensGuard);
+    void setMeasuredLensColour(const QString &path, const orbiscore::LensColour &colour,
+                               int lensGuard);
 
 public slots:
     // Empty timeline, no file, not modified.
@@ -384,6 +410,10 @@ signals:
     // A measured sync or seam fine-tune was written into the project file
     // (see writeMeasured()): the file is newer than it was.
     void measurementsWritten();
+    // A value was measured for the file at `path` (setMeasuredSync and the
+    // rest, or onto its timeline clips): what it's stitched and stabilized
+    // with changed.
+    void sourceMeasured(const QString &path);
     void canUndoChanged(bool canUndo);
     void canRedoChanged(bool canRedo);
 
@@ -402,6 +432,9 @@ private:
     QByteArray withMeasured(const QByteArray &document, const QDir *projectDir) const;
     // Keep the measured values of project file text `document` in m_measured.
     void noteMeasuredIn(const QByteArray &document, const QDir &projectDir);
+    // A project opened (load, recover): m_measured starts with what its file
+    // `document` has, the undo baseline with it.
+    void takeMeasuredFrom(const QByteArray &document, const QDir &projectDir);
     // Write the measured values into the project file on disk, changing
     // nothing else in it -- unsaved edits stay unsaved. Without a file
     // (untitled) the values wait for the first save; if writing fails,
@@ -419,6 +452,15 @@ private:
     // stitch settings (what an older project, which has them only there,
     // brings); not an edit.
     void takeTimelineStitch();
+    // What m_measured has for the file at `path` under its stitch settings
+    // now (fileStitch), whatever its clips have.
+    SourceMeasured keptMeasured(const QString &path) const;
+    // A file's first clip on the timeline: its measured values, if it was
+    // measured before (previewed), go onto it.
+    void measuredOntoClips(const QString &path);
+    // A value kept for a file without timeline clips: into the undo
+    // baseline and the project file, and said (sourceMeasured).
+    void measuredForFile(const QString &path);
     // The pool's split recordings' gaps (MediaItem::gaps) onto their clips.
     void applySourceGaps();
     void setModified(bool modified);
@@ -483,13 +525,16 @@ private:
     };
     QHash<QString, FileStamp> m_mediaStamps;
 
-    // This session's measured values, per source file (onMeasured()). Not
-    // edits, so nothing undoes them: every copy of the project gets them --
-    // the file, the undo baseline when one lands, a state undo / redo brings
-    // back (withMeasured()). A seam fine-tune or lens colour holds only for
-    // the lens calibration and lens guard it was measured through, so they
-    // are kept per both and go only into a clip stitched that way: undoing a
-    // calibration change brings back the values measured through the old one.
+    // The measured values, per source file: what the project brought when it
+    // was opened, and what was measured since (onMeasured(), setMeasured*()).
+    // The one place they're kept for a file without timeline clips (a media
+    // item's "measured"). Not edits, so nothing undoes them: every copy of
+    // the project gets them -- the file, the undo baseline when one lands, a
+    // state undo / redo brings back (withMeasured()). A seam fine-tune or
+    // lens colour holds only for the lens calibration and lens guard it was
+    // measured through, so they are kept per both and go only into a clip
+    // stitched that way: undoing a calibration change brings back the
+    // values measured through the old one.
     struct Measured {
         double syncAdjustMs = std::numeric_limits<double>::quiet_NaN();
         std::map<std::string, std::string> seam;   // stitch key -> "seamAdjust" JSON

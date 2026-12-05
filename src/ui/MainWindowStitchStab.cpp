@@ -90,6 +90,24 @@ void MainWindow::connectStitchAndStabilization()
             reshowSource();
         if (path == stitchingPath())
             syncStitchingPanel();
+        // Under the new settings a failed measurement may work, and one
+        // made under others doesn't hold: measured again if it's in use.
+        m_measurements->forgetSeamFailure(path);
+        m_measurements->schedule();
+    });
+    // A value measured for the file previewed: its picture and stabilizer
+    // take it, as a timeline clip's do (clipSyncChanged / clipSeamChanged).
+    connect(m_project, &Project::sourceMeasured, this, [this](const QString &path) {
+        if (!previewing() || path != m_sourcePath || !m_sourceClip)
+            return;
+        m_sourceClip->measured = m_project->fileMeasured(path);
+        pushSeamCorrection();
+        ensureStabilizers();
+        applyStabilization(m_sourcePositionMs);
+        updateSeamStatus();
+        updateSyncStatus();
+        if (!m_playing) // the frame on screen, stitched again
+            seekSource(m_sourcePositionMs, false);
     });
     connect(m_stitchingPanel, &StitchingPanel::applyToAllRequested, this, [this] {
         const QString path = stitchingPath();
@@ -288,7 +306,7 @@ void MainWindow::ensureStabilizers()
     // The current clip's first: used last, so the next one's can't evict it.
     const int idx = m_timeline->indexOfId(m_clipId);
     auto ensure = [this](const ClipItem &c) {
-        return m_stabilizers.ensure(c, m_timeline->sourceSyncAdjust(c.sourcePath));
+        return m_stabilizers.ensure(c, m_project->fileMeasured(c.sourcePath).syncAdjustMs);
     };
     bool currentBuilt = false;
     if (idx >= 0)
@@ -312,14 +330,19 @@ void MainWindow::ensureStabilizers()
 void MainWindow::seamCorrectionFor(const QString &clipPath, orbiscore::SeamCorrection &seam,
                                    orbiscore::LensColour &colour) const
 {
-    m_timeline->sourceSeamCorrection(clipPath, seam);
-    m_timeline->sourceLensColour(clipPath, colour);
+    m_project->fileSeamCorrection(clipPath, seam);
+    m_project->fileLensColour(clipPath, colour);
 }
 
 void MainWindow::pushSeamCorrection()
 {
-    for (int i = 0; i < m_timeline->count(); ++i) {
-        const QString &path = m_timeline->clipAt(i).sourcePath;
+    QStringList paths;
+    for (int i = 0; i < m_timeline->count(); ++i)
+        paths << m_timeline->clipAt(i).sourcePath;
+    if (previewing() && m_sourceClip)
+        paths << m_sourcePath; // measured in its preview, maybe not on the timeline
+    paths.removeDuplicates();
+    for (const QString &path : std::as_const(paths)) {
         orbiscore::SeamCorrection seam;
         orbiscore::LensColour colour;
         seamCorrectionFor(path, seam, colour);
@@ -327,17 +350,23 @@ void MainWindow::pushSeamCorrection()
     }
 }
 
+const ClipItem *MainWindow::measuredClip() const
+{
+    if (previewing())
+        return m_sourceClip ? &*m_sourceClip : nullptr;
+    return m_timeline->clipById(m_clipId);
+}
+
 void MainWindow::updateSeamStatus()
 {
     QString details;
-    const QString text = m_measurements->stitchStatus(m_timeline->clipById(m_clipId), &details);
+    const QString text = m_measurements->stitchStatus(measuredClip(), &details);
     m_stitchingPanel->setSeamStatus(text, details);
 }
 
 void MainWindow::updateSyncStatus()
 {
-    m_stabilizationPanel->setSyncStatus(
-        m_measurements->syncStatus(m_timeline->clipById(m_clipId)));
+    m_stabilizationPanel->setSyncStatus(m_measurements->syncStatus(measuredClip()));
 }
 
 void MainWindow::publishStabilizer()
