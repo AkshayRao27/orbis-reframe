@@ -18,12 +18,15 @@ The settings are in the **Stitching** section, at the top of the settings
 sidebar's **Video** tab. It starts folded: click its title to open it. Like
 the other *This clip* sections, it shows the clip you've selected, or else
 the clip under the playhead, and its settings apply to playback, screenshots
-and the export alike.
+and the export alike. While you preview a 360° video from the **Media** tab,
+it shows that video's.
 
 The settings belong to the clip's **file**: every clip cut from the same
 file (after a split, say) shares them, since one recording is filmed with
 one set of lens guards. Clips from different files can differ, so a
-project can mix footage filmed with and without guards.
+project can mix footage filmed with and without guards. A file keeps its
+settings while none of its clips are on the timeline, and a clip of it you
+add later takes them.
 
 A GoPro MAX stitches its clips itself, in the camera. For one of its clips
 the section is greyed out, **Calibrate lenses** too, with a line saying
@@ -45,23 +48,23 @@ wrong choice the two pictures don't line up: things along the seam show up
 twice, or have a piece missing.
 
 The X5 records whether guards were fitted (it recognises Insta360's own
-guards), but not which ones. A clip filmed with bare lenses comes in with
-**None**; a clip filmed with guards comes in with the guards of the 360°
-clip beside it, or **Premium lens guards** when that clip has none. The
-choice stays yours: if the camera got it wrong (guards it doesn't
+guards), but not which ones. A file filmed with bare lenses comes in with
+**None**; a file filmed with guards comes in with **Premium lens guards**.
+The choice stays yours: if the camera got it wrong (guards it doesn't
 recognise, say), change it here.
 
-Otherwise, and on cameras that don't record it, the first clip in a
-project starts with **Premium lens guards**. A clip you add later takes the
-settings of the nearest 360° clip beside it, or of the other clips from its
-file if there are any. If you filmed without guards, or with the standard
-ones, change this first; when the whole project was filmed the same way,
-**Apply to all clips** gives every 360° clip the settings shown.
+Otherwise, and on cameras that don't record it, a file starts with
+**Premium lens guards**. Each file starts with its own camera's settings,
+whatever the clips beside it have; a clip you add of a file that's already
+in the project takes that file's settings. If you filmed without guards, or
+with the standard ones, change this first; when the whole project was
+filmed the same way, **Apply to all clips** gives every 360° video in the
+project the settings shown, on the timeline or not.
 
 Some cameras, the ONE X2, the X6 and the DJI Avata 360 among them, record
 no lens-guard models. Their clips are always stitched with bare lenses: **Lens guards**
 shows **None**, greyed out, with a line saying why. A clip from such a
-camera comes in with **None** whatever the clip beside it has, and **Apply
+camera always comes in with **None**, and **Apply
 to all clips** leaves its lens guards alone; applied from one of its clips,
 it copies only **Stitcher** to the others. (A file that has only one
 of the two guard models greys out the other choice.)
@@ -178,11 +181,11 @@ the seam colour blend and seam flow measure nothing from the body. The two
 pictures share only a narrow strip there, so close things behind the drone
 join less well than elsewhere.
 
-A clip added to a project takes the stitcher of the 360 clip next to it, so
-a project made before the new stitcher became the default keeps the
-stitcher it was made with, for its new clips too; a project opened from
-before then looks as it did. To move a whole project over, pick **New
-stitcher (experimental)** on one clip and click **Apply to all clips**.
+A file added to a project starts with the new stitcher. A project made
+before the new stitcher became the default looks as it did when you open
+it: its files keep the stitcher they were made with, and so do new clips of
+them. To move a whole project over, pick **New stitcher (experimental)** on
+one clip and click **Apply to all clips**.
 
 ### Seam colour blend
 

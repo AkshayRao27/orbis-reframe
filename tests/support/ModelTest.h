@@ -92,15 +92,63 @@ inline int addOverlayAudio(Timeline &tl, int trackId, int overlayId)
     return tl.insertTrackClip(trackId, a);
 }
 
-// Every 360 clip on the old stitcher, for a test of another feature's
-// format version: a new clip's new stitcher saves as kStitchFormatVersion.
-inline void useOldStitcher(Timeline &tl)
+// The stitch settings of the 360 file at `path` changed as the Stitching
+// panel changes them: on the file (MediaItem::stitch), which the project
+// puts on its clips. What isn't named stays.
+inline void setFileStitch(Project &p, const QString &path,
+                          stitch::PreviewStitchConfig::LensGuard guard,
+                          stitch::PreviewStitchConfig::Method method,
+                          const std::optional<stitch::LensCalibration> &calibration)
 {
-    for (int i = 0; i < tl.count(); ++i) {
-        const ClipItem &c = tl.clipAt(i);
-        if (!c.flat && c.sourceStitch.stitchMethod == stitch::PreviewStitchConfig::Method::New)
-            tl.setSourceStitch(c.sourcePath, c.sourceStitch.lensGuard,
-                               stitch::PreviewStitchConfig::Method::DepthSeam,
-                               c.sourceStitch.lensCalibration);
+    SourceStitch s = p.fileStitch(path);
+    s.lensGuard = guard;
+    s.stitchMethod = method;
+    s.lensCalibration = calibration;
+    p.mediaPool()->setStitch(path, s);
+}
+inline void setFileSeamColourBlend(Project &p, const QString &path, bool on)
+{
+    SourceStitch s = p.fileStitch(path);
+    s.seamColourBlend = on;
+    p.mediaPool()->setStitch(path, s);
+}
+inline void setFileSeamFlow(Project &p, const QString &path, bool on)
+{
+    SourceStitch s = p.fileStitch(path);
+    s.seamFlow = on;
+    p.mediaPool()->setStitch(path, s);
+}
+
+// The same on a bare timeline's clips of `path` (Timeline::setSourceStitch),
+// for a test of the timeline alone.
+inline void setClipsStitch(Timeline &tl, const QString &path,
+                           stitch::PreviewStitchConfig::LensGuard guard,
+                           stitch::PreviewStitchConfig::Method method,
+                           const std::optional<stitch::LensCalibration> &calibration)
+{
+    SourceStitch s;
+    for (int i = 0; i < tl.count(); ++i)
+        if (tl.clipAt(i).sourcePath == path) {
+            s = tl.clipAt(i).sourceStitch;
+            break;
+        }
+    s.lensGuard = guard;
+    s.stitchMethod = method;
+    s.lensCalibration = calibration;
+    tl.setSourceStitch(path, s);
+}
+
+// Every 360 file on the old stitcher, for a test of another feature's
+// format version: a new clip's new stitcher saves as kStitchFormatVersion.
+// Set on the files (MediaItem::stitch), as the Stitching panel sets them.
+inline void useOldStitcher(Project &p)
+{
+    for (int i = 0; i < p.timeline()->count(); ++i) {
+        const ClipItem &c = p.timeline()->clipAt(i);
+        if (c.flat || c.sourceStitch.stitchMethod != stitch::PreviewStitchConfig::Method::New)
+            continue;
+        SourceStitch s = c.sourceStitch;
+        s.stitchMethod = stitch::PreviewStitchConfig::Method::DepthSeam;
+        p.mediaPool()->setStitch(c.sourcePath, s);
     }
 }

@@ -17,6 +17,7 @@
 #include <IStitchSource.h>  // stitch::PreviewStitchConfig (POD; no FFmpeg)
 
 #include "OutputSettings.h"
+#include "SourceStitch.h"
 
 struct ClipItem;
 class MediaPool;
@@ -200,7 +201,11 @@ public:
     // older build would drop them. A clip's colour look ("look": {"on",
     // "preset" or "lut", "strength"}) came after 0.10.0 with no new version:
     // 0.10.0 reads 23 and leaves an effect it doesn't know out, with a
-    // message.
+    // message. A 360 media item's stitch settings ("stitch", as a clip's;
+    // MediaItem::stitch), written only for a file with none of its clips on
+    // the main track -- whose clips carry them as before -- came after
+    // 0.11.0 with no new version either: an older build has nothing to keep
+    // them in for a file not on its timeline, and leaves them out.
     static constexpr int kFormatVersion = 23;
     static constexpr int kEffectsFormatVersion = 23;
     static constexpr int kViewShapeFormatVersion = 23;
@@ -269,6 +274,16 @@ public:
     // Unset, or for a missing file: as many as the clip's picked stream
     // needs.
     void setAudioStreamCounter(std::function<int(const QString &)> counter);
+
+    // A 360 video's stitch settings by default: what a file that has none of
+    // its own yet (MediaItem::stitch) stitches with, and takes when its first
+    // clip goes on the timeline -- its camera's (the lens guard its file
+    // offers, the camera's kept lens calibration; the model reads neither).
+    // Unset: what the timeline gives a file's first clip (Timeline::newClip).
+    void setStitchDefaults(std::function<SourceStitch(const QString &)> defaults);
+    // The stitch settings of the 360 video at `path`: its own, else its
+    // defaults (setStitchDefaults).
+    SourceStitch fileStitch(const QString &path) const;
 
 public slots:
     // Empty timeline, no file, not modified.
@@ -397,6 +412,13 @@ private:
     // Add every timeline source that isn't in the media pool yet. Skipped
     // while rebuilding, unless `rebuilt` (the rebuild's own call at its end).
     void addTimelineSourcesToPool(bool rebuilt = false);
+    // A clip went on the timeline: it takes its file's stitch settings, or,
+    // for a file without any yet, gives the file its defaults.
+    void stitchNewClip(int index);
+    // After a rebuild: every 360 file on the timeline keeps its clips'
+    // stitch settings (what an older project, which has them only there,
+    // brings); not an edit.
+    void takeTimelineStitch();
     // The pool's split recordings' gaps (MediaItem::gaps) onto their clips.
     void applySourceGaps();
     void setModified(bool modified);
@@ -451,6 +473,7 @@ private:
     // flag / don't recurse into the undo machinery.
     bool m_rebuilding = false;
     std::function<int(const QString &)> m_audioStreamCounter;
+    std::function<SourceStitch(const QString &)> m_stitchDefaults;
     // Each media file's size and modification time at the last
     // recheckMissingMedia(), for telling a file replaced in place. Not saved.
     struct FileStamp {

@@ -251,7 +251,7 @@ ClipItem Timeline::newClip(int index, const QString &sourcePath, qint64 sourceDu
     c.sourceHeight = sourceHeight;
     c.flat = flat;
     c.resetEditsToFullSource();
-    if (!flat) { // the nearest 360 clip's stabilization and stitch: before it, else after it
+    if (!flat) { // the nearest 360 clip's stabilization: before it, else after it
         int from = -1;
         for (int k = index - 1; k >= 0 && from < 0; --k)
             if (!m_clips.at(k).flat)
@@ -259,28 +259,14 @@ ClipItem Timeline::newClip(int index, const QString &sourcePath, qint64 sourceDu
         for (int k = index; k < m_clips.size() && from < 0; ++k)
             if (!m_clips.at(k).flat)
                 from = k;
-        if (from >= 0) {
+        if (from >= 0)
             c.stabilization = m_clips.at(from).stabilization;
-            c.sourceStitch.lensGuard = m_clips.at(from).sourceStitch.lensGuard;
-            c.sourceStitch.stitchMethod = m_clips.at(from).sourceStitch.stitchMethod;
-            c.sourceStitch.seamColourBlend = m_clips.at(from).sourceStitch.seamColourBlend;
-            c.sourceStitch.seamFlow = m_clips.at(from).sourceStitch.seamFlow;
-        }
         c.sourceStitch.lensGuard = lensGuards.forNewClip(c.sourceStitch.lensGuard);
     }
     for (const ClipItem &o : m_clips) // the stitch and fine-tunes belong to the source file
         if (o.sourcePath == sourcePath) {
-            c.sourceStitch.lensGuard = o.sourceStitch.lensGuard;
-            c.sourceStitch.stitchMethod = o.sourceStitch.stitchMethod;
-            c.sourceStitch.seamColourBlend = o.sourceStitch.seamColourBlend;
-            c.sourceStitch.seamFlow = o.sourceStitch.seamFlow;
-            c.sourceStitch.lensCalibration = o.sourceStitch.lensCalibration;
-            if (!std::isnan(o.measured.syncAdjustMs))
-                c.measured.syncAdjustMs = o.measured.syncAdjustMs;
-            c.measured.seamCorrection = o.measured.seamCorrection;
-            c.measured.seamAdjustGuard = o.measured.seamAdjustGuard;
-            c.measured.lensColour = o.measured.lensColour;
-            c.measured.lensColourGuard = o.measured.lensColourGuard;
+            c.sourceStitch = o.sourceStitch;
+            c.measured = o.measured;
             break;
         }
     return c;
@@ -791,17 +777,12 @@ void Timeline::setClipBlurRemovals(int clipId, const std::vector<privacy::BlurRe
         emit clipPrivacyChanged(c->id, c->blurPlates);
 }
 
-void Timeline::setSourceStitch(const QString &sourcePath,
-                               stitch::PreviewStitchConfig::LensGuard lensGuard,
-                               stitch::PreviewStitchConfig::Method method,
-                               const std::optional<stitch::LensCalibration> &calibration)
+void Timeline::setSourceStitch(const QString &sourcePath, const SourceStitch &stitch)
 {
     for (ClipItem &c : m_clips) {
-        if (c.sourcePath != sourcePath || (c.sourceStitch.lensGuard == lensGuard &&
-                                           c.sourceStitch.stitchMethod == method &&
-                                           c.sourceStitch.lensCalibration == calibration))
+        if (c.sourcePath != sourcePath || c.sourceStitch == stitch)
             continue;
-        if (c.sourceStitch.lensCalibration != calibration) {
+        if (c.sourceStitch.lensCalibration != stitch.lensCalibration) {
             // The seam fine-tune and lens colour were measured through the
             // old calibration: measure again.
             c.measured.seamCorrection = {};
@@ -809,29 +790,7 @@ void Timeline::setSourceStitch(const QString &sourcePath,
             c.measured.lensColour = {};
             c.measured.lensColourGuard = -1;
         }
-        c.sourceStitch.lensGuard = lensGuard;
-        c.sourceStitch.stitchMethod = method;
-        c.sourceStitch.lensCalibration = calibration;
-        emit clipStitchChanged(c.id);
-    }
-}
-
-void Timeline::setSourceSeamColourBlend(const QString &sourcePath, bool on)
-{
-    for (ClipItem &c : m_clips) {
-        if (c.sourcePath != sourcePath || c.sourceStitch.seamColourBlend == on)
-            continue;
-        c.sourceStitch.seamColourBlend = on;
-        emit clipStitchChanged(c.id);
-    }
-}
-
-void Timeline::setSourceSeamFlow(const QString &sourcePath, bool on)
-{
-    for (ClipItem &c : m_clips) {
-        if (c.sourcePath != sourcePath || c.sourceStitch.seamFlow == on)
-            continue;
-        c.sourceStitch.seamFlow = on;
+        c.sourceStitch = stitch;
         emit clipStitchChanged(c.id);
     }
 }

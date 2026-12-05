@@ -343,6 +343,9 @@ private:
     // edit, a click on the timeline, Esc and the player bar's button do.
     void previewMedia(const QString &path);
     bool showSource(const QString &path);
+    // The file shown again, as it is now (its stitch settings changed),
+    // where it was: the playhead, the view, playing or not.
+    void reshowSource();
     void leaveSource();
     bool previewing() const { return !m_sourcePath.isEmpty(); }
     // The file shown's highlight marks on the player bar's strip: its own
@@ -389,7 +392,14 @@ private:
     // at that clip's first frame.
     orbiscore::StabConfig pastedStabilization(orbiscore::StabConfig cfg, const QString &fromSource,
                                               const ClipItem &target) const;
-    // The Stitching panel shows the clip it edits (editClipId), or nothing.
+    // The 360 file the Stitching panel shows and edits: the one previewed
+    // from the Media tab, else that of the clip the panels edit
+    // (editClipId); empty for none, or a flat one.
+    QString stitchingPath() const;
+    // Change that file's stitch settings (MediaItem::stitch; its own, else
+    // its defaults, Project::fileStitch) with `edit`.
+    void editFileStitch(const std::function<void(const QString &, SourceStitch &)> &edit);
+    // The Stitching panel shows stitchingPath()'s settings, or nothing.
     void syncStitchingPanel();
     // Lens calibrations (Calibrate lenses): the one kept for `sourcePath`'s
     // camera and `guard`, if it was made against the calibration its file
@@ -400,8 +410,6 @@ private:
     std::optional<stitch::LensCalibration> lensCalibrationForGuard(
         const QString &sourcePath, const std::optional<stitch::LensCalibration> &current,
         stitch::PreviewStitchConfig::LensGuard guard) const;
-    // A file new to the timeline takes its camera's calibration, if one is kept.
-    void applyStoredLensCalibration(const QString &sourcePath);
     void openLensCalibration();
     // Privacy blur (Privacy panel): the panel for the clip being edited;
     // every source's blur (and "Show regions" outlines) to playback.

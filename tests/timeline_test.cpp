@@ -810,25 +810,25 @@ void testInsertLensGuard()
     CHECK(tl.clipById(first)->sourceStitch.stitchMethod ==
           stitch::PreviewStitchConfig::Method::New);
     const int x5 = tl.appendClip("x5.insv", 10000, 30.0, 3840, 3840);
-    CHECK(tl.clipById(x5)->sourceStitch.lensGuard == G::None); // inherited from the clip before
-    tl.setSourceStitch("x5.insv", G::Premium, stitch::PreviewStitchConfig::Method::DepthSeam, std::nullopt);
+    CHECK(tl.clipById(x5)->sourceStitch.lensGuard == G::Premium); // its own, not the clip before's
+    setClipsStitch(tl, "x5.insv", G::Premium, stitch::PreviewStitchConfig::Method::DepthSeam, std::nullopt);
     const int x2 = tl.appendClip("x2b.insv", 10000, 30.0, 2880, 2880, 0, false, none);
     CHECK(tl.clipById(x2)->sourceStitch.lensGuard == G::None);
     const int one = tl.appendClip("one.insv", 10000, 30.0, 3840, 3840, 0, false, standardOnly);
-    CHECK(tl.clipById(one)->sourceStitch.lensGuard == G::None); // x2b's None, which it has
+    CHECK(tl.clipById(one)->sourceStitch.lensGuard == G::None); // Premium, which it lacks
     const int x5b = tl.insertClip(2, "x5c.insv", 10000, 30.0, 3840, 3840, 0, false,
                                   standardOnly);
     CHECK(tl.clipById(x5b)->sourceStitch.lensGuard == G::None); // x5's Premium, which it lacks
 
     // A stored guard the file lacks stays with the file's other clips.
-    tl.setSourceStitch("x2.insv", G::Premium, stitch::PreviewStitchConfig::Method::DepthSeam, std::nullopt);
+    setClipsStitch(tl, "x2.insv", G::Premium, stitch::PreviewStitchConfig::Method::DepthSeam, std::nullopt);
     const int again = tl.appendClip("x2.insv", 10000, 30.0, 2880, 2880, 0, false, none);
     CHECK(tl.clipById(again)->sourceStitch.lensGuard == G::Premium);
 }
 
 // The camera's own lens-guard setting (the X5's field 68) decides whether a
-// new clip has a guard; which one is the neighbour's, else Premium. A file's
-// other clips keep what the user chose for it.
+// new file's clip has a guard; which one is Premium where it has it, not the
+// neighbour's. A file's other clips keep what the user chose for it.
 void testInsertLensGuardFromCamera()
 {
     using G = stitch::PreviewStitchConfig::LensGuard;
@@ -851,14 +851,14 @@ void testInsertLensGuardFromCamera()
     CHECK(tl.clipById(a)->sourceStitch.lensGuard == G::None); // not the Premium default
     const int b = tl.appendClip("guarded.insv", 10000, 30.0, 3840, 3840, 0, false, guarded);
     CHECK(tl.clipById(b)->sourceStitch.lensGuard == G::Premium); // the clip before is bare
-    tl.setSourceStitch("guarded.insv", G::Standard, stitch::PreviewStitchConfig::Method::New,
+    setClipsStitch(tl, "guarded.insv", G::Standard, stitch::PreviewStitchConfig::Method::New,
                        std::nullopt);
     const int c = tl.appendClip("guarded2.insv", 10000, 30.0, 3840, 3840, 0, false, guarded);
-    CHECK(tl.clipById(c)->sourceStitch.lensGuard == G::Standard); // the neighbour's guard
+    CHECK(tl.clipById(c)->sourceStitch.lensGuard == G::Premium); // not the neighbour's Standard
     const int d = tl.appendClip("bare2.insv", 10000, 30.0, 3840, 3840, 0, false, bare);
     CHECK(tl.clipById(d)->sourceStitch.lensGuard == G::None);
     // The user's choice for a file holds for its other clips.
-    tl.setSourceStitch("bare.insv", G::Premium, stitch::PreviewStitchConfig::Method::New,
+    setClipsStitch(tl, "bare.insv", G::Premium, stitch::PreviewStitchConfig::Method::New,
                        std::nullopt);
     const int e = tl.appendClip("bare.insv", 10000, 30.0, 3840, 3840, 0, false, bare);
     CHECK(tl.clipById(e)->sourceStitch.lensGuard == G::Premium);
@@ -866,7 +866,8 @@ void testInsertLensGuardFromCamera()
 
 // newClip: the clip insertClip would add, without adding it -- what the
 // Media tab's preview plays a file as: the nearest 360 clip's
-// stabilization, the file's own clips' stitch settings.
+// stabilization, the file's own clips' stitch settings, else the defaults
+// (not the nearest clip's).
 void testNewClip()
 {
     using G = stitch::PreviewStitchConfig::LensGuard;
@@ -880,12 +881,12 @@ void testNewClip()
     orbiscore::StabConfig lean;
     lean.mode = orbiscore::StabMode::LeanFollow;
     tl.setClipStabilization(a, lean);
-    tl.setSourceStitch("a.insv", G::Standard, stitch::PreviewStitchConfig::Method::DepthSeam,
+    setClipsStitch(tl, "a.insv", G::Standard, stitch::PreviewStitchConfig::Method::DepthSeam,
                        std::nullopt);
     tl.appendClip("flat.mp4", 5000, 30.0, 1920, 1080, 0, true);
     const ClipItem b = tl.newClip(tl.count(), "b.insv", 8000, 30.0, 3840, 3840);
     CHECK(b.stabilization.mode == orbiscore::StabMode::LeanFollow); // past the flat clip
-    CHECK(b.sourceStitch.lensGuard == G::Standard && !b.flat);
+    CHECK(b.sourceStitch.lensGuard == G::Premium && !b.flat); // not a.insv's Standard
     const ClipItem again = tl.newClip(tl.count(), "a.insv", 10000, 30.0, 3840, 3840);
     CHECK(again.sourceStitch.stitchMethod == stitch::PreviewStitchConfig::Method::DepthSeam);
     CHECK(tl.count() == 2); // nothing went in

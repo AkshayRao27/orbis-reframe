@@ -714,7 +714,13 @@ void MainWindow::connectTimeline()
     connect(m_timeline, &Timeline::clipStabilizationChanged, this, &MainWindow::leaveSource);
     connect(m_timeline, &Timeline::clipPrivacyChanged, this, &MainWindow::leaveSource);
     connect(m_timeline, &Timeline::clipSpeedChanged, this, &MainWindow::leaveSource);
-    connect(m_timeline, &Timeline::clipStitchChanged, this, &MainWindow::leaveSource);
+    // A file's stitch settings changed in its preview reach its timeline
+    // clips too: the preview stays.
+    connect(m_timeline, &Timeline::clipStitchChanged, this, [this](int id) {
+        const ClipItem *c = m_timeline->clipById(id);
+        if (!c || c->sourcePath != m_sourcePath)
+            leaveSource();
+    });
     connect(m_timeline, &Timeline::tracksChanged, this, &MainWindow::leaveSource);
     connect(m_timeline, &Timeline::transitionsChanged, this, &MainWindow::leaveSource);
     connect(m_project, &Project::projectReset, this, &MainWindow::leaveSource);
@@ -890,8 +896,7 @@ void MainWindow::connectOverlaysAndAudio()
     // marks when it's the file previewed (the preview reads them as it
     // starts, but a file replaced in place meanwhile is read again).
     connect(m_clipFacts, &ClipFactsCache::ready, this, [this](const QString &path) {
-        const ClipItem *c = m_timeline->clipById(editClipId());
-        if (c && c->sourcePath == path)
+        if (path == stitchingPath())
             syncStitchingPanel();
         if (m_clipFacts->highlights(path).isEmpty())
             return;

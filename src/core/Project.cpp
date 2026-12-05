@@ -89,6 +89,50 @@ stitch::PreviewStitchConfig previewStitchFromJson(const json &j)
     return c;
 }
 
+// A file's stitch settings (SourceStitch), as a clip's "stitch" and a media
+// item's have them: the lens guard and whether the old stitcher's seam is
+// depth-aware, always; the new stitcher's method and seam flags while it's
+// picked or either flag is off (so that switching back after a reopen finds
+// them as they were), sets `newStitcher`; a calibration of its own sets
+// `calibrated`. A flat clip's are the first two only.
+json sourceStitchToJson(const SourceStitch &s, bool flat, bool &newStitcher, bool &calibrated)
+{
+    json j{{"lensGuard", lensGuardName(s.lensGuard)},
+           {"depthSeam", s.stitchMethod == stitch::PreviewStitchConfig::Method::DepthSeam}};
+    const bool isNew = s.stitchMethod == stitch::PreviewStitchConfig::Method::New;
+    if (!flat && (isNew || !s.seamColourBlend || !s.seamFlow)) {
+        if (isNew)
+            j["method"] = "new";
+        j["seamColourBlend"] = s.seamColourBlend;
+        j["seamFlow"] = s.seamFlow;
+        newStitcher = true;
+    }
+    if (s.lensCalibration && !flat) {
+        j["calibration"] = lenscal::ToJson(*s.lensCalibration);
+        calibrated = true;
+    }
+    return j;
+}
+
+// sourceStitchToJson's, read into `s`, which holds what a file without them
+// gives (an older project's: its own guard and method for every clip).
+void sourceStitchFromJson(const json &js, SourceStitch &s)
+{
+    if (!js.is_object())
+        return;
+    lensGuardFromJson(js, s.lensGuard);
+    s.stitchMethod =
+        js.value("depthSeam", s.stitchMethod == stitch::PreviewStitchConfig::Method::DepthSeam)
+            ? stitch::PreviewStitchConfig::Method::DepthSeam
+            : stitch::PreviewStitchConfig::Method::FixedSeam;
+    if (js.value("method", std::string()) == "new")
+        s.stitchMethod = stitch::PreviewStitchConfig::Method::New;
+    s.seamColourBlend = js.value("seamColourBlend", true);
+    s.seamFlow = js.value("seamFlow", true);
+    if (js.contains("calibration"))
+        s.lensCalibration = lenscal::FromJson(js.at("calibration"));
+}
+
 // A source's measured seam fine-tune. "method" says which estimator measured
 // it; one from an older estimator (no "method": lens-1 rotation only) isn't
 // read back, so the clip is measured again.
@@ -564,16 +608,8 @@ struct ParsedClip {
     std::vector<privacy::BlurRemoval> blurRemovals;
     std::vector<privacy::BlurAddition> blurAdditions;
     double speed = 1.0;
-    double syncAdjustMs = std::numeric_limits<double>::quiet_NaN();
-    orbiscore::SeamCorrection seamCorrection;
-    int seamAdjustGuard = -1;
-    orbiscore::LensColour lensColour;
-    int lensColourGuard = -1;
-    stitch::PreviewStitchConfig::LensGuard lensGuard = stitch::PreviewStitchConfig::LensGuard::Premium;
-    stitch::PreviewStitchConfig::Method stitchMethod = Project::kOlderFileStitchMethod;
-    bool seamColourBlend = true;
-    bool seamFlow = true;
-    std::optional<stitch::LensCalibration> lensCalibration;
+    SourceMeasured measured;
+    SourceStitch stitch;
     bool flat = false;
     ClipItem::Fit fit = ClipItem::Fit::Bars;
     QList<qint64> marks;
@@ -1062,6 +1098,19 @@ Project::Project(QObject *parent)
     // Whatever goes on the timeline is in the pool too.
     connect(m_timeline, &Timeline::clipInserted, this, [this] { addTimelineSourcesToPool(); });
     connect(m_timeline, &Timeline::tracksChanged, this, [this] { addTimelineSourcesToPool(); });
+    // A file's stitch settings are its pool item's (MediaItem::stitch); its
+    // clips carry a copy, kept in step here: a change to the file's goes
+    // onto its clips, and a new clip takes them.
+    connect(m_mediaPool, &MediaPool::stitchChanged, this, [this](const QString &path) {
+        if (m_rebuilding)
+            return;
+        if (const MediaItem *m = m_mediaPool->item(path); m && m->stitch)
+            m_timeline->setSourceStitch(path, *m->stitch);
+    });
+    connect(m_timeline, &Timeline::clipInserted, this, [this](int index) {
+        if (!m_rebuilding)
+            stitchNewClip(index);
+    });
 
     const auto edited = [this] { onTimelineEdited(); onUndoableEdited(); };
     connect(m_timeline, &Timeline::clipInserted, this, edited);
@@ -1144,7 +1193,49 @@ int Project::relinkMedia(const QString &from, const MediaItem &to)
     // The pool first: the timeline's change notices add sources missing from
     // it, and `to` is there by then.
     m_mediaPool->relink(from, to);
-    return m_timeline->relinkSource(from, to.path);
+    const int changed = m_timeline->relinkSource(from, to.path);
+    // Clips of the two files, now one, stitch alike: the file's.
+    if (const MediaItem *m = m_mediaPool->item(to.path); m && m->stitch)
+        m_timeline->setSourceStitch(to.path, *m->stitch);
+    return changed;
+}
+
+void Project::setStitchDefaults(std::function<SourceStitch(const QString &)> defaults)
+{
+    m_stitchDefaults = std::move(defaults);
+}
+
+SourceStitch Project::fileStitch(const QString &path) const
+{
+    if (const MediaItem *m = m_mediaPool->item(path); m && m->stitch)
+        return *m->stitch;
+    return m_stitchDefaults ? m_stitchDefaults(path) : SourceStitch{};
+}
+
+void Project::stitchNewClip(int index)
+{
+    if (index < 0 || index >= m_timeline->count() || m_timeline->clipAt(index).flat)
+        return;
+    const QString path = m_timeline->clipAt(index).sourcePath;
+    const MediaItem *m = m_mediaPool->item(path);
+    if (!m || m->kind != MediaItem::Kind::Clip360)
+        return;
+    const SourceStitch stitch = m->stitch ? *m->stitch
+                                : m_stitchDefaults ? m_stitchDefaults(path)
+                                                   : m_timeline->clipAt(index).sourceStitch;
+    // Both, not one through the other: the pool's notice isn't passed on
+    // while rebuilding (resetWithClip).
+    m_mediaPool->setStitch(path, stitch);
+    m_timeline->setSourceStitch(path, stitch);
+}
+
+void Project::takeTimelineStitch()
+{
+    for (int i = 0; i < m_timeline->count(); ++i) {
+        const ClipItem &c = m_timeline->clipAt(i);
+        if (!c.flat)
+            m_mediaPool->setStitch(c.sourcePath, c.sourceStitch);
+    }
 }
 
 Project::MediaRecheck Project::recheckMissingMedia()
@@ -1476,6 +1567,7 @@ int Project::resetWithClip(const MediaItem &source, int audioStreams,
     const int id = m_timeline->appendClip(source.path, source.durationMs, source.fps, source.width,
                                           source.height, audioStreams, false, lensGuards);
     addTimelineSourcesToPool(true);
+    stitchNewClip(0);
     applySourceGaps(); // a part already gone
     m_rebuilding = false;
 
@@ -1547,31 +1639,12 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
             {"color", colorGradeToJson(c.color, projectDir)},
             {"speed", c.speed},
             {"stabilization", stabilizationToJson(c.stabilization)},
-            {"stitch", json{{"lensGuard", lensGuardName(c.sourceStitch.lensGuard)},
-                            {"depthSeam", c.sourceStitch.stitchMethod ==
-                                              stitch::PreviewStitchConfig::Method::DepthSeam}}},
+            {"stitch", sourceStitchToJson(c.sourceStitch, c.flat, anyNewStitcher,
+                                          anyLensCalibration)},
         });
         if (!c.effects.isEmpty()) {
             clips.back()["effects"] = effectsToJson(c.effects, projectDir);
             anyEffect = true;
-        }
-        // The new stitcher's seam choices go along while another method is
-        // picked too (when either is off), so that switching back after a
-        // reopen finds them as they were.
-        const bool newStitcher =
-            c.sourceStitch.stitchMethod == stitch::PreviewStitchConfig::Method::New;
-        if (!c.flat && (newStitcher || !c.sourceStitch.seamColourBlend ||
-                        !c.sourceStitch.seamFlow)) {
-            if (newStitcher)
-                clips.back()["stitch"]["method"] = "new";
-            clips.back()["stitch"]["seamColourBlend"] = c.sourceStitch.seamColourBlend;
-            clips.back()["stitch"]["seamFlow"] = c.sourceStitch.seamFlow;
-            anyNewStitcher = true;
-        }
-        if (c.sourceStitch.lensCalibration && !c.flat) {
-            clips.back()["stitch"]["calibration"] =
-                lenscal::ToJson(*c.sourceStitch.lensCalibration);
-            anyLensCalibration = true;
         }
         // The split, with every pane camera (kept ones of a smaller layout
         // too); absent when there's neither.
@@ -1700,6 +1773,10 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
     json media = json::array();
     bool anyParts = false;     // a recording in several files
     bool anyMediaMark = false; // a file's highlight marks
+    QSet<QString> stitchedOnTimeline; // 360 files whose clips carry their stitch settings
+    for (int i = 0; i < m_timeline->count(); ++i)
+        if (!m_timeline->clipAt(i).flat)
+            stitchedOnTimeline.insert(m_timeline->clipAt(i).sourcePath);
     for (const MediaItem &m : m_mediaPool->items()) {
         media.push_back({
             {"source", (projectDir ? storedPath(m.path, *projectDir) : m.path).toStdString()},
@@ -1736,6 +1813,14 @@ QByteArray Project::buildDocument(const QDir *projectDir) const
             media.back()["hiddenMarks"] = marksToJson(m.hiddenMarks);
         anyMediaMark = anyMediaMark || media.back().contains("marks") ||
                        media.back().contains("hiddenMarks");
+        // A 360 file's stitch settings: on its timeline clips while it has
+        // some, where every build reads them; else here. No newer version
+        // for them (kFormatVersion).
+        if (m.kind == MediaItem::Kind::Clip360 && m.stitch &&
+            !stitchedOnTimeline.contains(m.path)) {
+            bool newStitcher = false, calibrated = false;
+            media.back()["stitch"] = sourceStitchToJson(*m.stitch, false, newStitcher, calibrated);
+        }
     }
 
     // The project-wide stitch settings an older build reads: the clips' own.
@@ -1869,33 +1954,23 @@ bool Project::applyDocument(const QByteArray &text, const QDir *projectDir, QStr
                     pc.blurAdditions = blurAdditionsFromJson(jc.at("privacy").at("added"));
             }
             // Before per-clip stitch settings: the project's, for every clip.
-            pc.lensGuard = parsedStitch.lensGuard;
-            pc.stitchMethod = parsedStitch.method;
-            if (jc.contains("stitch") && jc.at("stitch").is_object()) {
-                const json &js = jc.at("stitch");
-                lensGuardFromJson(js, pc.lensGuard);
-                pc.stitchMethod = js.value("depthSeam", pc.stitchMethod ==
-                                                           stitch::PreviewStitchConfig::Method::DepthSeam)
-                                      ? stitch::PreviewStitchConfig::Method::DepthSeam
-                                      : stitch::PreviewStitchConfig::Method::FixedSeam;
-                if (js.value("method", std::string()) == "new")
-                    pc.stitchMethod = stitch::PreviewStitchConfig::Method::New;
-                pc.seamColourBlend = js.value("seamColourBlend", true);
-                pc.seamFlow = js.value("seamFlow", true);
-                if (js.contains("calibration"))
-                    pc.lensCalibration = lenscal::FromJson(js.at("calibration"));
-            }
+            pc.stitch.lensGuard = parsedStitch.lensGuard;
+            pc.stitch.stitchMethod = parsedStitch.method;
+            if (jc.contains("stitch"))
+                sourceStitchFromJson(jc.at("stitch"), pc.stitch);
             // The sync fine-tune is measured on top of the camera's own
             // timing; "syncAdjustMs" was measured against an older timing
             // (no frame's exposure in it), so it's left out and the clip
             // measured again -- and a build that knows only that key
             // measures again too, rather than read this one against its own.
             if (jc.contains("syncFineTuneMs") && jc.at("syncFineTuneMs").is_number())
-                pc.syncAdjustMs = jc.at("syncFineTuneMs").get<double>();
+                pc.measured.syncAdjustMs = jc.at("syncFineTuneMs").get<double>();
             if (jc.contains("seamAdjust"))
-                seamAdjustFromJson(jc.at("seamAdjust"), pc.seamCorrection, pc.seamAdjustGuard);
+                seamAdjustFromJson(jc.at("seamAdjust"), pc.measured.seamCorrection,
+                                   pc.measured.seamAdjustGuard);
             if (jc.contains("lensColour"))
-                lensColourFromJson(jc.at("lensColour"), pc.lensColour, pc.lensColourGuard);
+                lensColourFromJson(jc.at("lensColour"), pc.measured.lensColour,
+                                   pc.measured.lensColourGuard);
             pc.mediaMissing = !QFileInfo::exists(pc.sourcePath);
             const double outAspect =
                 double(parsedOutput.width) / double(std::max(1, parsedOutput.height));
@@ -2015,6 +2090,14 @@ bool Project::applyDocument(const QByteArray &text, const QDir *projectDir, QStr
                     m.marks = marksFromJson(jm.at("marks"));
                 if (m.kind == MediaItem::Kind::Clip360 && jm.contains("hiddenMarks"))
                     m.hiddenMarks = marksFromJson(jm.at("hiddenMarks"));
+                // A file whose clips are on the timeline takes theirs after
+                // (takeTimelineStitch).
+                if (m.kind == MediaItem::Kind::Clip360 && jm.contains("stitch") &&
+                    jm.at("stitch").is_object()) {
+                    SourceStitch s;
+                    sourceStitchFromJson(jm.at("stitch"), s);
+                    m.stitch = s;
+                }
                 m.missing = !media::firstMissingFile(m).isEmpty();
                 media::checkParts(m);
                 parsedMedia.append(m);
@@ -2055,18 +2138,16 @@ bool Project::applyDocument(const QByteArray &text, const QDir *projectDir, QStr
             m_timeline->addClipMark(id, ms);
         for (const qint64 ms : pc.hiddenMarks)
             m_timeline->setClipMarkHidden(id, ms, true);
-        if (!pc.flat) {
-            m_timeline->setSourceStitch(pc.sourcePath, pc.lensGuard, pc.stitchMethod,
-                                        pc.lensCalibration);
-            m_timeline->setSourceSeamColourBlend(pc.sourcePath, pc.seamColourBlend);
-            m_timeline->setSourceSeamFlow(pc.sourcePath, pc.seamFlow);
-        }
-        if (!std::isnan(pc.syncAdjustMs))
-            m_timeline->setSourceSyncAdjust(pc.sourcePath, pc.syncAdjustMs);
-        if (pc.seamAdjustGuard >= 0)
-            m_timeline->setSourceSeamCorrection(pc.sourcePath, pc.seamCorrection, pc.seamAdjustGuard);
-        if (pc.lensColourGuard >= 0)
-            m_timeline->setSourceLensColour(pc.sourcePath, pc.lensColour, pc.lensColourGuard);
+        if (!pc.flat)
+            m_timeline->setSourceStitch(pc.sourcePath, pc.stitch);
+        if (!std::isnan(pc.measured.syncAdjustMs))
+            m_timeline->setSourceSyncAdjust(pc.sourcePath, pc.measured.syncAdjustMs);
+        if (pc.measured.seamAdjustGuard >= 0)
+            m_timeline->setSourceSeamCorrection(pc.sourcePath, pc.measured.seamCorrection,
+                                                pc.measured.seamAdjustGuard);
+        if (pc.measured.lensColourGuard >= 0)
+            m_timeline->setSourceLensColour(pc.sourcePath, pc.measured.lensColour,
+                                            pc.measured.lensColourGuard);
         for (int pane = 0; pane < pane::kMaxPanes; ++pane) {
             const std::vector<ReframeKey> &keys = pane ? pc.paneKeys[pane - 1] : pc.reframeKeys;
             for (const ReframeKey &k : keys)
@@ -2132,6 +2213,7 @@ bool Project::applyDocument(const QByteArray &text, const QDir *projectDir, QStr
     if (parsedVersion < 10)
         convertClipSound(m_timeline, m_audioStreamCounter, parsed, clipIds, parsedMainMuted);
     addTimelineSourcesToPool(true); // an older project's sources; not an edit
+    takeTimelineStitch();
     // A take is missing when any of its files is; the clips were marked by
     // their own file only.
     QHash<QString, bool> takes;

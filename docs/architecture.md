@@ -282,10 +282,17 @@ drone clip, half again as much shake left on the horizon.
 A project is one `.orp` file (JSON), written by `core/Project`.
 
 - **Everything the user decides is in it**: clip trims, keyframes, colour,
-  LUTs, stitch settings per clip, stabilization per clip, audio, overlays,
+  LUTs, stitch settings per file, stabilization per clip, audio, overlays,
   titles, transitions, privacy regions, output format. A setting that changes
   a project's output and isn't stored here is a bug: it is lost on save,
   ignored by undo, and makes the export disagree with what the user saw.
+- **What belongs to a file has one home**: a 360 file's stitch settings are
+  its media pool item's (`MediaItem::stitch`, whether or not it's on the
+  timeline); every clip of the file carries a copy
+  (`ClipItem::sourceStitch`, `core/SourceStitch.h`) that `Project` sets
+  whole from it, and the viewport, the exports and the tracker read it from
+  the clip. What was measured from the file is kept per file too, outside
+  undo (`Project`), and its clips carry it (`ClipItem::measured`).
 - **Undo comes from it**: an undo point is a snapshot of the whole project
   document, so anything stored in the project is undoable for free, and
   anything that isn't, isn't.

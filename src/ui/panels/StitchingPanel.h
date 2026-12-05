@@ -10,12 +10,13 @@ class QLabel;
 class QPushButton;
 
 // The stitch settings of the clip it shows (the selected one, else the one
-// under the playhead), which change the output: lens guards (selects the
-// trailer's lens profile) and the stitcher (stitch::PreviewStitchConfig::
-// Method), plus a line about the clip's seam alignment. They belong to the clip's file, so every clip cut
-// from it shares them (Timeline::setSourceStitch). The preview-only
-// settings (quality, preview size) are project-wide, in the View menu.
-// Edits emit stitchEdited; MainWindow writes them onto the clip's file. Lens
+// under the playhead; the file previewed from the Media tab while there is
+// one), which change the output: lens guards (selects the trailer's lens
+// profile) and the stitcher (stitch::PreviewStitchConfig::Method), plus a
+// line about the clip's seam alignment. They belong to the clip's file
+// (MediaItem::stitch), so every clip cut from it shares them. The
+// preview-only settings (quality, preview size) are project-wide, in the
+// View menu. Edits emit stitchEdited; MainWindow writes them onto the file. Lens
 // guards the file has no profile for can't be picked; a file with none (the
 // ONE X2, the X6) shows None, greyed out, with a line saying why. Lens
 // calibration: the camera file's, or one made with Calibrate lenses (the

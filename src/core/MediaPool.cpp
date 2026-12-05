@@ -160,11 +160,14 @@ bool MediaPool::relink(const QString &from, MediaItem item)
     const int i = indexOf(from);
     if (i < 0 || item.path.isEmpty())
         return false;
+    const QString toPath = item.path; // `item` is moved into the list below
     if (item.path == from || contains(item.path)) {
         if (item.path != from) {
             MediaItem &to = m_items[indexOf(item.path)];
             to.marks = highlight::merged(to.marks, m_items[i].marks);
             to.hiddenMarks = highlight::merged(to.hiddenMarks, m_items[i].hiddenMarks);
+            if (!to.stitch)
+                to.stitch = m_items[i].stitch;
             m_items.removeAt(i);
         } else { // the same clip file; its take's other files may have moved
             m_items[i].companions = item.companions;
@@ -177,10 +180,23 @@ bool MediaPool::relink(const QString &from, MediaItem item)
         media::checkParts(item);
         item.marks = m_items[i].marks;
         item.hiddenMarks = m_items[i].hiddenMarks;
+        item.stitch = m_items[i].stitch;
         m_items[i] = std::move(item);
     }
+    if (toPath != from)
+        emit stitchChanged(toPath);
     emit changed();
     return true;
+}
+
+void MediaPool::setStitch(const QString &path, const SourceStitch &stitch)
+{
+    const int i = indexOf(path);
+    if (i < 0 || m_items[i].kind != MediaItem::Kind::Clip360 || m_items[i].stitch == stitch)
+        return;
+    m_items[i].stitch = stitch;
+    emit stitchChanged(path);
+    emit changed();
 }
 
 namespace {

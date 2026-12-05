@@ -2214,6 +2214,76 @@ void testPreviewLensGuard(const Ctx &c)
     settle();
 }
 
+// The Stitching section edits the file previewed from the Media tab: its own
+// settings (MediaItem::stitch), not the timeline clip's. The preview stays
+// and opens again with them; an undo of that is the pool's alone and keeps
+// it. Apply to all reaches the timeline's files from there too.
+void testPreviewStitching(const Ctx &c)
+{
+    using G = stitch::PreviewStitchConfig::LensGuard;
+    using M = stitch::PreviewStitchConfig::Method;
+    auto *panel = find<MediaPoolPanel>(c.w, "mediaPoolPanel");
+    auto *row = find<QWidget>(c.w, "playerSourceRow");
+    auto *guard = find<QComboBox>(c.w, "stitchLensGuard");
+    auto *method = find<QComboBox>(c.w, "stitchMethod");
+    auto *all = find<QPushButton>(c.w, "stitchApplyToAll");
+    QAction *undo = action(c, "undoAction");
+    if (!panel || !row || !guard || !method || !all || !undo || c.timeline->count() < 2)
+        return;
+    const QString clipD = QDir(c.dir).filePath(QStringLiteral("VID_20260101_140000_00_004.insv"));
+    writeFile(clipD);
+    emit panel->filesDropped({clipD});
+    MediaPool *pool = c.project->mediaPool();
+    CHECK(waitFor([&] { return pool->contains(clipD); }));
+    settle();
+    const SourceStitch timelineA = c.timeline->clipAt(0).sourceStitch;
+    CHECK(seekTo(c, 500));
+    CHECK(waitFor([&] { return method->currentIndex() == int(timelineA.stitchMethod); }));
+
+    // Its own settings: its camera's, until it's edited.
+    emit panel->previewRequested(clipD);
+    CHECK(waitFor([&] { return wasOpened(clipD); }));
+    emit panel->previewRequested(clipD); // pause
+    CHECK(!pool->item(clipD)->stitch);
+    CHECK(waitFor([&] {
+        return guard->currentIndex() == int(c.project->fileStitch(clipD).lensGuard) &&
+               method->currentIndex() == int(M::New);
+    }));
+    settle();
+    method->setCurrentIndex(int(M::FixedSeam));
+    CHECK(pool->item(clipD)->stitch && pool->item(clipD)->stitch->stitchMethod == M::FixedSeam);
+    CHECK(c.timeline->clipAt(0).sourceStitch == timelineA); // not the timeline's clip
+    CHECK(row->isVisibleTo(c.w));                            // still previewed
+    CHECK(waitFor([&] {
+        return lastOpenedWith(clipD, c.project->fileStitch(clipD).lensGuard, M::FixedSeam);
+    }));
+    settle();
+    undo->trigger();
+    CHECK(!pool->item(clipD)->stitch && row->isVisibleTo(c.w));
+    CHECK(waitFor([&] { return method->currentIndex() == int(M::New); }));
+
+    // Apply to all, from the file previewed: onto the timeline's files.
+    settle();
+    method->setCurrentIndex(int(M::DepthSeam));
+    settle();
+    all->click();
+    CHECK(c.timeline->clipAt(0).sourceStitch.stitchMethod == M::DepthSeam &&
+          c.timeline->clipAt(1).sourceStitch.stitchMethod == M::DepthSeam);
+    undo->trigger();
+    CHECK(c.timeline->clipAt(0).sourceStitch == timelineA);
+    undo->trigger();
+    CHECK(!pool->item(clipD)->stitch);
+
+    // Back on the timeline, the section is its clip's file's again.
+    key(c, Qt::Key_Escape);
+    CHECK(!row->isVisibleTo(c.w));
+    CHECK(waitFor([&] {
+        return guard->currentIndex() == int(timelineA.lensGuard) &&
+               method->currentIndex() == int(timelineA.stitchMethod);
+    }));
+    settle();
+}
+
 // Direction lock: picking it holds the direction under the playhead, the
 // button takes it again where the playhead is now, and pasting it onto a
 // clip of another file holds that clip's first frame.
@@ -3874,10 +3944,12 @@ void testMeasurementFailureReasons(const Ctx &c)
     const int garbage = t->appendClip(c.clipA, kClipMs, kFps); // not a video at all
     const int flat = t->appendClip(c.mp4, kClipMs, kFps);      // a video, not a 360 one
     // The old stitcher's measurements: the new stitcher measures nothing per clip.
-    t->setSourceStitch(c.clipA, stitch::PreviewStitchConfig::LensGuard::Premium,
-                       stitch::PreviewStitchConfig::Method::DepthSeam, std::nullopt);
-    t->setSourceStitch(c.mp4, stitch::PreviewStitchConfig::LensGuard::Premium,
-                       stitch::PreviewStitchConfig::Method::DepthSeam, std::nullopt);
+    for (const QString &path : {c.clipA, c.mp4}) {
+        SourceStitch s = project.fileStitch(path);
+        s.lensGuard = stitch::PreviewStitchConfig::LensGuard::Premium;
+        s.stitchMethod = stitch::PreviewStitchConfig::Method::DepthSeam;
+        project.mediaPool()->setStitch(path, s);
+    }
     ClipMeasurements measurements(&project, true);
     const auto status = [&](int id) { return measurements.stitchStatus(t->clipById(id)); };
     measurements.schedule();
@@ -3915,9 +3987,10 @@ void testMeasurementAcrossProjects(const Ctx &c)
     const auto premium = stitch::PreviewStitchConfig::LensGuard::Premium;
     const auto project = [&](Project &p) {
         p.timeline()->appendClip(c.clipA, kClipMs, kFps);
-        p.timeline()->setSourceStitch(c.clipA, premium,
-                                      stitch::PreviewStitchConfig::Method::DepthSeam,
-                                      std::nullopt); // the old stitcher's measurements
+        SourceStitch s = p.fileStitch(c.clipA); // the old stitcher's measurements
+        s.lensGuard = premium;
+        s.stitchMethod = stitch::PreviewStitchConfig::Method::DepthSeam;
+        p.mediaPool()->setStitch(c.clipA, s);
     };
     // Runs schedule()'s queued pass and waits for the jobs it started:
     // their results are posted, not yet delivered.
@@ -5002,6 +5075,7 @@ int main(int argc, char **argv)
             testStitching(c);
             testStitchingWithoutGuards(c);
             testPreviewLensGuard(c);
+            testPreviewStitching(c);
             testDirectionLock(c);
             testSplitScreen(c);
             testSplitPaneKeyCopyPaste(c);

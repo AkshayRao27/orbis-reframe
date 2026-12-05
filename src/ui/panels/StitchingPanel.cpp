@@ -113,8 +113,9 @@ StitchingPanel::StitchingPanel(QWidget *parent)
     buttons->setContentsMargins(0, 0, 0, 0);
     m_applyToAll = new QPushButton(tr("Apply to all clips"), buttonRow);
     m_applyToAll->setObjectName(QStringLiteral("stitchApplyToAll"));
-    m_applyToAll->setToolTip(tr("Give every 360° clip these stitching settings: for footage "
-                                "all filmed with the same lens guards."));
+    m_applyToAll->setToolTip(tr("Give every 360° video in the project these stitching settings, "
+                                "on the timeline or not: for footage all filmed with the same "
+                                "lens guards."));
     buttons->addWidget(m_applyToAll);
     m_calibrate = new QPushButton(tr("Calibrate lenses…"), buttonRow);
     m_calibrate->setObjectName(QStringLiteral("stitchCalibrate"));

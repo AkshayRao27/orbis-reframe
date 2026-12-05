@@ -2232,14 +2232,17 @@ void testClipJob(const QString &dir)
     CHECK(!job.stab);    // stabilization off
     CHECK(!job.poseAt);  // no keys: looking straight ahead
     CHECK(!job.blur);    // no blur
-    t.setSourceStitch("/c/ride.insv", stitch::PreviewStitchConfig::LensGuard::Standard,
-                    stitch::PreviewStitchConfig::Method::FixedSeam, std::nullopt);
+    SourceStitch fileStitch = t.clipAt(0).sourceStitch;
+    fileStitch.lensGuard = stitch::PreviewStitchConfig::LensGuard::Standard;
+    fileStitch.stitchMethod = stitch::PreviewStitchConfig::Method::FixedSeam;
+    t.setSourceStitch("/c/ride.insv", fileStitch);
     job = renderjobs::clipJob(t.clipAt(0), t, privacy);
     CHECK(job.lensGuard == stitch::PreviewStitchConfig::LensGuard::Standard &&
           job.stitchMethod == stitch::PreviewStitchConfig::Method::FixedSeam);
     CHECK(job.seamCorrection.lens1RotDeg[1] == 0.0); // measured under another guard
-    t.setSourceStitch("/c/ride.insv", stitch::PreviewStitchConfig::LensGuard::Premium,
-                    stitch::PreviewStitchConfig::Method::DepthSeam, std::nullopt);
+    fileStitch.lensGuard = stitch::PreviewStitchConfig::LensGuard::Premium;
+    fileStitch.stitchMethod = stitch::PreviewStitchConfig::Method::DepthSeam;
+    t.setSourceStitch("/c/ride.insv", fileStitch);
 
     t.upsertClipReframeKey(id, 3000, {0.5f, 0.0f, 0.0f, 1.2f});
     job = renderjobs::clipJob(t.clipAt(0), t, privacy);

@@ -540,7 +540,7 @@ void testProjectTracksJson()
         talk.noise = {orbiscore::NoiseMode::VoiceAmbience, 0.5f};
         p.timeline()->insertTrackClip(t2, talk);
         p.timeline()->setTrackAudio(t2, 0.0, true);
-        useOldStitcher(*p.timeline());
+        useOldStitcher(p);
         QString err;
         CHECK(p.save(projFile, &err));
     }
@@ -1513,7 +1513,7 @@ void testMeasurementsSurviveUndo()
     Project p;
     Timeline *tl = p.timeline();
     tl->appendClip(a, 10000, 30.0);
-    tl->setSourceStitch(a, G::Premium, M::DepthSeam, std::nullopt);
+    setFileStitch(p, a, G::Premium, M::DepthSeam, std::nullopt);
     CHECK(p.save(file) && p.load(file)); // an undo history that starts here
 
     // Measured, then an edit, undone: the speed goes back, the value stays,
@@ -1538,7 +1538,7 @@ void testMeasurementsSurviveUndo()
     // Per calibration.
     const stitch::LensCalibration cal = sampleCalibration();
     tl->setSourceSeamCorrection(a, {{-0.5, 0.25, 0.1}}, int(G::Premium));
-    tl->setSourceStitch(a, G::Premium, M::DepthSeam, cal); // drops it
+    setFileStitch(p, a, G::Premium, M::DepthSeam, cal); // drops it
     CHECK(tl->clipAt(0).measured.seamAdjustGuard == -1);
     tl->setSourceSeamCorrection(a, {{0.3, -0.1, 0.0}}, int(G::Premium));
     p.undo();
@@ -1996,7 +1996,7 @@ void testLensCalibrationJson()
         const int a1 = tl->appendClip(a, 10000, 30.0, 7680, 3840, 2);
         tl->setSourceSeamCorrection(a, {{-0.5, 0.25, 0.1}}, 2);
         CHECK(!tl->clipById(a1)->sourceStitch.lensCalibration);
-        tl->setSourceStitch(a, G::Premium, stitch::PreviewStitchConfig::Method::DepthSeam, cal);
+        setFileStitch(p, a, G::Premium, stitch::PreviewStitchConfig::Method::DepthSeam, cal);
         const int a2 = tl->appendClip(a, 10000, 30.0, 7680, 3840, 2); // the same file
         CHECK(tl->clipById(a1)->sourceStitch.lensCalibration == cal &&
               tl->clipById(a2)->sourceStitch.lensCalibration == cal);
@@ -2020,12 +2020,12 @@ void testLensCalibrationJson()
         // Read back to the last bit: it stitches the same.
         CHECK(tl->clipAt(0).sourceStitch.lensCalibration == cal &&
               tl->clipAt(1).sourceStitch.lensCalibration == cal);
-        tl->setSourceStitch(a, G::Premium, stitch::PreviewStitchConfig::Method::DepthSeam, std::nullopt);
+        setFileStitch(p, a, G::Premium, stitch::PreviewStitchConfig::Method::DepthSeam, std::nullopt);
         CHECK(!tl->clipAt(0).sourceStitch.lensCalibration &&
               !tl->clipAt(1).sourceStitch.lensCalibration);
         p.undo();
         CHECK(tl->clipAt(0).sourceStitch.lensCalibration == cal);
-        tl->setSourceStitch(a, G::Premium, stitch::PreviewStitchConfig::Method::DepthSeam, std::nullopt);
+        setFileStitch(p, a, G::Premium, stitch::PreviewStitchConfig::Method::DepthSeam, std::nullopt);
         CHECK(p.save(file, &err));
         CHECK(document().value("version").toInt() < Project::kStitchFormatVersion);
     }
@@ -2208,6 +2208,138 @@ void testMediaMarks()
     CHECK(document().value("version").toInt() < Project::kPartsFormatVersion);
 }
 
+// A 360 file's stitch settings are its media item's (MediaItem::stitch): its
+// camera's defaults until it's used or edited, then its own; its clips carry
+// a copy, kept in step by the project. Saved on its clips while it has some
+// on the timeline -- a project whose files are all there is written as
+// before -- else in its media entry, with no newer version.
+void testFileStitch()
+{
+    using G = stitch::PreviewStitchConfig::LensGuard;
+    using M = stitch::PreviewStitchConfig::Method;
+    QTemporaryDir tmp;
+    CHECK(tmp.isValid());
+    const QString a = tmp.path() + "/a.insv";
+    const QString b = tmp.path() + "/b.insv";
+    const QString moved = tmp.path() + "/moved.insv";
+    for (const QString &f : {a, b, moved})
+        writeFile(f);
+    const QString file = tmp.path() + "/stitch.orp";
+    auto document = [&file] {
+        QFile f(file);
+        return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object()
+                                           : QJsonObject();
+    };
+    auto mediaEntry = [&](const QString &path) {
+        for (const QJsonValue v : document().value("media").toArray())
+            if (QDir(tmp.path()).absoluteFilePath(v.toObject().value("source").toString()) == path)
+                return v.toObject();
+        return QJsonObject();
+    };
+    SourceStitch defaults; // the camera's, as MainWindow gives them
+    defaults.lensGuard = G::Standard;
+    defaults.stitchMethod = M::FixedSeam;
+    QString err;
+
+    Project p;
+    p.setStitchDefaults([&](const QString &) { return defaults; });
+    MediaPool *pool = p.mediaPool();
+    Timeline *tl = p.timeline();
+    CHECK(pool->add({a, MediaItem::Kind::Clip360, 10000, 3840, 1920, 30.0}));
+    CHECK(pool->add({b, MediaItem::Kind::Clip360, 10000, 3840, 1920, 30.0}));
+    // Not used yet: the defaults, not kept.
+    CHECK(!pool->item(a)->stitch && p.fileStitch(a) == defaults);
+
+    // The first clip of a file takes its defaults, which become its own --
+    // not its neighbour's.
+    SourceStitch other;
+    other.lensGuard = G::None;
+    other.seamFlow = false;
+    pool->setStitch(b, other);
+    const int b1 = tl->appendClip(b, 10000, 30.0, 3840, 1920);
+    CHECK(tl->clipById(b1)->sourceStitch == other); // b's own
+    const int a1 = tl->appendClip(a, 10000, 30.0, 3840, 1920);
+    CHECK(tl->clipById(a1)->sourceStitch == defaults);
+    CHECK(pool->item(a)->stitch == defaults);
+    p.undo(); // settle the above into a step of its own
+    p.redo();
+
+    // A change to the file's goes onto its clips, and onto one put on
+    // after; one undo step for the file and its clips.
+    SourceStitch edited = defaults;
+    edited.lensGuard = G::Premium;
+    edited.lensCalibration = sampleCalibration();
+    pool->setStitch(a, edited);
+    CHECK(tl->clipAt(1).sourceStitch == edited);
+    p.undo();
+    CHECK(pool->item(a)->stitch == defaults && tl->clipAt(1).sourceStitch == defaults);
+    p.redo();
+    CHECK(pool->item(a)->stitch == edited && tl->clipAt(1).sourceStitch == edited);
+    const int a2 = tl->appendClip(a, 10000, 30.0, 3840, 1920);
+    CHECK(tl->clipById(a2)->sourceStitch == edited);
+    tl->removeClip(a2);
+
+    // On the timeline: saved on the clips only, at the version as before.
+    CHECK(p.save(file, &err));
+    const int versionBefore = document().value("version").toInt();
+    CHECK(!mediaEntry(a).contains("stitch") && !mediaEntry(b).contains("stitch"));
+    {
+        Project q;
+        CHECK(q.load(file, &err));
+        CHECK(q.mediaPool()->item(a)->stitch == edited); // from its clips
+        CHECK(q.mediaPool()->item(b)->stitch == other);
+    }
+
+    // Off the timeline, the file keeps them, in its media entry, at the
+    // same version; read back, a clip put on again takes them.
+    tl->removeClip(tl->clipAt(1).id);
+    CHECK(p.save(file, &err));
+    CHECK(document().value("version").toInt() == versionBefore);
+    CHECK(mediaEntry(a).value("stitch").toObject().value("lensGuard").toString() == "premium");
+    CHECK(mediaEntry(a).value("stitch").toObject().contains("calibration"));
+    CHECK(!mediaEntry(b).contains("stitch")); // still on the timeline
+    {
+        Project q;
+        q.setStitchDefaults([](const QString &) { return SourceStitch{}; });
+        CHECK(q.load(file, &err));
+        CHECK(q.mediaPool()->item(a)->stitch == edited && q.fileStitch(a) == edited);
+        CHECK(!q.modified());
+        const int again = q.timeline()->appendClip(a, 10000, 30.0, 3840, 1920);
+        CHECK(q.timeline()->clipById(again)->sourceStitch == edited);
+    }
+
+    // Edited in its preview, off the timeline: the media pool only, so an
+    // undo keeps the preview (MainWindow::undoRedoKeepingSource).
+    p.undo(); // settle the removal
+    p.redo();
+    SourceStitch flowOff = edited;
+    flowOff.seamFlow = false;
+    pool->setStitch(a, flowOff);
+    p.undo();
+    CHECK(p.lastStepOnlyMedia() && pool->item(a)->stitch == edited);
+
+    // A flat video has none.
+    const QString v = tmp.path() + "/phone.mp4";
+    writeFile(v);
+    CHECK(pool->add({v, MediaItem::Kind::Video, 5000, 1920, 1080, 30.0}));
+    pool->setStitch(v, edited);
+    CHECK(!pool->item(v)->stitch);
+
+    // A relink carries them; into an item already there that has none, and
+    // the clips of both files then stitch alike.
+    MediaItem to{moved, MediaItem::Kind::Clip360, 10000, 3840, 1920, 30.0};
+    CHECK(p.relinkMedia(a, to) >= 0);
+    CHECK(pool->item(moved) && pool->item(moved)->stitch == edited);
+    CHECK(pool->add({a, MediaItem::Kind::Clip360, 10000, 3840, 1920, 30.0}));
+    const int a3 = tl->appendClip(a, 10000, 30.0, 3840, 1920);
+    CHECK(tl->clipById(a3)->sourceStitch == defaults);
+    const int m1 = tl->appendClip(moved, 10000, 30.0, 3840, 1920);
+    CHECK(tl->clipById(m1)->sourceStitch == edited);
+    CHECK(p.relinkMedia(a, to) >= 0);
+    CHECK(!pool->contains(a) && pool->item(moved)->stitch == edited);
+    CHECK(tl->clipById(a3)->sourceStitch == edited && tl->clipById(m1)->sourceStitch == edited);
+}
+
 void testClipStitchJson()
 {
     using G = stitch::PreviewStitchConfig::LensGuard;
@@ -2233,14 +2365,15 @@ void testClipStitchJson()
         // A clip of a project with no 360 clip yet: the new stitcher.
         CHECK(tl->clipById(a1)->sourceStitch.lensGuard == G::Premium &&
               tl->clipById(a1)->sourceStitch.stitchMethod == M::New);
-        tl->setSourceStitch(a, G::None, M::FixedSeam, std::nullopt);
+        setFileStitch(p, a, G::None, M::FixedSeam, std::nullopt);
         const int a2 = tl->appendClip(a, 10000, 30.0, 7680, 3840, 2); // the same file
         CHECK(tl->clipById(a2)->sourceStitch.lensGuard == G::None &&
               tl->clipById(a2)->sourceStitch.stitchMethod == M::FixedSeam);
-        const int b1 = tl->appendClip(b, 8000, 30.0, 7680, 3840, 2); // the neighbour's
-        CHECK(tl->clipById(b1)->sourceStitch.lensGuard == G::None &&
-              tl->clipById(b1)->sourceStitch.stitchMethod == M::FixedSeam);
-        tl->setSourceStitch(b, G::Standard, M::DepthSeam, std::nullopt);
+        // Another file: its own defaults, not the neighbour's.
+        const int b1 = tl->appendClip(b, 8000, 30.0, 7680, 3840, 2);
+        CHECK(tl->clipById(b1)->sourceStitch.lensGuard == G::Premium &&
+              tl->clipById(b1)->sourceStitch.stitchMethod == M::New);
+        setFileStitch(p, b, G::Standard, M::DepthSeam, std::nullopt);
         CHECK(tl->clipById(a1)->sourceStitch.lensGuard == G::None &&
               tl->clipById(b1)->sourceStitch.lensGuard == G::Standard);
         CHECK(p.save(file, &err));
@@ -2265,14 +2398,14 @@ void testClipStitchJson()
               tl->clipAt(2).sourceStitch.stitchMethod == M::DepthSeam);
 
         // An edit, and undo puts it back.
-        p.timeline()->setSourceStitch(b, G::Premium, M::FixedSeam, std::nullopt);
+        setFileStitch(p, b, G::Premium, M::FixedSeam, std::nullopt);
         CHECK(p.canUndo() && p.modified());
         p.undo();
         CHECK(tl->clipAt(2).sourceStitch.lensGuard == G::Standard &&
               tl->clipAt(2).sourceStitch.stitchMethod == M::DepthSeam);
 
         // All the same: still the plain version, the project-wide value theirs.
-        p.timeline()->setSourceStitch(b, G::None, M::FixedSeam, std::nullopt);
+        setFileStitch(p, b, G::None, M::FixedSeam, std::nullopt);
         CHECK(p.save(file, &err));
         CHECK(document().value("version").toInt() == Project::kPlainFormatVersion);
         const QJsonObject ps = document().value("previewStitch").toObject();
@@ -2285,7 +2418,7 @@ void testClipStitchJson()
         CHECK(p.load(file, &err));
         CHECK(p.timeline()->clipAt(2).sourceStitch.seamColourBlend &&
               p.timeline()->clipAt(2).sourceStitch.seamFlow);
-        p.timeline()->setSourceStitch(b, G::None, M::New, std::nullopt);
+        setFileStitch(p, b, G::None, M::New, std::nullopt);
         CHECK(p.save(file, &err));
         CHECK(document().value("version").toInt() == Project::kStitchFormatVersion);
         QJsonArray clips = document().value("timeline").toObject().value("clips").toArray();
@@ -2295,8 +2428,8 @@ void testClipStitchJson()
         CHECK(!clips.at(0).toObject().value("stitch").toObject().contains("method"));
         CHECK(!clips.at(0).toObject().value("stitch").toObject().contains("seamColourBlend"));
         CHECK(!clips.at(0).toObject().value("stitch").toObject().contains("seamFlow"));
-        p.timeline()->setSourceSeamColourBlend(b, false);
-        p.timeline()->setSourceSeamFlow(b, false);
+        setFileSeamColourBlend(p, b, false);
+        setFileSeamFlow(p, b, false);
         CHECK(p.save(file, &err));
         clips = document().value("timeline").toObject().value("clips").toArray();
         st = clips.at(2).toObject().value("stitch").toObject();
@@ -2307,16 +2440,16 @@ void testClipStitchJson()
         CHECK(q.timeline()->clipAt(2).sourceStitch.stitchMethod == M::New);
         CHECK(!q.timeline()->clipAt(2).sourceStitch.seamColourBlend &&
               !q.timeline()->clipAt(2).sourceStitch.seamFlow);
-        q.timeline()->setSourceSeamFlow(b, true);
+        setFileSeamFlow(q, b, true);
         CHECK(q.canUndo() && q.modified() && q.timeline()->clipAt(2).sourceStitch.seamFlow);
         q.undo();
         CHECK(!q.timeline()->clipAt(2).sourceStitch.seamFlow);
         CHECK(q.timeline()->clipAt(0).sourceStitch.stitchMethod == M::FixedSeam);
-        q.timeline()->setSourceSeamColourBlend(b, true);
+        setFileSeamColourBlend(q, b, true);
         CHECK(q.canUndo() && q.modified() && q.timeline()->clipAt(2).sourceStitch.seamColourBlend);
         q.undo();
         CHECK(!q.timeline()->clipAt(2).sourceStitch.seamColourBlend);
-        q.timeline()->setSourceSeamColourBlend(b, true);
+        setFileSeamColourBlend(q, b, true);
         CHECK(q.save(file, &err));
         Project r;
         CHECK(r.load(file, &err));
@@ -2325,8 +2458,8 @@ void testClipStitchJson()
         // Another method picked with seam flow off: the choice is kept in
         // the file, and switching back after a reopen finds it off, as in
         // the session that switched.
-        q.timeline()->setSourceSeamColourBlend(b, false);
-        q.timeline()->setSourceStitch(b, G::None, M::FixedSeam, std::nullopt);
+        setFileSeamColourBlend(q, b, false);
+        setFileStitch(q, b, G::None, M::FixedSeam, std::nullopt);
         CHECK(q.save(file, &err));
         CHECK(document().value("version").toInt() == Project::kStitchFormatVersion);
         clips = document().value("timeline").toObject().value("clips").toArray();
@@ -2339,7 +2472,7 @@ void testClipStitchJson()
         CHECK(s.timeline()->clipAt(2).sourceStitch.stitchMethod == M::FixedSeam);
         CHECK(!s.timeline()->clipAt(2).sourceStitch.seamColourBlend &&
               !s.timeline()->clipAt(2).sourceStitch.seamFlow);
-        s.timeline()->setSourceStitch(b, G::None, M::New, std::nullopt);
+        setFileStitch(s, b, G::None, M::New, std::nullopt);
         CHECK(!s.timeline()->clipAt(2).sourceStitch.seamColourBlend &&
               !s.timeline()->clipAt(2).sourceStitch.seamFlow);
         // Through undo / redo of the switch.
@@ -2354,8 +2487,8 @@ void testClipStitchJson()
 
         // Both on again (the default) with another method: nothing to keep,
         // the plain version.
-        q.timeline()->setSourceSeamColourBlend(b, true);
-        q.timeline()->setSourceSeamFlow(b, true);
+        setFileSeamColourBlend(q, b, true);
+        setFileSeamFlow(q, b, true);
         CHECK(q.save(file, &err));
         CHECK(document().value("version").toInt() == Project::kPlainFormatVersion);
         clips = document().value("timeline").toObject().value("clips").toArray();
@@ -2489,7 +2622,7 @@ void testFlatClipJson()
         // a 360 clip after a flat one takes the 360 clip's stabilization
         const int c = p.timeline()->appendClip(insv, 10000, 30.0, 7680, 3840, 0);
         CHECK(p.timeline()->clipById(c)->stabilization.mode == orbiscore::StabMode::LeanFollow);
-        useOldStitcher(*p.timeline());
+        useOldStitcher(p);
         CHECK(p.save(file, &err));
         CHECK(versionOf() == 11);
         const QJsonObject jb = clipJson(1);
@@ -2517,7 +2650,7 @@ void testFlatClipJson()
         CHECK(linked);
         // without the flat clip it's version 10 again
         p.timeline()->removeClip(b.id);
-        useOldStitcher(*p.timeline());
+        useOldStitcher(p);
         CHECK(p.save(file, &err));
         CHECK(versionOf() == 10);
     }
@@ -2562,7 +2695,7 @@ void testTitleJson()
         Project p;
         Timeline *tl = p.timeline();
         tl->appendClip(video, 10000, 30.0, 7680, 3840, 0);
-        useOldStitcher(*tl);
+        useOldStitcher(p);
         const int v = tl->addTrack(Track::Kind::Video, "Text");
         CHECK(p.save(file, &err));
         CHECK(document().value("version").toInt() == Project::kPlainFormatVersion);
@@ -2794,7 +2927,7 @@ void testGaugeJson()
     {
         Project p;
         p.timeline()->appendClip("a.insv", 60000, 30.0);
-        useOldStitcher(*p.timeline());
+        useOldStitcher(p);
         const int v = p.timeline()->addTrack(Track::Kind::Video);
         inset::Look look = gauge::defaultLook();
         look.centerX = 0.3f;
@@ -2831,7 +2964,7 @@ void testGaugeJson()
         m = m.clamped();
         Project p;
         p.timeline()->appendClip("a.insv", 60000, 30.0);
-        useOldStitcher(*p.timeline());
+        useOldStitcher(p);
         const int v = p.timeline()->addTrack(Track::Kind::Video);
         CHECK(p.timeline()->addGaugeClip(v, 0, m, 5000));
         CHECK(p.save(file, &err));
@@ -2847,7 +2980,7 @@ void testGaugeJson()
                                 QStringLiteral("{{lean} {speed}")}) {
         Project p;
         p.timeline()->appendClip("a.insv", 60000, 30.0);
-        useOldStitcher(*p.timeline());
+        useOldStitcher(p);
         const int v = p.timeline()->addTrack(Track::Kind::Video);
         title::Style t;
         t.text = text;
@@ -2882,7 +3015,7 @@ void testTransitionJson()
         tl->appendClip(video, 10000, 30.0, 7680, 3840, 0);
         const int b = tl->appendClip(video, 10000, 30.0, 7680, 3840, 0);
         tl->appendClip(video, 10000, 30.0, 7680, 3840, 0);
-        useOldStitcher(*tl);
+        useOldStitcher(p);
         CHECK(p.save(file, &err));
         CHECK(document().value("version").toInt() == Project::kPlainFormatVersion);
         CHECK(!document().value("timeline").toObject().contains("transitions"));
@@ -2974,7 +3107,7 @@ void testLutJson()
     {
         Project p;
         const int id = p.timeline()->appendClip(video, 10000, 30.0, 7680, 3840, 0);
-        useOldStitcher(*p.timeline());
+        useOldStitcher(p);
         CHECK(p.save(file, &err));
         CHECK(document(file).value("version").toInt() == Project::kPlainFormatVersion);
         CHECK(!firstColor(file).contains("lut"));
@@ -3045,7 +3178,7 @@ void testLookJson()
         const int a = p.timeline()->appendClip(video, 10000, 30.0, 7680, 3840, 0);
         const int b = p.timeline()->appendClip(video, 10000, 30.0, 7680, 3840, 0);
         const int c = p.timeline()->appendClip(video, 10000, 30.0, 7680, 3840, 0);
-        useOldStitcher(*p.timeline());
+        useOldStitcher(p);
         fx::ClipEffects e;
         e.look = fx::Look{};
         e.look->strength = 60.0f;
@@ -3110,7 +3243,7 @@ void testSplitJson()
     {
         Project p;
         const int id = p.timeline()->appendClip(video, 10000, 30.0, 7680, 3840, 0);
-        useOldStitcher(*p.timeline());
+        useOldStitcher(p);
         CHECK(p.save(file, &err));
         CHECK(document(file).value("version").toInt() == Project::kPlainFormatVersion);
         CHECK(!firstClip(file).contains("split"));
@@ -3464,7 +3597,7 @@ void testEffectsJson()
         Project p;
         const int a = p.timeline()->appendClip(insv, 10000, 30.0, 7680, 3840, 0);
         const int b = p.timeline()->appendClip(phone, 8000, 30.0, 1920, 1080, 0, true);
-        useOldStitcher(*p.timeline());
+        useOldStitcher(p);
         CHECK(p.save(file, &err));
         CHECK(document().value("version").toInt() < Project::kEffectsFormatVersion);
         CHECK(!clipJson(0).contains("effects"));
@@ -3772,6 +3905,7 @@ int main(int argc, char **argv)
     testClipStitchJson();
     testMarksJson();
     testMediaMarks();
+    testFileStitch();
     testLensCalibrationJson();
     testLensCalibrationStore();
     testPlateScansInUse();

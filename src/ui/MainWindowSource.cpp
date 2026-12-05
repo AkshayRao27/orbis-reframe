@@ -71,16 +71,16 @@ bool MainWindow::showSource(const QString &path)
     std::optional<ClipItem> clip;
     switch (m->kind) {
     case MediaItem::Kind::Clip360: {
-        // Stitched as it would be if it went on at the end of the timeline:
-        // with its other clips' stitch settings when it's there already, and
-        // the lens guard its file's profiles allow -- read now if they
-        // aren't in yet, as the timeline reads them when a file goes on.
+        // Stitched with the file's own settings (its camera's until it has
+        // some), and stabilized as it would be if it went on at the end of
+        // the timeline: the nearest 360 clip's (Off with none). The lens
+        // guard profiles are read now if they aren't in yet, as the
+        // timeline reads them when a file goes on.
         const ClipFileFacts facts = m_clipFacts->factsNow(path);
         const stitch::LensGuardProfiles &guards = facts.lensGuards;
-        // Its stabilization too: the nearest 360 clip's, as it would be
-        // there (Off with none).
         ClipItem c = m_timeline->newClip(m_timeline->count(), path, m->durationMs, m->fps,
                                          m->width, m->height, false, guards);
+        c.sourceStitch = m_project->fileStitch(path);
         c.id = PlaybackController::kSourceClipId;
         clip = c;
         seg.lensGuard = c.sourceStitch.lensGuard;
@@ -126,8 +126,23 @@ bool MainWindow::showSource(const QString &path)
     showSourceMarks();
     m_mediaPanel->setPreview(path, false);
     showMediaInfo(path, true);
+    syncStitchingPanel(); // the file's own settings
     updateScreenshotEnabled();
     return true;
+}
+
+void MainWindow::reshowSource()
+{
+    const QString path = m_sourcePath;
+    const qint64 at = m_sourcePositionMs;
+    const bool playing = m_playing;
+    const view::Pose pose = m_viewport->Pose();
+    if (!showSource(path))
+        return;
+    m_viewport->SetPose(pose);
+    seekSource(at, false);
+    if (playing)
+        QMetaObject::invokeMethod(m_controller, "play", Qt::QueuedConnection);
 }
 
 void MainWindow::leaveSource()
@@ -153,6 +168,7 @@ void MainWindow::leaveSource()
         syncMediaInfoPanel(*c);
     else
         m_mediaInfoPanel->setNoClip();
+    syncStitchingPanel(); // the timeline clip's file again
     updateScreenshotEnabled();
     // Space in the Media list previews its file: back on the timeline, it
     // plays the timeline.

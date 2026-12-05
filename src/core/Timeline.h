@@ -165,11 +165,13 @@ public slots:
     // exportpipe::FlatVideoReader::probe. Trim starts as the whole source,
     // reframe path empty. A 360 clip's stabilization is the 360 clip before
     // it's, else the one after it's (Off without one); a flat clip's stays Off.
-    // Its stitch settings are those of the file's other clips, else the
-    // nearest 360 clip's, its lens guard narrowed to what the file carries
-    // (`lensGuards`, stitch::ProbeClip's; a guard without a profile is None)
-    // and set by the camera's own guard setting where the file records it
-    // (LensGuardProfiles::forNewClip).
+    // Its stitch settings and measured values are those of the file's other
+    // clips; a file's first clip gets the default SourceStitch, its lens
+    // guard narrowed to what the file carries (`lensGuards`,
+    // stitch::ProbeClip's; a guard without a profile is None) and set by the
+    // camera's own guard setting where the file records it
+    // (LensGuardProfiles::forNewClip). The project puts the file's own
+    // settings on it after (Project, MediaItem::stitch).
     // Its sound: addClipSound with `audioStreams`, the source's audio stream count (AudioDemux::
     // countAudioStreams; 0 = none, or added by the caller -- a project load).
     // Returns the new clip's id.
@@ -179,7 +181,8 @@ public slots:
                    stitch::LensGuardProfiles lensGuards = stitch::LensGuardProfiles::all());
     // The clip insertClip would put in at `index`, without its id and sound,
     // and without putting it in: what the Media tab's preview plays a file
-    // as (its stitch settings, as it would get them).
+    // as (its stabilization, as it would get it; the preview puts the file's
+    // stitch settings on it, Project::fileStitch).
     ClipItem newClip(int index, const QString &sourcePath, qint64 sourceDurationMs, double fps,
                      int sourceWidth = 0, int sourceHeight = 0, bool flat = false,
                      stitch::LensGuardProfiles lensGuards = stitch::LensGuardProfiles::all()) const;
@@ -433,20 +436,13 @@ public slots:
     // cut from a path it names. Emits mediaMissingChanged() like
     // setSourcesMissing. Returns the paths whose clips changed.
     QStringList setSourceGaps(const QHash<QString, QList<SourceGap>> &gaps);
-    // The stitch settings (SourceStitch::lensGuard / stitchMethod /
-    // lensCalibration) for every clip cut from `sourcePath`; the Stitching
-    // panel edits them. A different calibration drops the source's seam
-    // fine-tune and lens colour (measured through the old one). Emits
-    // clipStitchChanged per clip that changed.
-    void setSourceStitch(const QString &sourcePath, stitch::PreviewStitchConfig::LensGuard lensGuard,
-                         stitch::PreviewStitchConfig::Method method,
-                         const std::optional<stitch::LensCalibration> &calibration);
-    // The new stitcher's seam colour blend (SourceStitch::seamColourBlend) for
-    // every clip cut from `sourcePath`. Emits clipStitchChanged per clip
-    // that changed.
-    void setSourceSeamColourBlend(const QString &sourcePath, bool on);
-    // Its seam flow (SourceStitch::seamFlow), likewise.
-    void setSourceSeamFlow(const QString &sourcePath, bool on);
+    // The stitch settings for every clip cut from `sourcePath`: a copy of
+    // the file's own (MediaItem::stitch), which the project keeps them in
+    // step with -- the Stitching panel edits the file's, not these. A
+    // different calibration drops the source's seam fine-tune and lens
+    // colour (measured through the old one). Emits clipStitchChanged per
+    // clip that changed.
+    void setSourceStitch(const QString &sourcePath, const SourceStitch &stitch);
     // Measured sync fine-tune (SourceMeasured::syncAdjustMs) for every clip cut from
     // `sourcePath`.
     void setSourceSyncAdjust(const QString &sourcePath, double ms);

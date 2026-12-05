@@ -10,6 +10,7 @@
 
 #include "HighlightMarks.h"
 #include "SourceGap.h"
+#include "SourceStitch.h"
 
 // One file in the project's media pool. The source's metadata is stored with
 // the project (like a clip's) so a project opens without probing its media.
@@ -57,6 +58,13 @@ struct MediaItem {
     // flat video has only its own; an audio file none.
     QList<qint64> marks;
     QList<qint64> hiddenMarks;
+    // A 360 video's stitch settings: the one place they're kept for the
+    // file (the Stitching section edits them, on the timeline and in its
+    // preview); every clip of the file carries a copy (Project). None until
+    // the file is first used or its settings edited: until then it takes
+    // its camera's defaults (Project::fileStitch). Unused on a flat video
+    // or an audio file.
+    std::optional<SourceStitch> stitch;
 
     // `path`, then the companions.
     QStringList files() const { return QStringList{path} + companions; }
@@ -75,7 +83,7 @@ struct MediaItem {
         return path == o.path && kind == o.kind && durationMs == o.durationMs &&
                width == o.width && height == o.height && fps == o.fps &&
                companions == o.companions && parts == o.parts && missing == o.missing &&
-               marks == o.marks && hiddenMarks == o.hiddenMarks;
+               marks == o.marks && hiddenMarks == o.hiddenMarks && stitch == o.stitch;
     }
 };
 
@@ -139,7 +147,8 @@ public:
     // it takes `from`'s place in the list, or `from` just goes when `item`'s
     // path is in the pool already. `missing` is set from the disk; the
     // highlight marks go with the file (into the item already there, with
-    // its own). False if `from` isn't in the pool.
+    // its own), and so do its stitch settings (the item already there keeps
+    // its own if it has them). False if `from` isn't in the pool.
     bool relink(const QString &from, MediaItem item);
     // Set `missing` from `missing` (path -> missing) for the items it names,
     // and each part's for the parts it names. Emits missingChanged(), not
@@ -156,6 +165,10 @@ public:
     void removeMark(const QString &path, qint64 sourceMs);
     void setMarkHidden(const QString &path, qint64 sourceMs, bool hidden);
     void showHiddenMarks(const QString &path);
+    // A 360 video's stitch settings (MediaItem::stitch). Refused on a flat
+    // video, an audio file or a path not in the pool. Emits stitchChanged()
+    // and changed() when they changed.
+    void setStitch(const QString &path, const SourceStitch &stitch);
     // Replace everything (a project load / undo). Emits changed() once.
     void setItems(const QList<MediaItem> &items);
     void clear() { setItems({}); }
@@ -165,6 +178,9 @@ signals:
     void changed();
     // Only items' `missing` changed (setMissing).
     void missingChanged();
+    // The stitch settings of the file at `path` changed (setStitch, a
+    // relink), before changed().
+    void stitchChanged(const QString &path);
 
 private:
     QList<MediaItem> m_items;
