@@ -16,12 +16,7 @@ The rules every change keeps are in [`architecture.md`](architecture.md).
 
 ## Next, in order
 
-1. **A video's stitch settings and measurements** (*maintainer*): the
-   file's stitch settings and what is measured from it move from its
-   timeline clips to its **Media** tab entry, so a file that isn't on the
-   timeline has them too -- step (2) of *Clip mode* (below), built first
-   because clip mode's clips build on it. Not started.
-2. **Clip report** (*maintainer*): a file a camera's owner makes in the
+1. **Clip report** (*maintainer*): a file a camera's owner makes in the
    app and attaches to an issue, carrying what we otherwise learn from
    their clips, so support for a camera can start before any footage
    changes hands. Not started.
@@ -172,7 +167,8 @@ each is in its document in [`formats/`](formats/README.md).
 - **Clip mode**: cut clips out of a recording and export each one on its
   own, without the timeline -- for footage that is only stitched,
   reframed and stabilized here and edited further in another program.
-  Planned, not started; step (2) is scheduled (*Next*, above).
+  Planned; step (2), a file's own stitch settings and measurements, is
+  built, the rest not started.
   - *A video's own settings.* Each 360° video in the **Media** tab has its
     own stabilization and colour, saved in the project and undoable. Its
     preview uses them (today it borrows the last timeline clip's
@@ -193,18 +189,18 @@ each is in its document in [`formats/`](formats/README.md).
     reading them from the clip. A file added to the project starts with
     its camera's defaults: the lens guard its file offers, the new
     stitcher with seam colour blend and seam flow, and the camera's kept
-    lens calibration if there is one (today a new timeline clip takes the
-    nearest clip's stitch settings). Loading a project keeps the file's
-    own.
+    lens calibration if there is one -- not the nearest clip's, as
+    before. They become its own when its first clip goes on the timeline
+    or they're edited. Loading a project keeps the file's own.
     - *In the project file* a timeline clip keeps its `stitch` and
       measured values as now, where older builds read them. The media
       entry has them only for a file without a timeline clip (previewed,
       or with clips only), so a project whose files are all on the
       timeline is written as before. On load the media entry's values are
-      taken, else the file's first timeline clip's. Stitch settings in a
-      media entry raise the format version; measured values there don't
-      (an older build ignores them and measures again), since they're
-      written without the user doing anything.
+      taken, else the file's first timeline clip's. Neither raises the
+      format version: an older build has nowhere to keep them for a file
+      not on its timeline, leaves them out and measures again. Measured
+      values keep the lens calibration they were measured through.
     - *Measuring* covers every file in use: on the timeline, with clips,
       or previewed. A previewed file is measured first, a few seconds
       after it opens, so clicking through the Media tab starts nothing.
