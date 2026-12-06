@@ -167,14 +167,20 @@ each is in its document in [`formats/`](formats/README.md).
 - **Clip mode**: cut clips out of a recording and export each one on its
   own, without the timeline -- for footage that is only stitched,
   reframed and stabilized here and edited further in another program.
-  Planned; step (2), a file's own stitch settings and measurements, is
-  built, the rest not started.
+  Planned; steps (1) and (2), a video's own settings and a file's own
+  stitch settings and measurements, are built, the rest not started.
   - *A video's own settings.* Each 360° video in the **Media** tab has its
-    own stabilization and colour, saved in the project and undoable. Its
-    preview uses them (today it borrows the last timeline clip's
-    stabilization and shows no colour). A clip cut from the video, and the
+    own stabilization and colour, saved in the project and undoable; its
+    preview uses them, and the **Stabilization** and **Colour** sections
+    edit them while it's previewed. A clip cut from the video, and the
     video put on the timeline, start with a copy of them; changing them
-    later doesn't change clips already made.
+    later doesn't change clips already made. Until they're first edited a
+    video has none of its own: its preview takes the last 360° timeline
+    clip's stabilization and no colour, and the video put on the timeline
+    takes the stabilization of the clip before it, as any new clip does.
+    In the project file they're in the video's media entry, written only
+    for a video that has them; they raise the format version, since an
+    older build would lose what the user set.
   - *A video's stitch settings and measurements* belong to the file, not
     to a clip on the timeline. Its stitch settings (lens guard, stitch
     method, seam colour blend, seam flow, lens calibration) are kept in
