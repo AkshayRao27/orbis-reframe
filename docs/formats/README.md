@@ -41,7 +41,8 @@ it: **File ▸ Clip report…** (or `orbis-reframe --clip-report FILE -o
 report.json`) saves the file's structure, the camera's metadata decoded as
 far as it goes, what the app makes of it and statistics of its motion and
 GPS data, without pictures, folder names, positions or the serial number
-([the manual](../manual/media-information.md#clip-reports)). Attach one per
+(in versions after 0.11.0; the user manual's *Media information* chapter
+has a section on it). Attach one per
 mode to the issue: it tells us most of what a first round of clips would,
 and which clips to ask for next. Clips are still needed for what only the
 picture shows (the seam, colour, lens guards).
