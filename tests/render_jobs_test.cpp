@@ -39,6 +39,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <thread>
 #include <utility>
@@ -1229,19 +1230,21 @@ void testTracksOnRealClips(const std::filesystem::path &root)
     }
 
     // The longest one: a wait stopped part-way, then the cache gone mid-read.
+    // The stop is asked at the wait's first poll: an optimized build reads
+    // the track from a warm page cache in a few hundred milliseconds, so a
+    // later stop would find it read already.
     const QString longest = QString::fromStdString(clips.back());
     TelemetryCache::TrackWait wait;
-    std::chrono::steady_clock::time_point asked, back;
+    std::optional<std::chrono::steady_clock::time_point> asked;
+    std::chrono::steady_clock::time_point back;
+    bool stopGotTrack = false;
     auto cache = std::make_unique<TelemetryCache>();
     wait = cache->trackWait(longest);
     std::thread([&] {
-        const auto t0 = std::chrono::steady_clock::now();
-        wait([&](double) {
-            if (std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(200))
-                return true;
-            asked = std::chrono::steady_clock::now();
-            return false;
-        });
+        stopGotTrack = wait([&](double) {
+                           asked = std::chrono::steady_clock::now();
+                           return false;
+                       }) != nullptr;
         back = std::chrono::steady_clock::now();
     }).join();
     // Still reading the track: the cache going stops it. (Past it, the
@@ -1253,11 +1256,15 @@ void testTracksOnRealClips(const std::filesystem::path &root)
     const auto ms = [](auto d) {
         return std::chrono::duration_cast<std::chrono::milliseconds>(d).count();
     };
-    std::printf("tracks on real clips: a stopped wait came back in %lld ms; the cache went "
-                "%s in %lld ms\n",
-                static_cast<long long>(ms(back - asked)),
-                stillReading ? "mid-read" : "after its read", static_cast<long long>(ms(gone)));
-    CHECK(back - asked < std::chrono::milliseconds(100));
+    if (asked)
+        std::printf("tracks on real clips: a stopped wait came back in %lld ms",
+                    static_cast<long long>(ms(back - *asked)));
+    else
+        std::printf("tracks on real clips: the track was read before the wait's first poll, "
+                    "no stop measured");
+    std::printf("; the cache went %s in %lld ms\n", stillReading ? "mid-read" : "after its read",
+                static_cast<long long>(ms(gone)));
+    CHECK(!asked || (back - *asked < std::chrono::milliseconds(100) && !stopGotTrack));
     CHECK(!stillReading || gone < std::chrono::milliseconds(1000));
 }
 
