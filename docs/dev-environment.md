@@ -308,7 +308,7 @@ on. Needs `jq`. Both scripts download through `scripts/snapshot_debian.sh`.
 
 The `.deb`s and tarballs link the system's FFmpeg. The AppImage
 bundles our own build instead, the same everywhere:
-`scripts/build_ffmpeg.sh` builds the pinned release (9.0.2) into
+`scripts/build_ffmpeg.sh` builds the pinned release (9.0.3) into
 `third_party/ffmpeg/<version>-<os>/usr/` (gitignored; `<os>` is
 `/etc/os-release`'s `ID-VERSION_CODENAME`, e.g. `debian-trixie`) and reuses
 a finished build. `--print-dir` prints that folder, `--print-version` the

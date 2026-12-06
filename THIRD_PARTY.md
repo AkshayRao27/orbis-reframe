@@ -100,7 +100,7 @@ library, unpack the AppImage (`--appimage-extract`), replace the library in
 | systemd | Debian 13 | 257.13 | LGPL-2.1-or-later | snapshot.debian.org |
 | wayland | Debian 13 | 1.23.1 | MIT | -- |
 | xnnpack | Debian 13 | 0.0~git20241108.4ea82e5 | BSD-3-Clause | -- |
-| ffmpeg | our build (`scripts/build_ffmpeg.sh`), configure line in `licenses/ffmpeg/configure.txt` | 9.0.2 | LGPL-2.1-or-later | on the release |
+| ffmpeg | our build (`scripts/build_ffmpeg.sh`), configure line in `licenses/ffmpeg/configure.txt` | 9.0.3 | LGPL-2.1-or-later | on the release |
 | ncnn | Tencent's release | 20261020 | BSD-3-Clause AND Zlib AND BSD-2-Clause | -- |
 | type2-runtime | upstream's release (`scripts/build_appimage_runtime.sh`), the AppImage's runtime | fedfad5 | MIT AND LGPL-2.1-only AND BSD-2-Clause AND Zlib AND BSD-3-Clause | on the release |
 
