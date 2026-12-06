@@ -17,6 +17,9 @@
 #include <orbis-core/insta360/InsvImu.h>
 #include <orbis-core/insta360/InsvModels.h>
 #include <orbis-core/insta360/InsvTrailer.h>
+#include <orbis-core/Log.h>
+#include <orbis-core/media/Mp4BoxTree.h>
+#include <orbis-core/Protobuf.h>
 #include <orbis-core/stab/Motion.h>
 #include <orbis-core/stitch/SeamAlignment.h>
 #include <orbis-core/stitch/SeamColourBlend.h>
@@ -3185,6 +3188,24 @@ void testTrailerRecords()
                               {0x700, gps.b},
                               {0x8000, timeMap.b}});
 
+    // The record list a clip report shows: every record with its size, the
+    // locator table too, no payload read.
+    const auto list = orbiscore::ListInsvRecords(path);
+    CHECK(list.has_value());
+    if (list) {
+        std::vector<std::pair<uint16_t, uint32_t>> got;
+        for (const auto& r : list->records)
+            got.push_back({r.id, r.size});
+        const auto has = [&](uint16_t id, size_t size) {
+            return std::count(got.begin(), got.end(), std::make_pair(id, uint32_t(size))) == 1;
+        };
+        CHECK(has(0x300, imu.b.size()) && has(0x400, exposure.b.size()) &&
+              has(0x1c00, unknown.size()) && has(0x700, gps.b.size()) &&
+              has(0x8000, timeMap.b.size()) && got.front().first == 0x0);
+        CHECK(list->trailer_size > 0 && got.size() == 7);
+    }
+    CHECK(!orbiscore::ListInsvRecords(path + ".missing"));
+
     const auto notes = orbiscore::ReadInsvMakerNotes(path);
     CHECK(notes.has_value());
     if (notes) {
@@ -4162,6 +4183,118 @@ void testYcbcrRows()
     }
 }
 
+// An MP4's box tree for a clip report: containers descended into (a sample
+// entry's codec box too), many boxes of one type counted past the limit,
+// small leaves' bytes kept, and where bytes stop reading as boxes.
+void testMp4BoxTree()
+{
+    const auto box = [](const char* type, const std::vector<uint8_t>& payload) {
+        Bytes h;
+        const uint32_t size = uint32_t(8 + payload.size());
+        h.u8(uint8_t(size >> 24)).u8(uint8_t(size >> 16)).u8(uint8_t(size >> 8)).u8(uint8_t(size));
+        h.raw(std::vector<uint8_t>(type, type + 4)).raw(payload);
+        return h.b;
+    };
+    Bytes udta;
+    udta.raw(box("\xa9xyz", std::vector<uint8_t>(12, 'x')));
+    for (int i = 0; i < 20; ++i)
+        udta.raw(box("free", {}));
+    Bytes avc1;
+    avc1.raw(std::vector<uint8_t>(78, 0)).raw(box("avcC", {1, 2, 3}));
+    Bytes stsd;
+    stsd.u32(0).u32(0x01000000).raw(box("avc1", avc1.b));
+    Bytes moovBody;
+    moovBody.raw(box("udta", udta.b))
+        .raw(box("trak", box("mdia", box("minf", box("stbl", box("stsd", stsd.b))))));
+    Bytes file;
+    file.raw(box("ftyp", std::vector<uint8_t>(8, 'f')))
+        .raw(box("moov", moovBody.b))
+        .raw(box("mdat", std::vector<uint8_t>(100, 0)));
+    const size_t boxesEnd = file.b.size();
+    file.raw(std::vector<uint8_t>(50, 0xff)); // a trailer: no box
+    const std::string path =
+        (std::filesystem::temp_directory_path() / "orbis_box_tree.mp4").string();
+    {
+        std::ofstream f(path, std::ios::binary);
+        f.write(reinterpret_cast<const char*>(file.b.data()), std::streamsize(file.b.size()));
+    }
+    const auto tree = orbiscore::ReadMp4BoxTree(path, 600, 16, 256);
+    CHECK(tree.has_value());
+    if (tree) {
+        CHECK(tree->boxesEnd == int64_t(boxesEnd) && tree->fileSize == int64_t(file.b.size()));
+        CHECK(!tree->truncated);
+        int frees = 0, summaries = 0;
+        bool xyz = false, avcC = false;
+        for (const auto& b : tree->boxes) {
+            if (b.type == "free" && b.moreOfType == 0)
+                ++frees;
+            if (b.type == "free" && b.moreOfType > 0) {
+                ++summaries;
+                CHECK(b.moreOfType == 4 && b.size == 4 * 8 && b.depth == 2);
+            }
+            if (b.type == "\xa9xyz")
+                xyz = b.content.size() == 12 && b.depth == 2;
+            if (b.type == "avcC")
+                avcC = b.depth == 7 && b.content == std::vector<uint8_t>{1, 2, 3};
+        }
+        CHECK(frees == 16 && summaries == 1 && xyz && avcC);
+        CHECK(tree->boxes.front().type == "ftyp" && tree->boxes.front().content.size() == 8);
+    }
+    // A cap on the listing: what's past it isn't listed, and says so.
+    const auto few = orbiscore::ReadMp4BoxTree(path, 3);
+    CHECK(few && few->truncated && few->boxes.size() == 3);
+    std::filesystem::remove(path);
+    CHECK(!orbiscore::ReadMp4BoxTree(path));
+}
+
+// A protobuf message decoded without its schema: text stays text (even
+// text that would parse as fields), nested messages are decoded, other
+// bytes stay bytes, and a buffer that isn't a whole message is refused.
+void testSchemalessProtobuf()
+{
+    Bytes inner;
+    inner.pbVarint(1, 3840).pbVarint(2, 3840);
+    Bytes msg;
+    msg.pbString(2, "Insta360 X5").pbVarint(24, 146623515).pbDouble(25, 21.244);
+    msg.pbBytes(19, inner.b).pbBytes(31, {0xff, 0xfe, 0x00, 0x01}).pbFloat(9, 1.5f);
+    const auto fields = orbiscore::DecodeProtobuf(msg.b);
+    CHECK(fields && fields->size() == 6);
+    if (fields && fields->size() == 6) {
+        const auto& f = *fields;
+        CHECK(f[0].number == 2 && f[0].isText && !f[0].isMessage &&
+              std::string(f[0].bytes.begin(), f[0].bytes.end()) == "Insta360 X5");
+        CHECK(f[1].number == 24 && f[1].wireType == 0 && f[1].varint == 146623515);
+        CHECK(f[2].wireType == 1 && f[2].bytes.size() == 8);
+        CHECK(f[3].isMessage && f[3].message.size() == 2 && f[3].message[1].varint == 3840);
+        CHECK(!f[4].isMessage && !f[4].isText && f[4].bytes.size() == 4);
+        CHECK(f[5].wireType == 5 && f[5].number == 9);
+    }
+    std::vector<uint8_t> cut = msg.b;
+    cut.pop_back();
+    CHECK(!orbiscore::DecodeProtobuf(cut));
+    CHECK(!orbiscore::DecodeProtobuf({0x00, 0x01})); // field 0
+    CHECK(!orbiscore::DecodeProtobuf({0x0b}));       // a group
+    CHECK(orbiscore::DecodeProtobuf({}).has_value() && orbiscore::DecodeProtobuf({})->empty());
+    CHECK(orbiscore::IsPrintableText({'a', 0xc3, 0xa9, '\n'}));
+    CHECK(!orbiscore::IsPrintableText({'a', 0xc3}) && !orbiscore::IsPrintableText({'a', 0x01}) &&
+          !orbiscore::IsPrintableText({}));
+}
+
+// Warnings reach the innermost capture of their thread, and stderr.
+void testLogCapture()
+{
+    orbiscore::Warn("orbiscore_test: a warning nobody captures (expected)\n");
+    orbiscore::LogCapture outer;
+    orbiscore::Warn("outer %d\n", 1);
+    {
+        orbiscore::LogCapture inner;
+        orbiscore::Warn("inner %s", "two");
+        CHECK(inner.lines() == std::vector<std::string>{"inner two"});
+    }
+    orbiscore::Warn("outer %d\n", 3);
+    CHECK((outer.lines() == std::vector<std::string>{"outer 1", "outer 3"}));
+}
+
 int main()
 {
     testExtendedCalibration();
@@ -4211,6 +4344,9 @@ int main()
     testGoproGpmf();
     testEacCube();
     testYcbcrRows();
+    testMp4BoxTree();
+    testSchemalessProtobuf();
+    testLogCapture();
 
     if (g_failures == 0)
         std::printf("orbiscore_test: all checks passed\n");

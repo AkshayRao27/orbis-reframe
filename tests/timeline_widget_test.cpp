@@ -1772,7 +1772,7 @@ void testRubberBandSelection()
                          removedTrack = trackIds;
                      });
     bool removeText = false, splitEnabled = true, duplicateEnabled = true;
-    bool trashEnabled = false, wipeEnabled = false;
+    bool trashEnabled = false, wipeEnabled = false, reportShown = false, reportEnabled = true;
     QTimer::singleShot(0, [&] {
         auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
         if (!menu)
@@ -1789,6 +1789,10 @@ void testRubberBandSelection()
             trashEnabled = a->isEnabled();
         if (auto *a = menu->findChild<QAction *>(QStringLiteral("clipDeletePermanentlyAction")))
             wipeEnabled = a->isEnabled();
+        if (auto *a = menu->findChild<QAction *>(QStringLiteral("clipReportAction"))) {
+            reportShown = true;
+            reportEnabled = a->isEnabled();
+        }
         QTest::keyClick(menu, Qt::Key_Return);
     });
     const QPoint at(Fixture::x(5000), mainY());
@@ -1798,6 +1802,7 @@ void testRubberBandSelection()
     CHECK(removeText);
     CHECK(!splitEnabled && !duplicateEnabled);
     CHECK(trashEnabled && wipeEnabled);
+    CHECK(reportShown && !reportEnabled); // a report is on one clip
     CHECK(removedMain == (QVector<int>{1}) && removedTrack == (QVector<int>{100}));
 
     // A plain click on an empty stretch clears the set.

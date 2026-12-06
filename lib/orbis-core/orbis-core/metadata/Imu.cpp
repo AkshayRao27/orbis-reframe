@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 #include <orbis-core/metadata/Imu.h>
+#include <orbis-core/Log.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -69,9 +70,9 @@ ImuTrack JoinImuTracks(std::vector<ImuTrackPart>&& parts)
 
         const uint64_t own = earliest(t);
         if (own == UINT64_MAX || !t.hasOffset) {
-            std::fprintf(stderr, "insv: part %zu of the clip has no motion data lined up with its "
-                                 "video; its frames follow the part before\n",
-                         k + 1);
+            Warn("insv: part %zu of the clip has no motion data lined up with its "
+                 "video; its frames follow the part before\n",
+                 k + 1);
             continue;
         }
         // The part's own times count from its earliest sample.

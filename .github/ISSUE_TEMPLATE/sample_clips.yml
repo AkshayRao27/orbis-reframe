@@ -32,6 +32,14 @@ body:
         VID_20261015_101500_00_001.insv + _10_001.insv + LRV: 5.7K 30, standard, no guard
     validations:
       required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Clip reports
+      description: |
+        In orbis-reframe, **File ▸ Clip report…** on a clip of each mode, then drag the saved `.json` files here. They describe the files without pictures, positions or the serial number, and often answer the first questions before any clip is needed.
+    validations:
+      required: false
   - type: input
     id: link
     attributes:

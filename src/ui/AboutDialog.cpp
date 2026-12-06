@@ -105,6 +105,11 @@ QString diagnostics(EquirectViewportWindow *viewport, const QString &audioOutput
 
 } // namespace
 
+QString aboutDiagnostics(EquirectViewportWindow *viewport, const QString &audioOutput)
+{
+    return diagnostics(viewport, audioOutput);
+}
+
 void showAboutDialog(QWidget *parent, EquirectViewportWindow *viewport, const QString &audioOutput)
 {
     QDialog dlg(parent);

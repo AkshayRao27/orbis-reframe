@@ -395,10 +395,16 @@ if(FFMPEG_FOUND)
         src/camera/ReaderUtil.cpp
         src/camera/MediaInfo.h
         src/camera/MediaInfo.cpp
+        # The clip report: a file's structure, metadata and what the app made
+        # of it, for an owner to attach to an issue.
+        src/camera/ClipReport.h
+        src/camera/ClipReport.cpp
+        src/camera/ReportUtil.h
+        src/camera/ReportUtil.cpp
     )
     target_include_directories(camera PUBLIC src/camera)
     target_link_libraries(camera PUBLIC orbis-core::orbiscore orbis-core::media
-        PRIVATE PkgConfig::FFMPEG)
+        nlohmann_json::nlohmann_json PRIVATE PkgConfig::FFMPEG)
 
     # --- stitch: IStitchSource + NativeStitchSource + the clip probe. Pulls
     # in the lib/orbis-core/ cleanroom stitch core (orbiscore + orbiscore_media,
@@ -605,6 +611,8 @@ if(FFMPEG_FOUND)
         src/render/EquirectViewportWindow.h
         src/render/FrameStats.h
         src/ui/AboutDialog.cpp
+        src/ui/ClipReportDialog.h
+        src/ui/ClipReportDialog.cpp
         src/ui/AboutDialog.h
         src/ui/UserManual.cpp
         src/ui/UserManual.h
@@ -1119,6 +1127,14 @@ endif()
 
 # camera::ReadClipMetadata on generated videos with synthetic trailers.
 if(TARGET camera AND TARGET test_media)
+    # The clip report on files written here (an X5 split take, an unknown
+    # video), against tests/clip_report_golden.json for the camera's parts.
+    add_executable(clip_report_test tests/clip_report_test.cpp)
+    target_link_libraries(clip_report_test PRIVATE camera test_media)
+    target_include_directories(clip_report_test PRIVATE lib/orbis-core/tests src/camera)
+    target_compile_definitions(clip_report_test PRIVATE ORBIS_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+    add_test(NAME clip_report_test COMMAND clip_report_test)
+
     add_executable(camera_test tests/camera_test.cpp)
     # The stitch source too, for a seek that fails part-way (FfmpegFaults).
     target_link_libraries(camera_test PRIVATE camera stitch test_media PkgConfig::FFMPEG)

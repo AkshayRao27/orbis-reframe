@@ -1,7 +1,9 @@
 #include "DjiReader.h"
 
 #include "ReaderUtil.h"
+#include "ReportUtil.h"
 
+#include <orbis-core/Log.h>
 #include <orbis-core/dji/DjiMeta.h>
 #include <orbis-core/stitch/FisheyeProjection.h> // orbiscore::Mat3, rotX / rotY / rotZ
 #include <orbis-core/media/StillPicture.h>
@@ -303,9 +305,9 @@ std::optional<orbiscore::DjiClipMeta> clipMeta(const Bytes& first, const DjiMode
     for (const auto schema : {&orbiscore::DjiSchemaEagle4, &orbiscore::DjiSchemaOq101}) {
         auto meta = orbiscore::ParseDjiClipMeta(first, schema());
         if (meta && meta->calibrated) {
-            std::fprintf(stderr, "[camera] %s: \"%s\" isn't a DJI product we have measured; its "
-                                 "metadata read by %s, the lenses placed as the Avata 360's\n",
-                         path.c_str(), product.c_str(), schema().name);
+            orbiscore::Warn("[camera] %s: \"%s\" isn't a DJI product we have measured; its "
+                            "metadata read by %s, the lenses placed as the Avata 360's\n",
+                            path.c_str(), product.c_str(), schema().name);
             model = &kUnknown;
             return meta;
         }
@@ -462,9 +464,9 @@ std::optional<orbiscore::ImuTrack> attitudeTrack(const std::vector<orbiscore::Dj
         }
     }
     if (offRate)
-        std::fprintf(stderr, "[camera] DJI attitude: %zu of %zu batches out of step with their "
-                             "stamps; timed at the stated %u Hz there\n",
-                     offRate, n, meta.imuRateHz);
+        orbiscore::Warn("[camera] DJI attitude: %zu of %zu batches out of step with their "
+                        "stamps; timed at the stated %u Hz there\n",
+                        offRate, n, meta.imuRateHz);
     if (track.orientation.size() < 2)
         return std::nullopt;
 
@@ -504,7 +506,7 @@ std::optional<Bytes> firstSample(const std::string& path, std::string& err,
 // not a clip without the track.
 void logUnread(const std::string& path, const char* what, const std::string& err) {
     if (!err.empty())
-        std::fprintf(stderr, "[camera] %s: no %s: %s\n", path.c_str(), what, err.c_str());
+        orbiscore::Warn("[camera] %s: no %s: %s\n", path.c_str(), what, err.c_str());
 }
 
 } // namespace
@@ -544,9 +546,9 @@ CameraReader::Result DjiReader::read(const std::vector<orbiscore::InsvStreamInfo
     out.untestedModel = model == &kUnknown;
     if (!out.untestedModel && out.captureMode.empty()) {
         out.untestedMode = LensSizeMode(out.lensWidth, out.lensHeight);
-        std::fprintf(stderr, "[camera] %s: no %s mode at %s in the table; its values taken from "
-                             "the measured modes, untested\n",
-                     out.path.c_str(), out.model.c_str(), out.untestedMode.c_str());
+        orbiscore::Warn("[camera] %s: no %s mode at %s in the table; its values taken from "
+                        "the measured modes, untested\n",
+                        out.path.c_str(), out.model.c_str(), out.untestedMode.c_str());
     }
 
     // The master lens is lens 0, wherever its stream is.
@@ -559,25 +561,25 @@ CameraReader::Result DjiReader::read(const std::vector<orbiscore::InsvStreamInfo
                 out.lenses[i].mask.clearDeg.assign(model->mask[i], model->mask[i] + kMaskSamples);
         out.calibrated = true;
         if (meta->slot != orbiscore::DjiSlot::NativeRefineFar)
-            std::fprintf(stderr, "[camera] %s: no %s calibration; stitching with the %s one\n",
-                         out.path.c_str(),
-                         orbiscore::DjiSlotName(orbiscore::DjiSlot::NativeRefineFar),
-                         orbiscore::DjiSlotName(meta->slot));
+            orbiscore::Warn("[camera] %s: no %s calibration; stitching with the %s one\n",
+                            out.path.c_str(),
+                            orbiscore::DjiSlotName(orbiscore::DjiSlot::NativeRefineFar),
+                            orbiscore::DjiSlotName(meta->slot));
         const bool wholeScale =
             std::abs(meta->master.width / out.lensWidth -
                      std::round(meta->master.width / out.lensWidth)) <= 1e-6;
         if (meta->master.width != meta->master.height ||
             (!wholeScale && !(out.lensWidth == out.lensHeight && knownScale(*model, out.lensWidth))))
-            std::fprintf(stderr, "[camera] %s: the calibration's %gx%g frame isn't the %dx%d "
-                                 "stream's at a whole scale; taken as the whole frame scaled\n",
-                         out.path.c_str(), meta->master.width, meta->master.height,
-                         out.lensWidth, out.lensHeight);
+            orbiscore::Warn("[camera] %s: the calibration's %gx%g frame isn't the %dx%d "
+                            "stream's at a whole scale; taken as the whole frame scaled\n",
+                            out.path.c_str(), meta->master.width, meta->master.height,
+                            out.lensWidth, out.lensHeight);
     } else {
         out.lenses.resize(2);
         out.lenses[0].source = {out.path, master};
         out.lenses[1].source = {out.path, slave};
-        std::fprintf(stderr, "[camera] %s: no lens calibration in its metadata\n",
-                     out.path.c_str());
+        orbiscore::Warn("[camera] %s: no lens calibration in its metadata\n",
+                        out.path.c_str());
     }
     out.mountYawDeg = model->mountDeg[0];
     out.mountPitchDeg = model->mountDeg[1];
@@ -701,8 +703,8 @@ std::optional<Thumbnail> DjiReader::readThumbnail(const std::string& path) const
         orbiscore::Image rgb;
         std::string err;
         if (!orbiscore::DecodeStillPicture(pic, codec, 1024, rgb, err)) {
-            std::fprintf(stderr, "[camera] the cover picture of %s doesn't decode: %s\n",
-                         path.c_str(), err.c_str());
+            orbiscore::Warn("[camera] the cover picture of %s doesn't decode: %s\n",
+                            path.c_str(), err.c_str());
             return std::nullopt;
         }
         // An already reframed view, not the sphere.
@@ -725,6 +727,51 @@ std::optional<std::string> DjiReader::clipFileFor(const std::string& path) const
         return std::nullopt;
     const std::string osv = sibling(p, stem, ".OSV");
     return osv.empty() ? (p.parent_path() / (stem + ".OSV")).string() : osv;
+}
+
+} // namespace camera
+
+namespace camera {
+
+nlohmann::ordered_json DjiReader::report(const ClipMetadata*, const std::vector<std::string>& files) const {
+    using ojson = nlohmann::ordered_json;
+    // Where DJI's djmd messages keep the serials and the position
+    // (docs/formats/dji-360.md): the product's (1.1.5) and the camera's
+    // (2.2.3), the GPS (3.4.4) and the altitudes (3.2.11, 3.4.5).
+    const std::vector<report::ProtobufMask> masks = {
+        {{1, 1, 5}, report::ProtobufMask::Serial},
+        {{2, 2, 3}, report::ProtobufMask::Serial},
+        {{3, 4, 4}, report::ProtobufMask::Position},
+        {{3, 2, 11}, report::ProtobufMask::Altitude},
+        {{3, 4, 5}, report::ProtobufMask::Altitude},
+    };
+    std::vector<std::string> serials;
+    ojson perFile = ojson::array();
+    for (const std::string& f : files) {
+        ojson fj = {{"file", report::FileName(f)}};
+        Mp4 mp4;
+        if (!mp4.open(f)) {
+            fj["error"] = "can't open";
+        } else {
+            fj["encoder"] = mp4.tag("encoder");
+            std::vector<Bytes> s;
+            std::string err;
+            if (mp4.djmd < 0)
+                fj["djmd"] = "no djmd track";
+            else if (!mp4.samples(2, s, err) || s.empty())
+                fj["djmd"] = err.empty() ? "no samples" : err;
+            else {
+                fj["product"] = orbiscore::DjiProductName(s.front());
+                // The first sample holds the clip's and the stream's
+                // messages and the first frame's; the second, a frame's alone.
+                fj["first_sample"] = report::ProtobufJson(s.front(), masks, &serials);
+                if (s.size() > 1)
+                    fj["second_sample"] = report::ProtobufJson(s[1], masks, &serials);
+            }
+        }
+        perFile.push_back(std::move(fj));
+    }
+    return {{"files", std::move(perFile)}, {"serials", serials}};
 }
 
 } // namespace camera

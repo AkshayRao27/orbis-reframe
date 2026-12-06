@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 #include <orbis-core/insta360/InsvImu.h>
+#include <orbis-core/Log.h>
 
 #include <orbis-core/QuatMatrix.h>
 
@@ -106,8 +107,8 @@ void TimelapseQuatTrack(const InsvTelemetry& tele, double fps, ImuTrack& track) 
         return q.size() - kept;
     }();
     if (dropped > 0)
-        std::fprintf(stderr, "insv: %zu timelapse orientation entries match no frame; left out\n",
-                     dropped);
+        Warn("insv: %zu timelapse orientation entries match no frame; left out\n",
+             dropped);
     if (runs.size() < 2)
         return;
     const uint64_t t0 = q[runs.front().first].timestamp;
@@ -136,11 +137,10 @@ ImuTrack MakeInsvImuTrack(InsvTelemetry&& tele, double fps, const InsvModel& mod
     track.axisMap = model.imuAxes;
     if (!tele.attitude.empty()) {
         if (!tele.has_imu_mount)
-            std::fprintf(stderr,
-                         "insv: attitude track without field 69; taking the %s's IMU mount "
-                         "{%g, %g, %g, %g}\n",
-                         model.name, model.imuMount[0], model.imuMount[1], model.imuMount[2],
-                         model.imuMount[3]);
+            Warn("insv: attitude track without field 69; taking the %s's IMU mount "
+                 "{%g, %g, %g, %g}\n",
+                 model.name, model.imuMount[0], model.imuMount[1], model.imuMount[2],
+                 model.imuMount[3]);
         track.orientation = OrientationFromAttitude(
             tele.attitude, tele.has_imu_mount ? tele.imu_mount : model.imuMount,
             model.attitudeTiltDeg);
@@ -158,8 +158,8 @@ ImuTrack MakeInsvImuTrack(InsvTelemetry&& tele, double fps, const InsvModel& mod
     const double scale = CaptureScale(tele, fps);
     track.captureScale = scale;
     if (scale != 1.0)
-        std::fprintf(stderr, "insv: %g s of the camera's clock per second of video (%s)\n", scale,
-                     scale > 1.0 ? "timelapse" : "slow motion");
+        Warn("insv: %g s of the camera's clock per second of video (%s)\n", scale,
+             scale > 1.0 ? "timelapse" : "slow motion");
     // In a timelapse the exposure record runs at the sensor's rate over the
     // whole time, not one entry per stored frame (its frames' own times,
     // record 0x600, time it instead).
@@ -235,8 +235,8 @@ ImuTrack MakeInsvImuTrack(InsvTelemetry&& tele, double fps, const InsvModel& mod
             std::nth_element(e.begin(), e.begin() + e.size() / 2, e.end());
             medianExposure = e[e.size() / 2];
         } else if (tele.first_frame_timestamp != 0 && !tele.imu.empty())
-            std::fprintf(stderr, "insv: no exposure times in the file; frames timed at the end of "
-                                 "their exposure\n");
+            Warn("insv: no exposure times in the file; frames timed at the end of "
+                 "their exposure\n");
     }
     const auto exposureSec = [&](double t) {
         return t > 0.0 && t <= frameSpan ? t : medianExposure;
@@ -312,12 +312,12 @@ ImuTrack MakeInsvImuTrack(InsvTelemetry&& tele, double fps, const InsvModel& mod
     } else if (!tele.timelapse_quats.empty()) {
         // No gyro, but the orientation a timelapse stores in its place.
         if (!model.timelapseQuatAxes)
-            std::fprintf(stderr, "insv: a timelapse orientation record, but its axes aren't known "
-                                 "for the %s; not stabilized\n",
-                         model.name);
+            Warn("insv: a timelapse orientation record, but its axes aren't known "
+                 "for the %s; not stabilized\n",
+                 model.name);
         else if (tele.frame_timestamps.empty() || !(fps > 1.0))
-            std::fprintf(stderr, "insv: a timelapse orientation record without the frames' own "
-                                 "times; not stabilized\n");
+            Warn("insv: a timelapse orientation record without the frames' own "
+                 "times; not stabilized\n");
         else {
             track.axisMap = model.timelapseQuatAxes;
             TimelapseQuatTrack(tele, fps, track);
@@ -337,9 +337,9 @@ ImuTrack MakeInsvPhotoTrack(const std::vector<InsvPhotoGravity>& photos, double 
 {
     ImuTrack track;
     if (!model.photoGravityAxes) {
-        std::fprintf(stderr, "insv: the axes of the %s's photo gravity aren't known; the photos "
-                             "aren't levelled\n",
-                     model.name);
+        Warn("insv: the axes of the %s's photo gravity aren't known; the photos "
+             "aren't levelled\n",
+             model.name);
         return track;
     }
     if (photos.size() < 2)

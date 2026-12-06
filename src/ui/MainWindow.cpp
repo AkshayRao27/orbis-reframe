@@ -401,6 +401,8 @@ void MainWindow::setupSourcesSidebar()
     });
     connect(m_project->mediaPool(), &MediaPool::missingChanged, this, previewGone);
     connect(m_mediaPanel, &MediaPoolPanel::locateRequested, this, &MainWindow::locateMedia);
+    connect(m_mediaPanel, &MediaPoolPanel::clipReportRequested, this,
+            [this](const QString &path) { showClipReport({path}); });
     connect(m_mediaPanel, &MediaPoolPanel::moveToTrashRequested, this,
             &MainWindow::moveMediaToTrash);
     connect(m_mediaPanel, &MediaPoolPanel::deletePermanentlyRequested, this,
@@ -716,6 +718,18 @@ void MainWindow::connectTimeline()
     connect(m_timelineWidget, &TimelineWidget::clipsDeletePermanentlyRequested, this,
             [this](const QVector<int> &mainClipIds, const QVector<int> &trackClipIds) {
                 removeTimelineClipsFromDisk(mainClipIds, trackClipIds, false);
+            });
+    connect(m_timelineWidget, &TimelineWidget::clipReportRequested, this,
+            [this](const QVector<int> &mainClipIds, const QVector<int> &trackClipIds) {
+                QString path;
+                for (const int id : mainClipIds)
+                    if (const ClipItem *c = m_timeline->clipById(id))
+                        path = c->sourcePath;
+                for (const int id : trackClipIds)
+                    if (const TrackClip *c = m_timeline->trackClipById(id); c && !c->isDrawn())
+                        path = c->sourcePath;
+                if (!path.isEmpty())
+                    showClipReport({path});
             });
     // Clicking a clip, or any edit, shows the timeline again if a Media tab
     // file was shown: what's done is to the timeline.
@@ -1253,6 +1267,13 @@ void MainWindow::setupMenus()
     m_exportAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_E));
     m_exportAction->setIcon(theme::icon(QStringLiteral("upload")));
     m_exportAction->setEnabled(false);
+
+    // File -> Clip report…: any file, also one the app won't open.
+    QAction *clipReportAction = fileMenu->addAction(tr("Clip &report…"), this,
+                                                    &MainWindow::chooseClipReportFiles);
+    clipReportAction->setObjectName(QStringLiteral("clipReportAction"));
+    clipReportAction->setToolTip(tr("Describe a recording's files and metadata, without its "
+                                    "pictures, for a problem report"));
 
     // Save screenshot: the player bar's button and Ctrl+Shift+P, in no menu
     // -- a window-level action (listed under Playback in the shortcut help).
@@ -3554,6 +3575,7 @@ void MainWindow::addClipFiles(const QStringList &paths, int index)
     if (index < 0 || index > m_timeline->count())
         index = m_timeline->count();
     QStringList failed;
+    QStringList failedPaths; // the videos among them, which a clip report can describe
     QSet<QString> added; // clips this drop added ...
     QSet<QString> takes; // ... and those reached through another file of their take
     for (const QString &file : paths) {
@@ -3565,6 +3587,8 @@ void MainWindow::addClipFiles(const QStringList &paths, int index)
         if (!m || m->kind == MediaItem::Kind::Audio) {
             failed << tr("%1: %2").arg(QFileInfo(file).fileName(),
                                         m ? tr("not a video") : why);
+            if (!m)
+                failedPaths << file;
             continue;
         }
         // Another file of a take is its clip; dropped together with the
@@ -3600,7 +3624,9 @@ void MainWindow::addClipFiles(const QStringList &paths, int index)
             m_fps = m->fps;
         }
     }
-    if (!failed.isEmpty())
+    if (failedPaths.size() == 1 && failed.size() == 1)
+        warnClipRefused(tr("Could not add clip"), failed.first(), failedPaths.first());
+    else if (!failed.isEmpty())
         QMessageBox::warning(this, tr("Could not add clip"), failed.join(QLatin1Char('\n')));
 }
 

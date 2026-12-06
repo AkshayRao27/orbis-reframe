@@ -214,6 +214,8 @@ signals:
     void addToTimelineRequested(const QStringList &paths);
     // Locate file… on a missing file.
     void locateRequested(const QString &path);
+    // Save clip report… on one file.
+    void clipReportRequested(const QString &path);
     // Remove from file system: move the files of these items to the trash,
     // or delete them for good. The panel doesn't touch the files itself.
     void moveToTrashRequested(const QStringList &paths);
@@ -255,6 +257,7 @@ private:
     QAction *m_addAction = nullptr;
     QAction *m_locateAction = nullptr;
     QAction *m_showAction = nullptr;
+    QAction *m_reportAction = nullptr;
     QAction *m_removeAction = nullptr;
     QAction *m_trashAction = nullptr;
     QAction *m_deleteAction = nullptr;

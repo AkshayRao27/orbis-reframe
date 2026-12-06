@@ -401,6 +401,20 @@ void testMediaTabLocate(MediaTabFixture &f)
         emit list->itemDoubleClicked(row(list, QStringLiteral("gone.wav")), 0);
         CHECK(locateSpy.size() == 2 && addSpy.isEmpty());
     }
+    // Save clip report…: one file that's there.
+    if (auto *report = find<QAction>(&panel, "mediaClipReportAction")) {
+        QSignalSpy reportSpy(&panel, &MediaPoolPanel::clipReportRequested);
+        panel.selectPaths({f.gone});
+        CHECK(!report->isEnabled());
+        panel.selectPaths({f.gone, f.clip2});
+        CHECK(!report->isEnabled());
+        panel.selectPaths({f.clip2});
+        CHECK(report->isEnabled());
+        report->trigger();
+        CHECK(reportSpy.size() == 1 && reportSpy.first().first().toString() == f.clip2);
+    } else {
+        CHECK(false);
+    }
 }
 
 void testMediaTabDragOut(MediaTabFixture &f)

@@ -395,6 +395,8 @@ signals:
                              const QVector<int> &trackClipIds);
     void clipsDeletePermanentlyRequested(const QVector<int> &mainClipIds,
                                          const QVector<int> &trackClipIds);
+    // Save clip report… on one clip with a file.
+    void clipReportRequested(const QVector<int> &mainClipIds, const QVector<int> &trackClipIds);
     void transitionSelected(int leftClipId); // a transition's box clicked
     void transitionRemoveRequested(int leftClipId);
     // A transition dragged from the Transitions tab (Transition::kMimeType;

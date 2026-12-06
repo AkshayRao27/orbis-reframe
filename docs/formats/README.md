@@ -36,6 +36,16 @@ every camera above that isn't supported yet** (except the ONE X2: the
 maintainer has one) to find out what the files really hold. If you own one, please
 [offer some clips](https://github.com/Schabo/orbis-reframe/issues/new?template=sample_clips.yml).
 
+**A clip report first.** orbis-reframe can describe a clip without sending
+it: **File ▸ Clip report…** (or `orbis-reframe --clip-report FILE -o
+report.json`) saves the file's structure, the camera's metadata decoded as
+far as it goes, what the app makes of it and statistics of its motion and
+GPS data, without pictures, folder names, positions or the serial number
+([the manual](../manual/media-information.md#clip-reports)). Attach one per
+mode to the issue: it tells us most of what a first round of clips would,
+and which clips to ask for next. Clips are still needed for what only the
+picture shows (the seam, colour, lens guards).
+
 - **Straight from the card**, untouched: not exported, trimmed or re-saved
   by Insta360 Studio, DJI Studio, GoPro Quik or any other app (they rewrite
   the metadata we need to read). Copy the whole set of files the camera
@@ -75,6 +85,8 @@ A desk-research document has no ✅: nothing in it has met a real file yet.
 
 - Files the cameras recorded, public documentation (manuals, spec sheets,
   ExifTool, Gyroflow's telemetry-parser), forums and patents.
+- Clip reports owners made of their files (above): what the files hold, read
+  by our own code. Cite the report (its issue) as you would a clip.
 - **Never** from disassembling or decompiling a vendor's software or SDK
   ourselves.
 - Some open-source projects state facts they found by reverse-engineering a

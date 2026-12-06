@@ -101,3 +101,58 @@ the data rate.
   this section describes the clip.
 - **If a clip won't open:** the section shows **Error** with the reason, such
   as *file not found*.
+- **A camera orbis-reframe doesn't know, or a clip that won't open:** make a
+  [clip report](#clip-reports) and attach it to the issue.
+
+## Clip reports
+
+A clip report describes a recording without its pictures: its files, how
+they are built inside, the camera's own metadata, what orbis-reframe makes of
+it, and statistics of its motion and GPS data. Attached to an issue on
+GitHub, it tells the developers most of what they would otherwise need your
+clips for, so a camera orbis-reframe doesn't know yet, or a clip that won't
+open, can be looked at without sending gigabytes of video. It's one `.json`
+file, usually 50 to 400 KB.
+
+To make one:
+
+- **File ▸ Clip report…** and pick the recording's file. This works for any
+  file, also one orbis-reframe refuses to open. For a recording the camera
+  split over several files that orbis-reframe doesn't put together, pick all
+  of them.
+- Right-click a clip on the timeline or a file in the **Media** tab ▸ **Save
+  clip report…**.
+- When a clip won't open or can't be added, the message has a **Make a clip
+  report…** button.
+- Without the window, from a terminal:
+  `orbis-reframe --clip-report VID_….insv -o report.json` (without `-o` it
+  prints the report).
+
+The report on another file of a recording (a later part, a lens's own file,
+the camera's preview file) covers the whole recording.
+
+The dialog reads the files, which takes a few seconds for a long recording,
+and then shows what the report holds as sections you can open:
+
+| Section | What it holds |
+|---|---|
+| **This computer and the app** | The diagnostics from **Help ▸ About orbis-reframe**: version, system, graphics card and driver. |
+| **Files of the recording** | Each file's name and size, and what it is (a part, a lens, the preview file). |
+| **File structure** | How each file is built: its boxes, its video, sound and data streams with their codec settings, and how often each has a keyframe. |
+| **The camera's own metadata** | The camera's settings and calibration as the file stores them, also the values nobody has named yet. |
+| **What orbis-reframe made of it** | The camera and mode it recognised, the lens calibration and other values it uses, the values it had to assume because the file didn't say, and why it refused the file, if it did. |
+| **Motion and GPS (statistics only)** | How many motion samples, how often and how evenly, their ranges; how many GPS fixes and how they were lined up with the video. |
+| **Split recording: how the parts compare** | For a recording in several files: whether every part is coded like the first, and whether frames and motion data carry on across each join. |
+
+**Save…** writes the report where you choose; **Copy** puts it on the
+clipboard. Nothing is sent anywhere: you decide where the file goes.
+
+**What a report leaves out.** No folder names (only the files' own names),
+no GPS positions or altitudes (also no value in an unknown field that looks
+like a position), and no pictures. The camera's serial number is replaced by
+its length and a short code made from it, which tells two reports from the
+same camera apart from those of another camera without the number itself.
+Because serial numbers are short, someone with the code could still find the
+number by trying them all. What stays: the file names and sizes, the camera
+model and firmware, the date and time of the recording (the checks across a
+split recording need them), and the camera's settings and calibration.

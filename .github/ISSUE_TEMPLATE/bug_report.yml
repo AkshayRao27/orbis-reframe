@@ -37,7 +37,10 @@ body:
         Resolution and frame rate (e.g. 8K 30 fps), the camera's firmware
         version, how the camera was mounted, and whether the problem happens
         on every clip or one. Don't attach clips with people's faces or
-        number plates you don't want public.
+        number plates you don't want public. For a problem with one clip
+        (it won't open, the seam or stabilization is off), attach its clip
+        report: right-click the clip ▸ **Save clip report…**, or
+        **File ▸ Clip report…** for a clip that won't open.
     validations:
       required: false
   - type: textarea

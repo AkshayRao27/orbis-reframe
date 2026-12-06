@@ -153,4 +153,78 @@ std::optional<std::vector<uint8_t>> ProtobufMessage(const std::vector<uint8_t>& 
     return cur;
 }
 
+bool IsPrintableText(const std::vector<uint8_t>& b)
+{
+    if (b.empty())
+        return false;
+    for (size_t i = 0; i < b.size();) {
+        const uint8_t c = b[i];
+        if (c < 0x80) {
+            if ((c < 0x20 && c != '\t' && c != '\n' && c != '\r') || c == 0x7f)
+                return false;
+            ++i;
+            continue;
+        }
+        // A UTF-8 sequence: its lead byte says how many continuation bytes.
+        const size_t n = (c & 0xe0) == 0xc0 ? 1 : (c & 0xf0) == 0xe0 ? 2 : (c & 0xf8) == 0xf0 ? 3 : 0;
+        if (n == 0 || c == 0xc0 || c == 0xc1 || i + n >= b.size())
+            return false;
+        for (size_t k = 1; k <= n; ++k)
+            if ((b[i + k] & 0xc0) != 0x80)
+                return false;
+        i += n + 1;
+    }
+    return true;
+}
+
+std::optional<std::vector<ProtobufField>> DecodeProtobuf(const std::vector<uint8_t>& b, int maxDepth)
+{
+    std::vector<ProtobufField> out;
+    size_t i = 0;
+    while (i < b.size()) {
+        uint64_t key = 0;
+        if (!ReadVarint(b, i, key))
+            return std::nullopt;
+        ProtobufField f;
+        f.number = static_cast<uint32_t>(key >> 3);
+        f.wireType = static_cast<int>(key & 7);
+        if (f.number == 0 || (key >> 3) > 0x1fffffff)
+            return std::nullopt;
+        size_t n = 0;
+        if (f.wireType == 0) {
+            if (!ReadVarint(b, i, f.varint))
+                return std::nullopt;
+        } else if (f.wireType == 1) {
+            n = 8;
+        } else if (f.wireType == 5) {
+            n = 4;
+        } else if (f.wireType == 2) {
+            uint64_t len = 0;
+            if (!ReadVarint(b, i, len) || len > b.size())
+                return std::nullopt;
+            n = static_cast<size_t>(len);
+        } else {
+            return std::nullopt;
+        }
+        if (n > b.size() - i)
+            return std::nullopt;
+        f.bytes.assign(b.begin() + static_cast<std::ptrdiff_t>(i),
+                       b.begin() + static_cast<std::ptrdiff_t>(i + n));
+        i += n;
+        if (f.wireType == 2) {
+            if (IsPrintableText(f.bytes)) {
+                f.isText = true;
+            } else if (maxDepth > 0 && !f.bytes.empty()) {
+                if (auto inner = DecodeProtobuf(f.bytes, maxDepth - 1)) {
+                    f.isMessage = true;
+                    f.message = std::move(*inner);
+                    f.bytes.clear();
+                }
+            }
+        }
+        out.push_back(std::move(f));
+    }
+    return out;
+}
+
 } // namespace orbiscore

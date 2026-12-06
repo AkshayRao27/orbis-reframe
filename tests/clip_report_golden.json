@@ -1,0 +1,500 @@
+{
+  "maker_metadata": {
+    "family": "Insta360",
+    "metadata": {
+      "files": [
+        {
+          "file": "VID_20250927_144221_00_019.insv",
+          "trailer": {
+            "size": 170416,
+            "version": 3
+          },
+          "records": [
+            {
+              "id": "0x0000",
+              "type": 0,
+              "format": "binary",
+              "name": "offsets",
+              "size": 60
+            },
+            {
+              "id": "0x0101",
+              "type": 1,
+              "format": "protobuf",
+              "name": "metadata",
+              "size": 162
+            },
+            {
+              "id": "0x0300",
+              "type": 3,
+              "format": "binary",
+              "name": "gyro",
+              "size": 168000
+            },
+            {
+              "id": "0x0400",
+              "type": 4,
+              "format": "binary",
+              "name": "exposure",
+              "size": 1008
+            },
+            {
+              "id": "0x0700",
+              "type": 7,
+              "format": "binary",
+              "name": "GPS",
+              "size": 1060
+            },
+            {
+              "id": "0x1d00",
+              "type": 29,
+              "format": "binary",
+              "size": 18,
+              "first_bytes": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
+            }
+          ],
+          "metadata": [
+            {
+              "field": 1,
+              "serial": {
+                "length": 15,
+                "sha256": "87dd173b16700543"
+              }
+            },
+            {
+              "field": 2,
+              "text": "Insta360 X5"
+            },
+            {
+              "field": 3,
+              "text": "v1.5.6_build1"
+            },
+            {
+              "field": 7,
+              "varint": 20250927144221
+            },
+            {
+              "field": 11,
+              "masked": "a position"
+            },
+            {
+              "field": 24,
+              "varint": 10000000
+            },
+            {
+              "field": 26,
+              "message": [
+                {
+                  "field": 1,
+                  "varint": 20
+                },
+                {
+                  "field": 2,
+                  "varint": 0
+                },
+                {
+                  "field": 3,
+                  "text": "VID_20250927_144221_00_019.insv"
+                },
+                {
+                  "field": 4,
+                  "varint": 0
+                }
+              ]
+            },
+            {
+              "field": 48,
+              "double": 0.6
+            },
+            {
+              "field": 49,
+              "double": 56.8
+            }
+          ],
+          "telemetry": {
+            "first_frame_us": 10000000,
+            "gyro_timestamp_ms": 0.0,
+            "rolling_shutter_ms": 0.0,
+            "gamma_mode": "",
+            "capture_fps": 0.0,
+            "stored_fps": 0.0,
+            "timelapse_interval_ms": 0.0,
+            "time_map_offset_ms": 0.0,
+            "frame_times": 0,
+            "timelapse_orientations": 0,
+            "attitude_samples": 0,
+            "gps_records": 20,
+            "gps_fixes": 20,
+            "gps_rate_hz": 10.0,
+            "exposure": {
+              "records": 63,
+              "interval_us": {
+                "min": 40000.0,
+                "median": 40000.0,
+                "max": 40000.0
+              },
+              "exposure_ms": {
+                "min": 1.0,
+                "median": 1.0,
+                "max": 1.0
+              },
+              "first_record_before_first_frame_ms": 120.0
+            }
+          },
+          "file_group": {
+            "type": 20,
+            "index": 0,
+            "identify": "VID_20250927_144221_00_019.insv"
+          }
+        },
+        {
+          "file": "VID_20250927_144221_00_020.insv",
+          "trailer": {
+            "size": 142096,
+            "version": 3
+          },
+          "records": [
+            {
+              "id": "0x0000",
+              "type": 0,
+              "format": "binary",
+              "name": "offsets",
+              "size": 60
+            },
+            {
+              "id": "0x0101",
+              "type": 1,
+              "format": "protobuf",
+              "name": "metadata",
+              "size": 162
+            },
+            {
+              "id": "0x0300",
+              "type": 3,
+              "format": "binary",
+              "name": "gyro",
+              "size": 140000
+            },
+            {
+              "id": "0x0400",
+              "type": 4,
+              "format": "binary",
+              "name": "exposure",
+              "size": 688
+            },
+            {
+              "id": "0x0700",
+              "type": 7,
+              "format": "binary",
+              "name": "GPS",
+              "size": 1060
+            },
+            {
+              "id": "0x1d00",
+              "type": 29,
+              "format": "binary",
+              "size": 18,
+              "first_bytes": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
+            }
+          ],
+          "metadata": [
+            {
+              "field": 1,
+              "serial": {
+                "length": 15,
+                "sha256": "87dd173b16700543"
+              }
+            },
+            {
+              "field": 2,
+              "text": "Insta360 X5"
+            },
+            {
+              "field": 3,
+              "text": "v1.5.6_build1"
+            },
+            {
+              "field": 7,
+              "varint": 20250927144221
+            },
+            {
+              "field": 11,
+              "masked": "a position"
+            },
+            {
+              "field": 24,
+              "varint": 12000000
+            },
+            {
+              "field": 26,
+              "message": [
+                {
+                  "field": 1,
+                  "varint": 20
+                },
+                {
+                  "field": 2,
+                  "varint": 2
+                },
+                {
+                  "field": 3,
+                  "text": "VID_20250927_144221_00_019.insv"
+                },
+                {
+                  "field": 4,
+                  "varint": 0
+                }
+              ]
+            },
+            {
+              "field": 48,
+              "double": 0.6
+            },
+            {
+              "field": 49,
+              "double": 56.8
+            }
+          ],
+          "telemetry": {
+            "first_frame_us": 12000000,
+            "gyro_timestamp_ms": 0.0,
+            "rolling_shutter_ms": 0.0,
+            "gamma_mode": "",
+            "capture_fps": 0.0,
+            "stored_fps": 0.0,
+            "timelapse_interval_ms": 0.0,
+            "time_map_offset_ms": 0.0,
+            "frame_times": 0,
+            "timelapse_orientations": 0,
+            "attitude_samples": 0,
+            "gps_records": 20,
+            "gps_fixes": 20,
+            "gps_rate_hz": 10.0,
+            "exposure": {
+              "records": 43,
+              "interval_us": {
+                "min": 40000.0,
+                "median": 40000.0,
+                "max": 40000.0
+              },
+              "exposure_ms": {
+                "min": 1.0,
+                "median": 1.0,
+                "max": 1.0
+              },
+              "first_record_before_first_frame_ms": 120.0
+            }
+          },
+          "file_group": {
+            "type": 20,
+            "index": 2,
+            "identify": "VID_20250927_144221_00_019.insv"
+          }
+        }
+      ],
+      "joins": [
+        {
+          "from": "VID_20250927_144221_00_019.insv",
+          "to": "VID_20250927_144221_00_020.insv",
+          "first_frames_apart_s": 2.0,
+          "exposures_between_first_frames": 50,
+          "frames_in_earlier_part": 50,
+          "imu_overlap_s": 1.4989999999999999,
+          "imu_overlap_samples": {
+            "same_time_same_reading": 1500,
+            "same_time_other_reading": 0
+          }
+        }
+      ]
+    }
+  },
+  "reading": {
+    "reader": "Insta360",
+    "result": "read",
+    "clip": {
+      "maker": "Insta360",
+      "model": "Insta360 X5",
+      "firmware": "v1.5.6_build1",
+      "serial": {
+        "length": 15,
+        "sha256": "87dd173b16700543"
+      },
+      "untested_mode": "64 px a lens",
+      "projection": "dual fisheye",
+      "lens_size": "64x64",
+      "fps": 25.0,
+      "duration_ms": 3200,
+      "calibrated": false,
+      "lenses": [
+        {
+          "file": "VID_20250927_144221_00_019.insv",
+          "stream": 0,
+          "model": "MEI",
+          "pose": {
+            "mount": [
+              1.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "roll_zero_deg": 0.0
+          }
+        },
+        {
+          "file": "VID_20250927_144221_00_019.insv",
+          "stream": 1,
+          "model": "MEI",
+          "pose": {
+            "mount": [
+              1.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "roll_zero_deg": 0.0
+          }
+        }
+      ],
+      "mount_deg": {
+        "yaw": 180.0,
+        "pitch": 0.0,
+        "roll": 0.0
+      },
+      "model_lens_correction": {
+        "lens1_rot_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "lens1_centre": [
+          0.0,
+          0.0
+        ],
+        "radial_scale": 1.0
+      },
+      "parts": [
+        {
+          "file": "VID_20250927_144221_00_019.insv",
+          "start_us": 0,
+          "duration_us": 2000000
+        },
+        {
+          "file": "VID_20250927_144221_00_020.insv",
+          "start_us": 2000000,
+          "duration_us": 1200000
+        }
+      ],
+      "colour_profile": "",
+      "lens_profiles": {
+        "bare": {
+          "name": "bare",
+          "poly": [
+            0.0,
+            0.03159,
+            -8.415e-05,
+            2.201e-06,
+            -1.284e-08,
+            0.0
+          ],
+          "fov_deg": 200.0
+        },
+        "standard_guard": {
+          "name": "ProtectorS",
+          "poly": [
+            0.0,
+            0.0321906505,
+            -9.37245e-05,
+            2.5248e-06,
+            -1.5e-08,
+            0.0
+          ],
+          "fov_deg": 195.0
+        },
+        "premium_guard": {
+          "name": "ProtectorA",
+          "poly": [
+            0.0,
+            0.0321906505,
+            -9.37245e-05,
+            2.5248e-06,
+            -1.5e-08,
+            0.0
+          ],
+          "fov_deg": 195.0
+        }
+      },
+      "recorded_local": "2025-09-27T14:42:21",
+      "highlight_marks": 0,
+      "motion": {
+        "has_motion": true,
+        "imu_rate_hz": 1000.0,
+        "orientation_per_frame": false,
+        "heading": true,
+        "exposure_records": 106,
+        "rolling_shutter_ms": 0.0,
+        "capture_scale": 1.0,
+        "capture_fps": 0.0,
+        "timelapse_interval_s": 0.0
+      },
+      "gps": {
+        "records": 40,
+        "fixes": 40,
+        "rate_hz": 10.0,
+        "track_s": 4.0
+      }
+    },
+    "log": [
+      "[camera] VID_20250927_144221_00_019.insv: no Insta360 X5 mode at 64 px a lens in the table; its values taken from the measured modes, untested",
+      "[camera] no lens-guard profiles in VID_20250927_144221_00_019.insv; taking the Insta360 X5's",
+      "[camera] VID_20250927_144221_00_019.insv: a recording in 2 files, 3.200 s"
+    ]
+  },
+  "split_take": {
+    "parts": [
+      {
+        "file": "VID_20250927_144221_00_019.insv",
+        "start_us": 0,
+        "duration_us": 2000000,
+        "lenses": [
+          {
+            "lens": 0,
+            "frames": 50
+          },
+          {
+            "lens": 1,
+            "frames": 50
+          }
+        ]
+      },
+      {
+        "file": "VID_20250927_144221_00_020.insv",
+        "start_us": 2000000,
+        "duration_us": 1200000,
+        "gap_after_previous_us": 0,
+        "gap_after_previous_frames": 0.0,
+        "lenses": [
+          {
+            "lens": 0,
+            "frames": 30,
+            "coded_unlike_the_first_part": []
+          },
+          {
+            "lens": 1,
+            "frames": 30,
+            "coded_unlike_the_first_part": []
+          }
+        ]
+      }
+    ]
+  }
+}

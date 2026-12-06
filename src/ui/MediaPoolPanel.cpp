@@ -906,6 +906,15 @@ MediaPoolPanel::MediaPoolPanel(MediaPool *pool, QWidget *parent) : QWidget(paren
     m_showAction = new QAction(tr("Show in &file manager"), this);
     m_showAction->setObjectName(QStringLiteral("mediaShowInFileManagerAction"));
     connect(m_showAction, &QAction::triggered, this, &MediaPoolPanel::showInFileManager);
+    m_reportAction = new QAction(tr("Save clip &report…"), this);
+    m_reportAction->setObjectName(QStringLiteral("mediaClipReportAction"));
+    m_reportAction->setToolTip(tr("Describe the file and its metadata, without its pictures, "
+                                  "for a problem report"));
+    connect(m_reportAction, &QAction::triggered, this, [this] {
+        const QStringList paths = selectedPaths();
+        if (paths.size() == 1)
+            emit clipReportRequested(paths.first());
+    });
     m_removeAction = new QAction(theme::icon(QStringLiteral("x")), tr("&Remove from project"),
                                  this);
     m_removeAction->setObjectName(QStringLiteral("mediaRemoveAction"));
@@ -950,8 +959,9 @@ MediaPoolPanel::MediaPoolPanel(MediaPool *pool, QWidget *parent) : QWidget(paren
             &QAction::trigger);
     // The same actions on both views: context menu and keys (Shift+Delete)
     // follow whichever is shown.
-    const QList<QAction *> actions{m_addAction,     m_locateAction, m_showAction,   separator,
-                                   m_removeAction, fileSeparator,  m_trashAction, m_deleteAction};
+    const QList<QAction *> actions{m_addAction,     m_locateAction, m_showAction,
+                                   m_reportAction,  separator,      m_removeAction,
+                                   fileSeparator,   m_trashAction,  m_deleteAction};
     m_list->addActions(actions);
     m_list->setContextMenuPolicy(Qt::ActionsContextMenu);
     m_grid->addActions(actions);
@@ -1265,6 +1275,7 @@ void MediaPoolPanel::updateActions()
     const MediaItem *one = paths.size() == 1 ? m_pool->item(paths.first()) : nullptr;
     m_locateAction->setEnabled(one && one->missing);
     m_showAction->setEnabled(paths.size() == 1 && QFileInfo(paths.first()).absoluteDir().exists());
+    m_reportAction->setEnabled(one && !one->missing);
     m_removeAction->setEnabled(!paths.isEmpty() && !anyInUse);
     m_removeAction->setToolTip(anyInUse ? tr("Files used on the timeline can't be removed")
                                         : tr("Remove from the project's media. The files are "

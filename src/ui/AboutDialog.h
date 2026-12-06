@@ -10,3 +10,6 @@ class EquirectViewportWindow;
 // it.
 // `audioOutput` is the sound output's description (AudioPlayer).
 void showAboutDialog(QWidget *parent, EquirectViewportWindow *viewport, const QString &audioOutput);
+// The diagnostics block alone, a line each: what a clip report's header
+// carries too.
+QString aboutDiagnostics(EquirectViewportWindow *viewport, const QString &audioOutput);

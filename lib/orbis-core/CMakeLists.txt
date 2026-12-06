@@ -30,6 +30,12 @@ add_library(orbiscore_metadata STATIC
     # Boxes from an MP4's header, which both formats keep metadata in.
     orbis-core/media/Mp4Box.h
     orbis-core/media/Mp4Box.cpp
+    # Every box of an MP4, for a clip report of a file the app may not know.
+    orbis-core/media/Mp4BoxTree.h
+    orbis-core/media/Mp4BoxTree.cpp
+    # Warnings to stderr, and to whoever reads a file and wants them.
+    orbis-core/Log.h
+    orbis-core/Log.cpp
     # The lens-profile type the trailer's table is read into.
     orbis-core/stitch/LensProfile.h
     # The protobuf wire format, which Insta360's records and DJI's djmd

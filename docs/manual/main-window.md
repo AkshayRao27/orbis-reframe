@@ -97,6 +97,7 @@ that's on the timeline always shows. This too is remembered.
 | Remove a file from the project | Right-click it and choose **Remove from project**, or press `Delete`. The file itself isn't deleted. A file used on the timeline can't be removed. |
 | Remove a file from the disk | Right-click it and choose **Move to trash** (`Shift+Delete`) to move it to the trash, where you can put it back, or **Delete permanently** (`Ctrl+Shift+Delete`) to delete it for good. Both ask first; **Show details…** (`Alt+S`) in the confirmation lists the files. A clip made of several files loses all of them, and the camera's preview and other files beside it go with it. A file used on the timeline, or one that isn't on the disk, can't be removed. |
 | Find a file on disk | Right-click it and choose **Show in file manager**. |
+| Describe a file for a problem report | Right-click it and choose **Save clip report…**. See [Clip reports](media-information.md#clip-reports). |
 | Find a moved or renamed file | Double-click it (it's red, *File not found*), or right-click it and choose **Locate file…**, and pick where it is now. See [Projects and export](projects-and-export.md#where-the-clips-are). |
 
 Importing is part of the project, so **Edit ▸ Undo** takes it back like any

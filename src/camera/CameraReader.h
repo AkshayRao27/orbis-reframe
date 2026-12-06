@@ -4,6 +4,9 @@
 
 #include <orbis-core/media/FisheyeDemux.h> // orbiscore::InsvStreamInfo
 
+#include <nlohmann/json_fwd.hpp>
+
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -17,6 +20,9 @@ namespace camera {
 class CameraReader {
 public:
     virtual ~CameraReader() = default;
+
+    // The family, as a clip report names it ("Insta360").
+    virtual const char* name() const = 0;
 
     enum class Result {
         NotMine, // not this family's file: the next reader is asked
@@ -47,6 +53,32 @@ public:
     // from the lens pictures the file keeps (the ONE X2: a small stitch,
     // tens of ms). nullopt when it isn't this family's or has none.
     virtual std::optional<Thumbnail> readThumbnail(const std::string& path) const = 0;
+
+    // For a clip report (ClipReport.h): what the family's own metadata in
+    // `files` holds, decoded as far as it goes without knowing every field
+    // -- the record or key list, a schema-less dump of what isn't known --
+    // and what a split take's joins look like by it. `clip` is what read()
+    // made of the first file, null when it refused it. Positions, altitudes
+    // and the serial are left out or hashed here, by the family's own
+    // knowledge of where they are (ReportPrivacy).
+    virtual nlohmann::ordered_json report(const ClipMetadata* clip,
+                                  const std::vector<std::string>& files) const;
 };
+
+// Every camera family's reader, in the order they are asked.
+const std::vector<const CameraReader*>& CameraReaders();
+
+// A clip read afresh, past the cache, for a report on it: the reader that
+// took it (also when it refused the file) and the video streams it was
+// read with. `clip` is null when no reader read it: `error` says why, and
+// `unknownVideo` is set when it is a video no reader claims.
+struct ClipRead {
+    std::shared_ptr<const ClipMetadata> clip;
+    const CameraReader* reader = nullptr;
+    std::string error;
+    bool unknownVideo = false;
+    std::vector<orbiscore::InsvStreamInfo> streams;
+};
+ClipRead ReadClipFresh(const std::string& path);
 
 } // namespace camera

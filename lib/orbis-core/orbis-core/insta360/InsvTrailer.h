@@ -222,6 +222,23 @@ struct InsvThumbnail {
 };
 std::optional<InsvThumbnail> ReadInsvThumbnail(const std::string& file_path);
 
+// Every record of the trailer in the order the walk finds them (from the
+// file's end; the locator table included), with the footer's trailer size
+// and version:
+// what a clip report lists. Reads no payload but the locator table's.
+// nullopt when the file has no Insta360 trailer.
+struct InsvRecordInfo {
+    uint16_t id = 0;     // as ReadInsvRecord takes it: type << 8 | format
+    uint32_t size = 0;   // payload bytes
+    int64_t offset = 0;  // of the payload, from the file's start
+};
+struct InsvTrailerInfo {
+    uint32_t trailer_size = 0;
+    uint32_t version = 0;
+    std::vector<InsvRecordInfo> records;
+};
+std::optional<InsvTrailerInfo> ListInsvRecords(const std::string& file_path);
+
 // The payload of the trailer's record `id` (e.g. 0x500, the ONE X2's lens-1
 // first frame, docs/formats/insta360-one-x2.md §4), only that record read;
 // std::nullopt when the file has no trailer or no such record.

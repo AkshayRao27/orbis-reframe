@@ -4,6 +4,7 @@
 #include "GoproReader.h"
 #include "Insta360Reader.h"
 
+#include <orbis-core/Log.h>
 #include <orbis-core/media/LensDemuxer.h>
 
 #include <algorithm>
@@ -87,35 +88,72 @@ Cached lookup(const std::string& path, std::string* err, ReadFailure* why) {
             return it->second;
     }
 
+    ClipRead r = ReadClipFresh(path);
+    if (!r.clip) {
+        if (err)
+            *err = r.error;
+        if (why && r.unknownVideo)
+            *why = ReadFailure::NotCamera;
+        return {};
+    }
+    Cached c{mtime, size, std::move(r.clip), r.reader, {}};
+    // The folder, for a part of the recording that turns up or goes (a file
+    // added or removed changes the folder's time).
+    if (Stamp d{std::filesystem::path(path).parent_path().string(), {}, 0}; !d.path.empty()) {
+        std::error_code ec;
+        d.mtime = std::filesystem::last_write_time(d.path, ec);
+        if (!ec)
+            c.folder = std::move(d);
+    }
+    for (const Part& part : c.clip->parts)
+        for (const LensSource& l : part.lenses) {
+            Stamp o{l.path, {}, 0};
+            if (o.path != path &&
+                std::none_of(c.others.begin(), c.others.end(),
+                             [&](const Stamp& x) { return x.path == o.path; }) &&
+                stat(o.path, o.mtime, o.size))
+                c.others.push_back(std::move(o));
+        }
+    std::lock_guard<std::mutex> lk(g_mx);
+    g_cache[path] = c;
+    return c;
+}
+
+} // namespace
+
+const std::vector<const CameraReader*>& CameraReaders() {
+    return readers();
+}
+
+ClipRead ReadClipFresh(const std::string& path) {
+    ClipRead r;
     std::string e;
     orbiscore::LensDemuxer demux;
     if (!demux.open(
             path, [](const auto*, const auto*, auto*, std::string&) { return true; }, e)) {
-        if (err)
-            *err = "demux open failed: " + e;
-        return {};
+        r.error = "demux open failed: " + e;
+        return r;
     }
-    std::vector<orbiscore::InsvStreamInfo> streams;
     for (int i = 0; i < demux.lensCount(); ++i)
-        streams.push_back(demux.lens(i));
+        r.streams.push_back(demux.lens(i));
     demux.close();
 
     auto clip = std::make_shared<ClipMetadata>();
     clip->path = path;
-    const orbiscore::InsvStreamInfo& s0 = streams.front(); // open() fails without a video stream
+    const orbiscore::InsvStreamInfo& s0 = r.streams.front(); // open() fails without a video stream
     clip->lensWidth = s0.width;
     clip->lensHeight = s0.height;
     clip->fps = s0.fps;
     clip->durationMs = s0.durationMs;
-    for (const CameraReader* r : readers()) {
-        switch (r->read(streams, *clip, e)) {
+    for (const CameraReader* reader : readers()) {
+        switch (reader->read(r.streams, *clip, e)) {
         case CameraReader::Result::NotMine:
             continue;
         case CameraReader::Result::Failed:
-            if (err)
-                *err = e;
-            return {};
-        case CameraReader::Result::Read: {
+            r.reader = reader;
+            r.error = e;
+            return r;
+        case CameraReader::Result::Read:
             // A reader that knows no parts: the clip is one.
             if (clip->parts.empty()) {
                 Part one{path, {}, 0, s0.durationUs, {}};
@@ -123,39 +161,15 @@ Cached lookup(const std::string& path, std::string* err, ReadFailure* why) {
                     one.lenses.push_back(l.source);
                 clip->parts.push_back(std::move(one));
             }
-            Cached c{mtime, size, std::move(clip), r, {}};
-            // The folder, for a part of the recording that turns up or goes
-            // (a file added or removed changes the folder's time).
-            if (Stamp d{std::filesystem::path(path).parent_path().string(), {}, 0};
-                !d.path.empty()) {
-                std::error_code ec;
-                d.mtime = std::filesystem::last_write_time(d.path, ec);
-                if (!ec)
-                    c.folder = std::move(d);
-            }
-            for (const Part& part : c.clip->parts)
-                for (const LensSource& l : part.lenses) {
-                    Stamp o{l.path, {}, 0};
-                    if (o.path != path &&
-                        std::none_of(c.others.begin(), c.others.end(),
-                                     [&](const Stamp& x) { return x.path == o.path; }) &&
-                        stat(o.path, o.mtime, o.size))
-                        c.others.push_back(std::move(o));
-                }
-            std::lock_guard<std::mutex> lk(g_mx);
-            g_cache[path] = c;
-            return c;
-        }
+            r.reader = reader;
+            r.clip = std::move(clip);
+            return r;
         }
     }
-    if (err)
-        *err = "not a recognised 360 camera file";
-    if (why)
-        *why = ReadFailure::NotCamera;
-    return {};
+    r.error = "not a recognised 360 camera file";
+    r.unknownVideo = true;
+    return r;
 }
-
-} // namespace
 
 std::shared_ptr<const ClipMetadata> ReadClipMetadata(const std::string& path, std::string* err,
                                                      ReadFailure* why) {
@@ -276,14 +290,14 @@ ClipTelemetry ReadClipTelemetry(const std::string& path, const ReadProgress& pro
     const auto fit = orbiscore::AlignGpsByAcceleration(*out.gps, out.motion.forwardG,
                                                        out.motion.stepSec);
     if (!fit) {
-        std::fprintf(stderr, "[camera] GPS in %s: its speed doesn't match the IMU clearly; timed "
-                             "by the camera's clock alone\n",
-                     path.c_str());
+        orbiscore::Warn("[camera] GPS in %s: its speed doesn't match the IMU clearly; timed "
+                        "by the camera's clock alone\n",
+                        path.c_str());
         return out;
     }
-    std::fprintf(stderr, "[camera] GPS in %s lined up with the IMU: it ran %.2f s behind the video "
-                         "at the start, %.2f s at the end\n",
-                 path.c_str(), fit->shifts.front().second, fit->shifts.back().second);
+    orbiscore::Warn("[camera] GPS in %s lined up with the IMU: it ran %.2f s behind the video "
+                    "at the start, %.2f s at the end\n",
+                    path.c_str(), fit->shifts.front().second, fit->shifts.back().second);
     for (orbiscore::GpsFix& f : out.gps->fixes)
         f.timeMs = fit->videoMs(f.timeMs);
     return out;

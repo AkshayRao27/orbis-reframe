@@ -637,6 +637,13 @@ private:
     // (and others found with it) replaces the old path in the pool and on
     // the timeline.
     void locateMedia(const QString &path);
+    // A clip report on `paths` (ClipReportDialog); File > Clip report… asks
+    // for the files first.
+    void showClipReport(const QStringList &paths);
+    void chooseClipReportFiles();
+    // "Could not open / add clip" with `why`, offering a clip report on
+    // `path`.
+    void warnClipRefused(const QString &title, const QString &why, const QString &path);
     // Remove from file system, after asking: the pool items' files go to
     // the trash, or are deleted for good. A take loses all its files (its
     // companions, a split recording's parts, the camera's proxies, previews

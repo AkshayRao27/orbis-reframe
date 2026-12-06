@@ -17,7 +17,9 @@
 #include "SmokeTest.h"
 #include "Theme.h"
 
+#include "../camera/ClipReport.h"
 #include "../core/DataPaths.h"
+#include "../core/GpuChoice.h"
 #include "../core/Log.h"
 #include "../core/Version.h"
 #include "../export/ReframeFlatten.h"
@@ -30,9 +32,14 @@ extern "C" {
 #include <orbis-core/audio/VoiceIsolator.h>
 #endif
 
+#include <sys/utsname.h>
+
 #include <clocale>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <string>
+#include <vector>
 
 namespace {
 
@@ -88,6 +95,55 @@ void routeFfmpegLogToOrbisLog()
     });
 }
 
+// `--clip-report FILE... [-o report.json]`: the report on the take, to the
+// file or to stdout; the GPU list stands in for Help > About's diagnostics,
+// which need the window. 0 on success.
+int clipReportCommand(int argc, char *argv[], int at)
+{
+    std::vector<std::string> files;
+    std::string out;
+    for (int i = at + 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "-o") == 0 && i + 1 < argc)
+            out = argv[++i];
+        else
+            files.emplace_back(argv[i]);
+    }
+    if (files.empty()) {
+        std::fprintf(stderr, "Usage: orbis-reframe --clip-report FILE... [-o report.json]\n");
+        return 2;
+    }
+    std::vector<std::string> diag = {std::string("orbis-reframe ") + core::version::string()};
+    if (utsname u{}; uname(&u) == 0)
+        diag.push_back(std::string("System: ") + u.sysname + " " + u.release + " " + u.machine);
+    const core::GpuChoice &choice = core::gpuChoice();
+    if (choice.gpus.empty())
+        diag.push_back("GPU: none found (no Vulkan device)");
+    for (int i : choice.order) {
+        const core::GpuInfo &gpu = choice.gpus[static_cast<size_t>(i)];
+        diag.push_back(std::string(i == choice.bestIndex() ? "Decode and stitch on: " : "Also found: ") +
+                       core::describeGpu(gpu) + (i == choice.bestIndex()
+                                                     ? std::string(", Vulkan video decode: H.264 ") +
+                                                           (gpu.decodeH264 ? "yes" : "no") + ", H.265 " +
+                                                           (gpu.decodeH265 ? "yes" : "no")
+                                                     : std::string()));
+    }
+    diag.push_back("Made on the command line: no viewport, no encoders checked");
+    const camera::ClipReport report = camera::MakeClipReport(files, diag);
+    const std::string text = report.text();
+    if (out.empty()) {
+        std::fwrite(text.data(), 1, text.size(), stdout);
+        return 0;
+    }
+    std::ofstream f(out, std::ios::binary);
+    f << text;
+    if (!f) {
+        std::fprintf(stderr, "orbis-reframe: can't write %s\n", out.c_str());
+        return 1;
+    }
+    std::fprintf(stderr, "Clip report written to %s (%zu KB)\n", out.c_str(), (text.size() + 1023) / 1024);
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -101,13 +157,20 @@ int main(int argc, char *argv[])
         }
         if (std::strcmp(argv[i], "--help") == 0 || std::strcmp(argv[i], "-h") == 0) {
             std::printf("Usage: orbis-reframe [clip.insv | project.orp]\n"
+                        "       orbis-reframe --clip-report FILE... [-o report.json]\n"
                         "\n"
                         "Video editor for 360-degree camera footage.\n"
                         "\n"
-                        "  --version   print the version and exit\n"
-                        "  -h, --help  print this help and exit\n");
+                        "  --clip-report FILE...  write a clip report on FILE's recording (its\n"
+                        "                         files, metadata and what the app makes of it;\n"
+                        "                         no pictures, positions or folder names) to\n"
+                        "                         stdout, or to the file -o names\n"
+                        "  --version              print the version and exit\n"
+                        "  -h, --help             print this help and exit\n");
             return 0;
         }
+        if (std::strcmp(argv[i], "--clip-report") == 0)
+            return clipReportCommand(argc, argv, i);
     }
 
     // Wayland only, no X11/XWayland fallback. Setting this

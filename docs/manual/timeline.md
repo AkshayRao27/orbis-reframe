@@ -289,7 +289,8 @@ take loses all its files, the trash is the recovery path, and an undo does not
 bring a deleted file back. A file that another clip on the timeline still uses
 stays, and a notice names it. The clip menu has **Move to trash** and
 **Delete permanently** for the same actions. These entries are greyed out for
-a title, a gauge or a missing file.
+a title, a gauge or a missing file. Its **Save clip report…** describes the clip's
+files for a problem report (see [Clip reports](media-information.md#clip-reports)).
 
 ### The camera's sound
 

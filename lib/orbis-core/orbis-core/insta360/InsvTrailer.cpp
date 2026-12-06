@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 #include <orbis-core/insta360/InsvTrailer.h>
+#include <orbis-core/Log.h>
 
 #include <orbis-core/media/Mp4Box.h>
 #include <orbis-core/metadata/Gps.h> // orbiscore::AlignGpsBySpeed
@@ -68,13 +69,16 @@ double ReadFloatLE(const uint8_t* p) {
 //     sequential chain dead-ends at a run of empty 0x0 records after 0x200.
 //     The entry also gives the record's id and size, so no header is read.
 // The 0x0 directory record itself is consumed here, never handed to `visit`.
+// `seen`, when set, is told every record's id, size and payload offset,
+// read or not, the directory included.
 // `wanted`, when set, picks the record ids to read: the others are stepped
 // over without reading their payload (the IMU record of a long clip is
 // hundreds of MB).
 bool WalkTrailerRecords(
     std::istream& file, int64_t file_size,
     const std::function<bool(uint16_t, const std::vector<uint8_t>&, int64_t)>& visit,
-    const std::function<bool(uint16_t)>& wanted = {}) {
+    const std::function<bool(uint16_t)>& wanted = {},
+    const std::function<void(uint16_t, uint32_t, int64_t)>& seen = {}) {
     if (file_size < static_cast<int64_t>(kFooterLen)) return false;
 
     std::vector<uint8_t> footer(kFooterLen);
@@ -111,6 +115,7 @@ bool WalkTrailerRecords(
             if (!file) break;
         }
 
+        if (seen && !(id == 0x0 && len == 0)) seen(id, len, payload_off);
         if (id == 0x0 && len > 0 && !using_dir) {
             dir_table = std::move(payload); // record-locator table, not a data record
             using_dir = true;
@@ -603,9 +608,9 @@ std::optional<InsvHighlights> ReadInsvHighlights(const std::string& file_path, d
     if (!ok) return std::nullopt;
     if (firstFrameTicks == 0) {
         if (!marks.empty())
-            std::fprintf(stderr, "insv: %zu highlight marks in %s but no first-frame time "
-                                 "(field 24) to place them by; not used\n",
-                         marks.size(), file_path.c_str());
+            Warn("insv: %zu highlight marks in %s but no first-frame time "
+                 "(field 24) to place them by; not used\n",
+                 marks.size(), file_path.c_str());
         return out;
     }
     std::sort(marks.begin(), marks.end());
@@ -749,10 +754,10 @@ std::optional<InsvTelemetry> ReadInsvTelemetry(const std::string& file_path,
         if (meta.timelapse_interval_ms)
             out.timelapse_interval_ms = static_cast<double>(meta.timelapse_interval);
         else
-            std::fprintf(stderr, "insv: %s: timelapse interval %llu without field 59 (its "
-                                 "unit); not used\n",
-                         file_path.c_str(),
-                         static_cast<unsigned long long>(meta.timelapse_interval));
+            Warn("insv: %s: timelapse interval %llu without field 59 (its "
+                 "unit); not used\n",
+                 file_path.c_str(),
+                 static_cast<unsigned long long>(meta.timelapse_interval));
     }
     return out;
 }
@@ -828,6 +833,30 @@ std::optional<InsvThumbnail> ReadInsvThumbnail(const std::string& file_path) {
         },
         [](uint16_t id) { return id == 0x200; });
     return out;
+}
+
+std::optional<InsvTrailerInfo> ListInsvRecords(const std::string& file_path) {
+    std::ifstream file(file_path, std::ios::binary);
+    if (!file) return std::nullopt;
+    file.seekg(0, std::ios::end);
+    const int64_t file_size = static_cast<int64_t>(file.tellg());
+    InsvTrailerInfo info;
+    const bool ok = WalkTrailerRecords(
+        file, file_size, [](uint16_t, const std::vector<uint8_t>&, int64_t) { return true; },
+        [](uint16_t) { return false; },
+        [&](uint16_t id, uint32_t size, int64_t offset) {
+            info.records.push_back({id, size, offset});
+        });
+    if (!ok) return std::nullopt;
+    std::vector<uint8_t> footer(kFooterLen);
+    file.clear();
+    file.seekg(file_size - static_cast<int64_t>(kFooterLen), std::ios::beg);
+    file.read(reinterpret_cast<char*>(footer.data()), kFooterLen);
+    if (file) {
+        info.trailer_size = ReadU32LE(footer.data() + 38);
+        info.version = ReadU32LE(footer.data() + 42);
+    }
+    return info;
 }
 
 std::optional<std::vector<uint8_t>> ReadInsvRecord(const std::string& file_path, uint16_t id) {

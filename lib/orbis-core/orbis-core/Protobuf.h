@@ -42,6 +42,31 @@ std::vector<float> ProtobufFloats(const std::vector<uint8_t>& b, uint32_t f);
 std::optional<std::vector<uint8_t>> ProtobufMessage(const std::vector<uint8_t>& b,
                                                     std::initializer_list<uint32_t> path);
 
+// A message decoded without its schema, for showing what a file holds when
+// nothing says which field is what: each field with its number and wire
+// type; a length-delimited field that reads as printable text is kept as
+// text, else one that reads as a whole message is decoded as one, else it
+// stays bytes.
+struct ProtobufField {
+    uint32_t number = 0;
+    int wireType = 0;                   // 0 varint, 1 fixed64, 2 length-delimited, 5 fixed32
+    uint64_t varint = 0;                // wire type 0
+    std::vector<uint8_t> bytes;         // 1, 5 and 2 (the payload; empty for a message)
+    bool isText = false;                // 2: `bytes` is printable UTF-8
+    bool isMessage = false;             // 2: `message` holds its fields
+    std::vector<ProtobufField> message;
+};
+
+// The fields of `b`; nullopt unless all of `b` reads as fields (no
+// leftover bytes, no groups, no field number 0). Nested messages are tried
+// down to `maxDepth` levels.
+std::optional<std::vector<ProtobufField>> DecodeProtobuf(const std::vector<uint8_t>& b,
+                                                         int maxDepth = 12);
+
+// Whether `b` is text a person could read: valid UTF-8 without control
+// characters other than tab and newlines. Empty is not.
+bool IsPrintableText(const std::vector<uint8_t>& b);
+
 // A varint read as the signed int32 / int64 it encodes (two's complement).
 inline int64_t ProtobufSigned(uint64_t v)
 {

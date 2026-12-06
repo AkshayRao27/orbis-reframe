@@ -560,3 +560,8 @@ run on your computer, which video encoder export uses
 doesn't open at all, include the output of `orbis-reframe --version`, your
 distribution, and your graphics card and driver (`vulkaninfo --summary`)
 instead.
+
+If the problem is with a clip, for example one that won't open or a camera
+orbis-reframe doesn't know yet, attach a [clip
+report](media-information.md#clip-reports) too: it describes the clip's files
+without their pictures.

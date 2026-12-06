@@ -1191,6 +1191,11 @@ void TimelineWidget::contextMenuEvent(QContextMenuEvent *e)
         remove->setObjectName(QStringLiteral("clipRemoveAction"));
         menu.addSeparator();
         const bool files = selectionHasFiles();
+        QAction *report = menu.addAction(tr("Save clip &report…"));
+        report->setObjectName(QStringLiteral("clipReportAction"));
+        report->setEnabled(single && files);
+        report->setToolTip(tr("Describe the clip's files and metadata, without its pictures, "
+                              "for a problem report"));
         QAction *trash = menu.addAction(tr("Move to &trash"));
         trash->setObjectName(QStringLiteral("clipMoveToTrashAction"));
         trash->setEnabled(files);
@@ -1225,6 +1230,8 @@ void TimelineWidget::contextMenuEvent(QContextMenuEvent *e)
             emit clipMoved(r.clip.id, h.row + 1);
         else if (chosen == remove)
             emit clipsRemoveRequested(selectedMain, selectedTrack);
+        else if (chosen == report)
+            emit clipReportRequested(selectedMain, selectedTrack);
         else if (chosen == trash)
             emit clipsTrashRequested(selectedMain, selectedTrack);
         else if (chosen == wipe)
@@ -1300,6 +1307,11 @@ void TimelineWidget::contextMenuEvent(QContextMenuEvent *e)
         remove->setObjectName(QStringLiteral("clipRemoveAction"));
         menu.addSeparator();
         const bool files = selectionHasFiles();
+        QAction *report = menu.addAction(tr("Save clip &report…"));
+        report->setObjectName(QStringLiteral("clipReportAction"));
+        report->setEnabled(single && files);
+        report->setToolTip(tr("Describe the clip's files and metadata, without its pictures, "
+                              "for a problem report"));
         QAction *trash = menu.addAction(tr("Move to &trash"));
         trash->setObjectName(QStringLiteral("clipMoveToTrashAction"));
         trash->setEnabled(files);
@@ -1324,6 +1336,8 @@ void TimelineWidget::contextMenuEvent(QContextMenuEvent *e)
             emit overlayAudioRequested(clipId);
         else if (chosen == remove)
             emit clipsRemoveRequested(selectedMain, selectedTrack);
+        else if (chosen == report)
+            emit clipReportRequested(selectedMain, selectedTrack);
         else if (chosen == trash)
             emit clipsTrashRequested(selectedMain, selectedTrack);
         else if (chosen == wipe)

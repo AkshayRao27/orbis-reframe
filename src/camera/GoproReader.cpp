@@ -8,9 +8,12 @@
 #include "GoproReader.h"
 
 #include "ReaderUtil.h"
+#include "ReportUtil.h"
 
+#include <orbis-core/Log.h>
 #include <orbis-core/gopro/Gpmf.h>
 #include <orbis-core/media/LensDemuxer.h>
+#include <orbis-core/media/Mp4Box.h>
 #include <orbis-core/media/StillPicture.h>
 
 extern "C" {
@@ -63,7 +66,7 @@ std::string avError(int rc) {
 }
 
 void logUnread(const std::string& path, const char* what, const std::string& err) {
-    std::fprintf(stderr, "[camera] %s: can't read the %s: %s\n", path.c_str(), what, err.c_str());
+    orbiscore::Warn("[camera] %s: can't read the %s: %s\n", path.c_str(), what, err.c_str());
 }
 
 // The file's first `n` bytes, ""-short on a shorter file, empty on a read
@@ -211,6 +214,27 @@ struct GpmdFile {
         }
         return true;
     }
+    // The sensor track's first sample; false when there is none.
+    bool firstSample(Bytes& out) {
+        if (gpmd < 0)
+            return false;
+        for (unsigned i = 0; i < fmt->nb_streams; ++i)
+            fmt->streams[i]->discard =
+                static_cast<int>(i) == gpmd ? AVDISCARD_DEFAULT : AVDISCARD_ALL;
+        AVPacket* pkt = av_packet_alloc();
+        if (!pkt)
+            return false;
+        bool found = false;
+        while (!found && av_read_frame(fmt, pkt) >= 0) {
+            if (pkt->stream_index == gpmd && pkt->size > 0) {
+                out.assign(pkt->data, pkt->data + pkt->size);
+                found = true;
+            }
+            av_packet_unref(pkt);
+        }
+        av_packet_free(&pkt);
+        return found;
+    }
     // The camera clock (STMP, microseconds) at the start of the sensor
     // track's first sample: its CameraOrientation's, whose row 0 is video
     // frame 0, else its first stream's. False when there is none.
@@ -310,9 +334,9 @@ void findChapters(ClipMetadata& out, const orbiscore::InsvStreamInfo& s0, const 
             continue; // missing, or past the take's end: a later one is placed by its clock
         const std::string np = next.string();
         if (serialOf(np) != out.serial) {
-            std::fprintf(stderr, "[camera] %s is named like the next chapter of %s but isn't "
-                                 "from the same camera; the clip ends before it\n",
-                         np.c_str(), out.path.c_str());
+            orbiscore::Warn("[camera] %s is named like the next chapter of %s but isn't "
+                            "from the same camera; the clip ends before it\n",
+                            np.c_str(), out.path.c_str());
             break;
         }
         orbiscore::LensDemuxer demux;
@@ -321,9 +345,9 @@ void findChapters(ClipMetadata& out, const orbiscore::InsvStreamInfo& s0, const 
                         err) ||
             demux.lensCount() != 2 || demux.lens(0).width != s0.width ||
             demux.lens(0).height != s0.height || std::abs(demux.lens(0).fps - s0.fps) > 1e-3) {
-            std::fprintf(stderr, "[camera] %s continues %s but its video isn't like it%s%s; the "
-                                 "clip ends before it\n",
-                         np.c_str(), out.path.c_str(), err.empty() ? "" : ": ", err.c_str());
+            orbiscore::Warn("[camera] %s continues %s but its video isn't like it%s%s; the "
+                            "clip ends before it\n",
+                            np.c_str(), out.path.c_str(), err.empty() ? "" : ": ", err.c_str());
             break;
         }
         const int64_t durUs = demux.lens(0).durationUs;
@@ -332,9 +356,9 @@ void findChapters(ClipMetadata& out, const orbiscore::InsvStreamInfo& s0, const 
         {
             GpmdFile f;
             if (!f.open(np) || !f.firstStmp(stmp)) {
-                std::fprintf(stderr, "[camera] %s has no camera clock to place it by; the clip "
-                                     "ends before it\n",
-                             np.c_str());
+                orbiscore::Warn("[camera] %s has no camera clock to place it by; the clip "
+                                "ends before it\n",
+                                np.c_str());
                 break;
             }
         }
@@ -343,17 +367,17 @@ void findChapters(ClipMetadata& out, const orbiscore::InsvStreamInfo& s0, const 
         const int64_t onUs = stmp - prevStmp;
         const int64_t slackUs = 100000;
         if (onUs < prev.durationUs - slackUs) {
-            std::fprintf(stderr, "[camera] %s starts before %s ends (%.3f s on, not %.3f); the "
-                                 "clip ends before it\n",
-                         np.c_str(), prev.path.c_str(), onUs * 1e-6, prev.durationUs * 1e-6);
+            orbiscore::Warn("[camera] %s starts before %s ends (%.3f s on, not %.3f); the "
+                            "clip ends before it\n",
+                            np.c_str(), prev.path.c_str(), onUs * 1e-6, prev.durationUs * 1e-6);
             break;
         }
         if (onUs > prev.durationUs + slackUs && s0.fps > 0.0) {
             part.startUs = prev.startUs +
                            std::llround(std::round(onUs * 1e-6 * s0.fps) * 1e6 / s0.fps);
-            std::fprintf(stderr, "[camera] %s starts %.3f s after %s, not %.3f: a gap in the "
-                                 "clip\n",
-                         np.c_str(), onUs * 1e-6, prev.path.c_str(), prev.durationUs * 1e-6);
+            orbiscore::Warn("[camera] %s starts %.3f s after %s, not %.3f: a gap in the "
+                            "clip\n",
+                            np.c_str(), onUs * 1e-6, prev.path.c_str(), prev.durationUs * 1e-6);
         }
         out.parts.push_back(std::move(part));
         prevStmp = stmp;
@@ -372,8 +396,9 @@ void findChapters(ClipMetadata& out, const orbiscore::InsvStreamInfo& s0, const 
     if (out.parts.size() > 1) {
         const Part& last = out.parts.back();
         out.durationMs = (last.startUs + last.durationUs) / 1000;
-        std::fprintf(stderr, "[camera] %s: a take in %zu chapters, %.3f s\n", out.path.c_str(),
-                     out.parts.size(), static_cast<double>(last.startUs + last.durationUs) * 1e-6);
+        orbiscore::Warn("[camera] %s: a take in %zu chapters, %.3f s\n", out.path.c_str(),
+                        out.parts.size(),
+                        static_cast<double>(last.startUs + last.durationUs) * 1e-6);
     }
 }
 
@@ -630,14 +655,14 @@ CameraReader::Result GoproReader::read(const std::vector<orbiscore::InsvStreamIn
     if (!known && GoproModelMeasured(out.model)) {
         // A measured model at a strip size none of its rows has.
         out.untestedMode = StripSizeMode(out.lensWidth, out.lensHeight);
-        std::fprintf(stderr, "[camera] %s: no %s mode at %s in the table; its IMU axes and "
-                             "timing taken as the MAX's 5.6K, untested\n",
-                     out.path.c_str(), out.model.c_str(), out.untestedMode.c_str());
+        orbiscore::Warn("[camera] %s: no %s mode at %s in the table; its IMU axes and "
+                        "timing taken as the MAX's 5.6K, untested\n",
+                        out.path.c_str(), out.model.c_str(), out.untestedMode.c_str());
     } else if (!known) {
         out.untestedModel = true;
-        std::fprintf(stderr, "[camera] %s: no table entry for the %s; its IMU axes and timing "
-                             "taken as the MAX's 5.6K, untested\n",
-                     out.path.c_str(), out.model.c_str());
+        orbiscore::Warn("[camera] %s: no table entry for the %s; its IMU axes and timing "
+                        "taken as the MAX's 5.6K, untested\n",
+                        out.path.c_str(), out.model.c_str());
     }
 
     // Where the faces are: the file's own numbers (PMOD, in the global
@@ -649,21 +674,21 @@ CameraReader::Result GoproReader::read(const std::vector<orbiscore::InsvStreamIn
                            out.lensHeight)) {
         out.cubeLayout = *stated;
         if (known && !(mode.layout == *stated))
-            std::fprintf(stderr, "[camera] %s: the file's cube layout (PMOD) differs from the "
-                                 "table's for the %s; taking the file's\n",
-                         out.path.c_str(), mode.name);
+            orbiscore::Warn("[camera] %s: the file's cube layout (PMOD) differs from the "
+                            "table's for the %s; taking the file's\n",
+                            out.path.c_str(), mode.name);
     } else if (known) {
         out.cubeLayout = mode.layout;
-        std::fprintf(stderr, "[camera] %s: no usable PMOD; the cube layout from the table\n",
-                     out.path.c_str());
+        orbiscore::Warn("[camera] %s: no usable PMOD; the cube layout from the table\n",
+                        out.path.c_str());
     } else {
         orbiscore::EacLayout& l = out.cubeLayout;
         l.centre = out.lensHeight;
         l.side = (out.lensWidth - l.centre) / 2;
         l.overlap = 2 * (l.side - l.centre);
-        std::fprintf(stderr, "[camera] %s: no usable PMOD; the cube layout taken from the "
-                             "stream size as the 5.6K's relations, untested\n",
-                     out.path.c_str());
+        orbiscore::Warn("[camera] %s: no usable PMOD; the cube layout taken from the "
+                        "stream size as the 5.6K's relations, untested\n",
+                        out.path.c_str());
     }
 
     GpmdFile file;
@@ -896,8 +921,8 @@ std::optional<orbiscore::ImuTrack> GoproReader::readImu(const ClipMetadata& clip
         if (stopped)
             return std::nullopt;
         if (!track) {
-            std::fprintf(stderr, "[camera] no motion data in %s, chapter %zu of %s\n",
-                         part.path.c_str(), k + 1, clip.path.c_str());
+            orbiscore::Warn("[camera] no motion data in %s, chapter %zu of %s\n",
+                            part.path.c_str(), k + 1, clip.path.c_str());
             continue;
         }
         tracks.push_back({std::move(*track), static_cast<double>(part.startUs) * 1e-6,
@@ -931,8 +956,8 @@ std::optional<Thumbnail> GoproReader::readThumbnail(const std::string& path) con
     orbiscore::Image rgb;
     std::string err;
     if (!orbiscore::DecodeStillPicture(pic, "mjpeg", 1024, rgb, err)) {
-        std::fprintf(stderr, "[camera] the preview of %s doesn't decode: %s\n", path.c_str(),
-                     err.c_str());
+        orbiscore::Warn("[camera] the preview of %s doesn't decode: %s\n", path.c_str(),
+                        err.c_str());
         return std::nullopt;
     }
     // The .THM is the two fisheye circles side by side (704x352 on the MAX),
@@ -974,6 +999,81 @@ std::optional<std::string> GoproReader::clipFileFor(const std::string& path) con
         }
     }
     return std::nullopt;
+}
+
+} // namespace camera
+
+namespace camera {
+namespace {
+
+// A GPMF buffer's tags as a list: each with its type, size and count, and
+// its first values. GPS positions and the serial don't show.
+nlohmann::ordered_json gpmfJson(const Bytes& b, std::vector<std::string>& serials) {
+    using ojson = nlohmann::ordered_json;
+    ojson tags = ojson::array();
+    size_t listed = 0;
+    orbiscore::WalkGpmf(b.data(), b.size(), [&](const orbiscore::GpmfEvent& e) {
+        if (++listed > 400)
+            return false;
+        ojson t = {{"tag", std::string(e.tag)}, {"depth", e.depth}};
+        if (e.isStruct) {
+            tags.push_back(std::move(t));
+            return true;
+        }
+        t["type"] = std::string(1, e.type ? e.type : '0');
+        t["count"] = e.count;
+        t["bytes"] = e.payload.size();
+        const std::vector<uint8_t> v(e.payload.begin(), e.payload.end());
+        if (e.tag == "GPS5" || e.tag == "GPS9" || e.tag == "GPSA")
+            t["values"] = "left out: positions";
+        else if (e.tag == "CASN") {
+            const std::string sn(v.begin(), std::find(v.begin(), v.end(), uint8_t{0}));
+            serials.push_back(sn);
+            t["serial"] = report::SerialJson(sn);
+        } else if (e.type == 'c' || e.type == 'U' || e.type == 'F')
+            t["text"] = std::string(v.begin(), std::find(v.begin(), v.end(), uint8_t{0}));
+        else
+            t["first_bytes"] = report::Hex(v, 24);
+        tags.push_back(std::move(t));
+        return true;
+    });
+    if (listed > 400)
+        tags.push_back({{"more", "the rest left out"}});
+    return tags;
+}
+
+} // namespace
+
+nlohmann::ordered_json GoproReader::report(const ClipMetadata*,
+                                           const std::vector<std::string>& files) const {
+    using ojson = nlohmann::ordered_json;
+    std::vector<std::string> serials;
+    ojson perFile = ojson::array();
+    for (const std::string& f : files) {
+        ojson fj = {{"file", report::FileName(f)}};
+        const Bytes head = readHead(f, 65536);
+        if (const size_t mark = findMaker(head); mark != std::string::npos) {
+            fj["model"] = modelAfter(head, mark);
+            const std::string sn = printableBefore(head, mark);
+            if (!sn.empty()) {
+                serials.push_back(sn);
+                fj["serial"] = report::SerialJson(sn);
+            }
+        }
+        // The device's settings, in the header's udta GPMF box.
+        if (const auto udta = orbiscore::ReadMp4UserBox(f, "GPMF", 1 << 16))
+            fj["udta_gpmf"] = gpmfJson(*udta, serials);
+        GpmdFile mp4;
+        Bytes first;
+        if (!mp4.open(f) || mp4.gpmd < 0)
+            fj["gpmd"] = "no GPMF track";
+        else if (!mp4.firstSample(first))
+            fj["gpmd"] = "no samples";
+        else
+            fj["first_gpmd_sample"] = gpmfJson(first, serials);
+        perFile.push_back(std::move(fj));
+    }
+    return {{"files", std::move(perFile)}, {"serials", serials}};
 }
 
 } // namespace camera

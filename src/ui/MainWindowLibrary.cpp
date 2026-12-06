@@ -4,12 +4,17 @@
 
 #include "MainWindow.h"
 
+#include "AboutDialog.h"
+#include "AudioPlayer.h"
+#include "ClipReportDialog.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QMessageBox>
 #include <QPlatformSurfaceEvent>
+#include <QPushButton>
 #include <QShortcut>
 #include <QSplitter>
 #include <QStackedWidget>
@@ -62,9 +67,10 @@ void MainWindow::openClip(const QString &clipPath)
     stitch::ClipProbe probe;
     std::string probeErr;
     if (!m_clipBackend.probe(file.toStdString(), probe, probeErr)) {
-        QMessageBox::warning(this, tr("Could not open clip"),
-                             probeErr.empty() ? tr("Unrecognised file: %1").arg(clipPath)
-                                              : QString::fromStdString(probeErr));
+        warnClipRefused(tr("Could not open clip"),
+                        probeErr.empty() ? tr("Unrecognised file: %1").arg(clipPath)
+                                         : QString::fromStdString(probeErr),
+                        file);
         return;
     }
     // Into the pool as import would put it: another file of a take opens
@@ -340,4 +346,32 @@ void MainWindow::updateWindowTitle()
     const QString star =
         (m_project && m_project->modified()) ? QStringLiteral(" *") : QString();
     setWindowTitle(QStringLiteral("orbis-reframe — %1%2").arg(name, star));
+}
+
+void MainWindow::warnClipRefused(const QString &title, const QString &why, const QString &path)
+{
+    QMessageBox box(QMessageBox::Warning, title, why, QMessageBox::Close, this);
+    box.setInformativeText(tr("A clip report describes the file without its pictures; attached "
+                              "to an issue it helps find out why it doesn't open."));
+    QPushButton *report = box.addButton(tr("Make a clip &report…"), QMessageBox::ActionRole);
+    report->setObjectName(QStringLiteral("clipRefusedReportButton"));
+    box.exec();
+    if (box.clickedButton() == report)
+        showClipReport({path});
+}
+
+void MainWindow::chooseClipReportFiles()
+{
+    const QStringList paths = QFileDialog::getOpenFileNames(
+        this, tr("Clip report: choose the recording's files"), QString(),
+        tr("All files (*)"));
+    if (!paths.isEmpty())
+        showClipReport(paths);
+}
+
+void MainWindow::showClipReport(const QStringList &paths)
+{
+    showClipReportDialog(this, paths,
+                         aboutDiagnostics(m_viewport,
+                                          QString::fromStdString(m_audioPlayer->outputDescription())));
 }
