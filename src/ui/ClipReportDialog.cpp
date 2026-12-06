@@ -8,6 +8,7 @@
 #include <QCheckBox>
 #include <QClipboard>
 #include <QDialog>
+#include <QDesktopServices>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
@@ -26,6 +27,7 @@
 #include <QThread>
 #include <QTimer>
 #include <QTreeWidget>
+#include <QUrl>
 #include <QVBoxLayout>
 
 #include <atomic>
@@ -220,9 +222,18 @@ void showClipReportDialog(QWidget *parent, const QStringList &paths, const QStri
     save->setDefault(true);
     QPushButton *copy = buttons->addButton(QObject::tr("&Copy"), QDialogButtonBox::ActionRole);
     copy->setObjectName(QStringLiteral("clipReportCopy"));
+    // Where the report went, once it's saved: to attach it from there.
+    QPushButton *showFolder =
+        buttons->addButton(QObject::tr("Show in &file manager"), QDialogButtonBox::ActionRole);
+    showFolder->setObjectName(QStringLiteral("clipReportShowFolder"));
+    showFolder->hide();
+    QString savedTo;
     save->setEnabled(false);
     copy->setEnabled(false);
     layout->addWidget(buttons);
+    QObject::connect(showFolder, &QPushButton::clicked, &dlg, [&savedTo] {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(savedTo).absolutePath()));
+    });
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
 
     auto job = std::make_shared<Job>();
@@ -391,6 +402,8 @@ void showClipReportDialog(QWidget *parent, const QStringList &paths, const QStri
             status->setText(QObject::tr("Couldn't save %1: %2").arg(written.last(), why));
             return;
         }
+        savedTo = path;
+        showFolder->show();
         status->setText(
             job->report.pictures.empty()
                 ? QObject::tr("Saved to %1. Attach it to an "

@@ -169,8 +169,9 @@ Two more things can go into the report, if you tick them:
   files beside the report, named after it.
 
 **Save…** writes the report (and the pictures, if you added them) where you
-choose; **Copy** puts the report on the clipboard. Nothing is sent anywhere:
-you decide where the files go.
+choose; **Show in file manager** then opens that folder, so you can drag the
+files into the issue. **Copy** puts the report on the clipboard. Nothing is
+sent anywhere: you decide where the files go.
 
 From a terminal, `--measure` and `--pictures` do the same:
 `orbis-reframe --clip-report VID_….insv --measure --pictures -o report.json`.
