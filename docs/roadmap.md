@@ -19,35 +19,42 @@ The rules every change keeps are in [`architecture.md`](architecture.md).
 1. **Clip report** (*maintainer*): a file a camera's owner makes in the
    app and attaches to an issue, carrying what we otherwise learn from
    their clips, so support for a camera can start before any footage
-   changes hands. Not started.
-   - *Where.* **File ▸ Clip report…** for any file, including one the app
-     refuses to open; **Save clip report…** on a clip's menu; offered by the
-     message when a clip won't open; and `orbis-reframe --clip-report FILE…
-     [-o report.json]`, which needs no window or GPU. The app shows the
-     report before it is saved. Nothing is sent anywhere.
-   - *What, first (no pictures).* The take's files; the container (box
-     tree, every track, the codec headers in full); the camera's own
-     metadata, decoded without knowing its schema, so unknown fields show;
-     what the reader made of it (camera row, defaults taken because the
-     file didn't say, a refusal and why); IMU, exposure and GPS statistics;
-     and for a recording split over several files, how the parts compare
-     and whether frames and motion data continue across each join. The
-     metadata dump is one method per camera family on `CameraReader`; a
-     file no reader claims still gets the generic parts.
-   - *Then.* Our measurements as numbers: the seam fit, the clip's sync,
-     the image-against-gyro sweep and the IMU axis map (on a clip recorded
-     with the turns the manual asks for). Last, opt-in: the camera's
-     thumbnail and a few small frames, shown before saving.
-   - *Privacy by default.* No folder names, no GPS positions or altitude
-     (also values in unknown fields that look like coordinates), the
-     serial number hashed. Recording dates and times stay: the checks
-     across a split recording need them. The report says at its top what
-     it holds.
-   - *Format.* One pretty-printed JSON file with a format version, aimed
-     at well under 1 MB.
-   - *First,* on its own: when the app refuses a split recording's later
-     part, the message names what differs (codec, size, pixel format,
-     time base or codec header) with both values.
+   changes hands. Built ([the manual](manual/media-information.md#clip-reports)):
+   - **File ▸ Clip report…** for any file, also one the app refuses;
+     **Save clip report…** on a clip's menu in the timeline and the Media
+     tab; a button in the message when a clip won't open or be added; and
+     `orbis-reframe --clip-report FILE… [--measure] [--pictures] [-o
+     report.json]`, answered before Qt starts. The dialog shows the report
+     as sections before it is saved. Nothing is sent anywhere.
+   - One pretty-printed JSON file (`camera::MakeClipReport`, format 1),
+     50-400 KB on our clips: the app's diagnostics; the take's files; each
+     file's container (box tree, streams, codec headers, index statistics);
+     the camera family's own metadata decoded without its schema
+     (`CameraReader::report`: Insta360's trailer records and metadata,
+     DJI's djmd samples, GoPro's GPMF); what the reader made of the clip
+     and every warning it gave while reading (defaults taken, parts left
+     out, a refusal); IMU and GPS statistics; and for a split recording
+     how each part is coded against the first and whether frames and
+     motion data carry on across each join. A file no reader claims gets
+     its container, the bytes after its boxes and its data streams' first
+     packets.
+   - Opt-in: our measurements as numbers -- the seam fit, the lens colour,
+     the sync fine-tune and the IMU axis map measured from the picture
+     (`orbiscore::FitImuAxisMap`: the camera's turn between frames tracked
+     in low-res unstabilized frames, fitted against the integrated gyro
+     for the lag, the nearest signed axis permutation and the gyro's
+     scale) -- and pictures: the camera's preview, both lenses and the
+     stitched sphere at three times, shown before saving and saved beside
+     the report.
+   - Privacy: no folder names, no GPS positions or altitudes (also doubles
+     in unknown fields that look like a position), the serial replaced by
+     its length and a SHA-256 prefix; the report says so at its top.
+   - When the app refuses a split recording's later part, the message
+     names what differs with both values (`orbiscore::CompareLensStreams`).
+   - Left: the axis fit needs a clip with deliberate turns (a ride with
+     the rider in view gives no clear answer); the spectra of
+     `residual_stab --diagnose` stay in the tool; reports from real
+     owners will show what the sections miss.
 
 Everything else planned is under *Planned, not scheduled* below.
 

@@ -20,6 +20,7 @@
 #include <orbis-core/Log.h>
 #include <orbis-core/media/Mp4BoxTree.h>
 #include <orbis-core/Protobuf.h>
+#include <orbis-core/stab/AxisMapFit.h>
 #include <orbis-core/stab/Motion.h>
 #include <orbis-core/stitch/SeamAlignment.h>
 #include <orbis-core/stitch/SeamColourBlend.h>
@@ -4295,6 +4296,79 @@ void testLogCapture()
     CHECK((outer.lines() == std::vector<std::string>{"outer 1", "outer 3"}));
 }
 
+// The IMU axis map and lag from synthetic picture turns: the gyro turned
+// by a known map and shifted by a known lag; and a picture that turns with
+// none of the gyro's motion gives no fit.
+void testAxisMapFit()
+{
+    // BestRotation recovers a rotation from the vectors it moved.
+    {
+        const double ang = 0.7, c = std::cos(ang), s = std::sin(ang);
+        const double Rz[9] = {c, -s, 0, s, c, 0, 0, 0, 1};
+        const double vs[4][3] = {{1, 0, 0}, {0, 1, 0}, {0.3, 0.2, 0.9}, {-0.5, 0.4, 0.1}};
+        double S[9] = {};
+        for (const auto& a : vs) {
+            double b[3];
+            for (int r = 0; r < 3; ++r)
+                b[r] = Rz[3 * r] * a[0] + Rz[3 * r + 1] * a[1] + Rz[3 * r + 2] * a[2];
+            for (int r = 0; r < 3; ++r)
+                for (int k = 0; k < 3; ++k)
+                    S[3 * r + k] += a[r] * b[k];
+        }
+        double R[9];
+        orbiscore::BestRotation(S, R);
+        for (int i = 0; i < 9; ++i)
+            CHECK(near(R[i], Rz[i], 1e-9));
+    }
+    // A camera turning about all three axes in turn, the gyro at 1 kHz.
+    orbiscore::ImuTrack track;
+    const auto omega = [](double t, double w[3]) {
+        w[0] = 0.8 * std::sin(2.0 * t) * (std::fmod(t, 6.0) < 2.0 ? 1.0 : 0.2);
+        w[1] = 0.6 * std::sin(3.1 * t + 1.0) * (std::fmod(t, 6.0) >= 2.0 && std::fmod(t, 6.0) < 4.0 ? 1.0 : 0.2);
+        w[2] = 0.7 * std::sin(2.6 * t + 2.0) * (std::fmod(t, 6.0) >= 4.0 ? 1.0 : 0.2);
+    };
+    for (int i = 0; i < 13000; ++i) {
+        orbiscore::ImuSample s;
+        s.timestamp = 5000000 + uint64_t(i) * 1000;
+        omega(i * 1e-3, s.gyro);
+        track.samples.push_back(s);
+    }
+    track.offsetSec = 0.5; // video 0 is half a second into the track
+    // "z,-x,-y": sphere x = sensor z, y = -sensor x, z = -sensor y.
+    const auto toSphere = [](const double g[3], double out[3]) {
+        out[0] = g[2];
+        out[1] = -g[0];
+        out[2] = -g[1];
+    };
+    const double lagSec = 0.012; // the picture's motion shows 12 ms later on the gyro
+    std::vector<orbiscore::ImageTurn> turns;
+    for (int f = 0; f < 300; ++f) {
+        orbiscore::ImageTurn t;
+        t.t0 = f / 30.0;
+        t.t1 = (f + 1) / 30.0;
+        double g[3] = {0, 0, 0};
+        for (double x = t.t0; x < t.t1; x += 1e-4) {
+            double w[3];
+            omega(0.5 + x + lagSec, w);
+            for (int k = 0; k < 3; ++k)
+                g[k] += w[k] * 1e-4;
+        }
+        toSphere(g, t.rot);
+        turns.push_back(t);
+    }
+    const auto fit = orbiscore::FitImuAxisMap(track, turns);
+    CHECK(fit.ok && fit.axisMap == "z,-x,-y");
+    CHECK(near(fit.lagMs, 12.0, 1.01) && fit.explained > 0.99 && fit.offPermutationDeg < 1.0);
+    CHECK(near(fit.gyroScale, 1.0, 0.02));
+    // Mirrored in time (the picture's turns reversed): no map explains it.
+    std::vector<orbiscore::ImageTurn> wrong = turns;
+    for (size_t i = 0; i < wrong.size(); ++i)
+        for (int k = 0; k < 3; ++k)
+            wrong[i].rot[k] = turns[wrong.size() - 1 - i].rot[k];
+    CHECK(!orbiscore::FitImuAxisMap(track, wrong).ok);
+    CHECK(!orbiscore::FitImuAxisMap(track, {}).ok);
+}
+
 int main()
 {
     testExtendedCalibration();
@@ -4347,6 +4421,7 @@ int main()
     testMp4BoxTree();
     testSchemalessProtobuf();
     testLogCapture();
+    testAxisMapFit();
 
     if (g_failures == 0)
         std::printf("orbiscore_test: all checks passed\n");

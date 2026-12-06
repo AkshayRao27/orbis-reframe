@@ -74,6 +74,9 @@ add_library(orbiscore STATIC
     orbis-core/Image.h
     orbis-core/stab/Motion.h
     orbis-core/stab/Motion.cpp
+    # The IMU's axes and lag measured from a clip's picture.
+    orbis-core/stab/AxisMapFit.h
+    orbis-core/stab/AxisMapFit.cpp
     orbis-core/stitch/LensModel.h
     orbis-core/stitch/LensModel.cpp
     orbis-core/insta360/Calibration.h
@@ -234,6 +237,9 @@ if(ORBIS_OPENCV_HAS_FEATURES)
         orbis-core/stab/ResidualPanEstimator.cpp
         orbis-core/stab/SyncEstimator.h
         orbis-core/stab/SyncEstimator.cpp
+        # The camera's turn between frames, from the picture (FitImuAxisMap's input).
+        orbis-core/stab/ImageTurnTracker.h
+        orbis-core/stab/ImageTurnTracker.cpp
     )
     target_include_directories(orbiscore_optical PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} PRIVATE ${OpenCV_INCLUDE_DIRS})
     target_link_libraries(orbiscore_optical PUBLIC orbiscore

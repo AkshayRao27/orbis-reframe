@@ -8,6 +8,9 @@
 // rewrites it). Exit code is the failure count.
 #include "ClipReport.h"
 #include "ReportUtil.h"
+#ifdef ORBIS_REPORT_EXTRAS
+#include "ClipReportMeasure.h"
+#endif
 
 #include "support/TestMedia.h"
 #include "support/TestTrailer.h"
@@ -232,6 +235,35 @@ void testSplitTake(const std::filesystem::path& dir)
     CHECK(!holdsPrivate(text, dir.string()));
     CHECK(!holdsPosition(j));
     compareGolden(j);
+
+#ifdef ORBIS_REPORT_EXTRAS
+    // What the owner can add: pictures of both lenses at three times (this
+    // stand-in has no preview of its own), JPEGs named in the report; and
+    // the measurements, each with a result or why it has none.
+    {
+        camera::ClipReport more = camera::MakeClipReport({p1}, {});
+        CHECK(more.clipPath == p1);
+        reportx::AddPictures(more);
+        int lensPictures = 0;
+        for (const auto& pic : more.pictures) {
+            CHECK(pic.jpeg.size() > 100 && pic.jpeg[0] == 0xff && pic.jpeg[1] == 0xd8);
+            lensPictures += pic.name.rfind("lenses-", 0) == 0;
+        }
+        CHECK(lensPictures == 3);
+        CHECK(more.json["pictures"].size() == more.pictures.size());
+        reportx::AddMeasurements(more);
+        const ojson& ms = more.json["measurements"];
+        CHECK(ms.contains("seam") && ms.contains("lens_colour") && ms.contains("sync") &&
+              ms.contains("imu_axes"));
+        CHECK(ms["seam"]["ok"] == true || !ms["seam"]["why"].get<std::string>().empty());
+        CHECK(!holdsPrivate(more.text(), dir.string()));
+        // A file no reader read gets neither.
+        camera::ClipReport none = camera::MakeClipReport({(dir / "nothing.mp4").string()}, {});
+        reportx::AddPictures(none);
+        reportx::AddMeasurements(none);
+        CHECK(none.pictures.empty() && !none.json.contains("measurements"));
+    }
+#endif
 
     // Asked about through part 2: the whole take, from its first file, as
     // the app opens it; a file of no take is listed as such.

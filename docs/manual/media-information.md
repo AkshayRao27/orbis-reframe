@@ -131,6 +131,8 @@ To make one:
 The report on another file of a recording (a later part, a lens's own file,
 the camera's preview file) covers the whole recording.
 
+<img src="images/clip-report-dialog.jpg" width="700" alt="The Clip report dialog">
+
 The dialog reads the files, which takes a few seconds for a long recording,
 and then shows what the report holds as sections you can open:
 
@@ -144,14 +146,41 @@ and then shows what the report holds as sections you can open:
 | **Motion and GPS (statistics only)** | How many motion samples, how often and how evenly, their ranges; how many GPS fixes and how they were lined up with the video. |
 | **Split recording: how the parts compare** | For a recording in several files: whether every part is coded like the first, and whether frames and motion data carry on across each join. |
 
-**Save…** writes the report where you choose; **Copy** puts it on the
-clipboard. Nothing is sent anywhere: you decide where the file goes.
+Two more things can go into the report, if you tick them:
+
+- **Add measurements** adds what orbis-reframe measures on the clip itself,
+  as numbers: how far apart the two lenses' pictures are at the stitch seam
+  and the correction that brings them together, the colour difference
+  between the lenses, how closely the motion sensor's timing matches the
+  picture, and which way the motion sensor sits in the camera. It reads
+  frames from across the clip and takes a minute or two on the graphics
+  card. The motion sensor's axes can only be measured when the camera turns
+  in the clip: for a camera orbis-reframe doesn't know yet, film 20 to 30
+  seconds holding the camera still at first, then slowly turn it left and
+  right, tilt it forward and back, and roll it to each side, outdoors or
+  somewhere with plenty of detail, and make the report of that clip. On a
+  ride with you in the picture, the measurement usually says it found no
+  clear answer.
+- **Add pictures** adds the camera's own preview picture and, at a quarter,
+  half and three quarters of the clip, a small picture of both lenses as
+  recorded and one of the stitched sphere. They are shown in the dialog
+  before you save: they show what the camera saw, faces and number plates
+  included, so look at them before you share them. They're saved as `.jpg`
+  files beside the report, named after it.
+
+**Save…** writes the report (and the pictures, if you added them) where you
+choose; **Copy** puts the report on the clipboard. Nothing is sent anywhere:
+you decide where the files go.
+
+From a terminal, `--measure` and `--pictures` do the same:
+`orbis-reframe --clip-report VID_….insv --measure --pictures -o report.json`.
 
 **What a report leaves out.** No folder names (only the files' own names),
 no GPS positions or altitudes (also no value in an unknown field that looks
-like a position), and no pictures. The camera's serial number is replaced by
-its length and a short code made from it, which tells two reports from the
-same camera apart from those of another camera without the number itself.
+like a position), and no pictures unless you add them. The camera's serial
+number is replaced by its length and a short code made from it, which tells
+two reports from the same camera apart from those of another camera without
+the number itself.
 Because serial numbers are short, someone with the code could still find the
 number by trying them all. What stays: the file names and sizes, the camera
 model and firmware, the date and time of the recording (the checks across a

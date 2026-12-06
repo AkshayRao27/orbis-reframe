@@ -28,7 +28,7 @@ const char* const kClipReportPrivacy[] = {
     "time (the checks across a split recording need them), the camera's settings and "
     "calibration, and statistics of its motion and GPS data.",
     "Left out: folder names, GPS positions and altitudes (also any value in an unknown field "
-    "that looks like a position), and the pictures.",
+    "that looks like a position), and the pictures unless they are added.",
     "The serial number is replaced by its length and a hash, which tells reports of one camera "
     "apart from another's without the number. A short serial could be found again from the "
     "hash by trying every possible one.",
@@ -677,6 +677,8 @@ ClipReport MakeClipReport(const std::vector<std::string>& paths,
     const ClipMetadata* clip = read.clip.get();
     if (clip && !clip->serial.empty())
         r.serials.push_back(clip->serial);
+    if (clip)
+        r.clipPath = clipPath;
 
     json files = json::array();
     std::set<std::string> seen;

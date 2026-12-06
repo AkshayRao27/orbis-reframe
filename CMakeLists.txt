@@ -613,6 +613,8 @@ if(FFMPEG_FOUND)
         src/ui/AboutDialog.cpp
         src/ui/ClipReportDialog.h
         src/ui/ClipReportDialog.cpp
+        src/ui/ClipReportMeasure.h
+        src/ui/ClipReportMeasure.cpp
         src/ui/AboutDialog.h
         src/ui/UserManual.cpp
         src/ui/UserManual.h
@@ -796,7 +798,9 @@ if(FFMPEG_FOUND)
         # via orbiscore_optical, so optional: without it the app skips the
         # fine-tune.
         if(TARGET orbis-core::optical)
-            add_library(clip_sync STATIC src/stitch/ClipSync.h src/stitch/ClipSync.cpp)
+            add_library(clip_sync STATIC src/stitch/ClipSync.h src/stitch/ClipSync.cpp
+                # The IMU's axes measured from the picture (a clip report's).
+                src/stitch/ClipAxisMap.h src/stitch/ClipAxisMap.cpp)
             target_include_directories(clip_sync PUBLIC src/stitch)
             target_link_libraries(clip_sync PUBLIC stitch orbis-core::optical)
         endif()
@@ -1133,6 +1137,12 @@ if(TARGET camera AND TARGET test_media)
     target_link_libraries(clip_report_test PRIVATE camera test_media)
     target_include_directories(clip_report_test PRIVATE lib/orbis-core/tests src/camera)
     target_compile_definitions(clip_report_test PRIVATE ORBIS_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+    # With the app: the measurements and pictures a report can add.
+    if(TARGET orbis_app)
+        target_link_libraries(clip_report_test PRIVATE orbis_app)
+        target_include_directories(clip_report_test PRIVATE src/ui)
+        target_compile_definitions(clip_report_test PRIVATE ORBIS_REPORT_EXTRAS)
+    endif()
     add_test(NAME clip_report_test COMMAND clip_report_test)
 
     add_executable(camera_test tests/camera_test.cpp)

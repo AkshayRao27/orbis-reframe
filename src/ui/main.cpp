@@ -18,6 +18,7 @@
 #include "Theme.h"
 
 #include "../camera/ClipReport.h"
+#include "ClipReportMeasure.h"
 #include "../core/DataPaths.h"
 #include "../core/GpuChoice.h"
 #include "../core/Log.h"
@@ -102,14 +103,21 @@ int clipReportCommand(int argc, char *argv[], int at)
 {
     std::vector<std::string> files;
     std::string out;
+    bool measure = false, pictures = false;
     for (int i = at + 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "-o") == 0 && i + 1 < argc)
             out = argv[++i];
+        else if (std::strcmp(argv[i], "--measure") == 0)
+            measure = true;
+        else if (std::strcmp(argv[i], "--pictures") == 0)
+            pictures = true;
         else
             files.emplace_back(argv[i]);
     }
-    if (files.empty()) {
-        std::fprintf(stderr, "Usage: orbis-reframe --clip-report FILE... [-o report.json]\n");
+    if (files.empty() || (pictures && out.empty())) {
+        std::fprintf(stderr, "Usage: orbis-reframe --clip-report FILE... [--measure] "
+                             "[--pictures] [-o report.json]\n"
+                             "(--pictures writes them beside the report, so it needs -o)\n");
         return 2;
     }
     std::vector<std::string> diag = {std::string("orbis-reframe ") + core::version::string()};
@@ -128,7 +136,12 @@ int clipReportCommand(int argc, char *argv[], int at)
                                                      : std::string()));
     }
     diag.push_back("Made on the command line: no viewport, no encoders checked");
-    const camera::ClipReport report = camera::MakeClipReport(files, diag);
+    camera::ClipReport report = camera::MakeClipReport(files, diag);
+    const auto stage = [](const std::string &what) { std::fprintf(stderr, "%s\n", what.c_str()); };
+    if (measure)
+        reportx::AddMeasurements(report, nullptr, stage);
+    if (pictures)
+        reportx::AddPictures(report, nullptr, stage);
     const std::string text = report.text();
     if (out.empty()) {
         std::fwrite(text.data(), 1, text.size(), stdout);
@@ -141,6 +154,20 @@ int clipReportCommand(int argc, char *argv[], int at)
         return 1;
     }
     std::fprintf(stderr, "Clip report written to %s (%zu KB)\n", out.c_str(), (text.size() + 1023) / 1024);
+    // The pictures beside it, named after it.
+    std::string stem = out;
+    if (stem.size() > 5 && stem.compare(stem.size() - 5, 5, ".json") == 0)
+        stem.resize(stem.size() - 5);
+    for (const camera::ClipReport::Picture &p : report.pictures) {
+        const std::string name = stem + "-" + p.name;
+        std::ofstream pf(name, std::ios::binary);
+        pf.write(reinterpret_cast<const char *>(p.jpeg.data()), static_cast<std::streamsize>(p.jpeg.size()));
+        if (!pf) {
+            std::fprintf(stderr, "orbis-reframe: can't write %s\n", name.c_str());
+            return 1;
+        }
+        std::fprintf(stderr, "  %s\n", name.c_str());
+    }
     return 0;
 }
 
@@ -157,14 +184,16 @@ int main(int argc, char *argv[])
         }
         if (std::strcmp(argv[i], "--help") == 0 || std::strcmp(argv[i], "-h") == 0) {
             std::printf("Usage: orbis-reframe [clip.insv | project.orp]\n"
-                        "       orbis-reframe --clip-report FILE... [-o report.json]\n"
+                        "       orbis-reframe --clip-report FILE... [--measure] [--pictures] [-o report.json]\n"
                         "\n"
                         "Video editor for 360-degree camera footage.\n"
                         "\n"
                         "  --clip-report FILE...  write a clip report on FILE's recording (its\n"
                         "                         files, metadata and what the app makes of it;\n"
                         "                         no pictures, positions or folder names) to\n"
-                        "                         stdout, or to the file -o names\n"
+                        "                         stdout, or to the file -o names. --measure\n"
+                        "                         adds the app's measurements (uses the GPU),\n"
+                        "                         --pictures a few small frames beside it\n"
                         "  --version              print the version and exit\n"
                         "  -h, --help             print this help and exit\n");
             return 0;

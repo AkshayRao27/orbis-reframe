@@ -35,6 +35,19 @@ extern const char* const kClipReportPrivacy[];
 
 struct ClipReport {
     nlohmann::ordered_json json;
+    // The recording's clip file, when a reader read it: what later steps
+    // measure and take pictures of. Empty otherwise.
+    std::string clipPath;
+    // Pictures the owner asked for, saved beside the report as
+    // "<report name>-<name>"; the report's "pictures" section lists them.
+    struct Picture {
+        std::string name; // "thumbnail.jpg"
+        std::string what; // "the camera's own preview"
+        int width = 0;
+        int height = 0;
+        std::vector<uint8_t> jpeg;
+    };
+    std::vector<Picture> pictures;
     // Text that mustn't appear in the report: the serial numbers met and
     // the folders of the files. Sections added later (measurements) go
     // through scrub() too.
