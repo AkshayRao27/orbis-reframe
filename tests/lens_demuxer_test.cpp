@@ -10,11 +10,13 @@
 #include "GpuChoice.h" // core::gpuChoice
 #include <orbis-core/media/FisheyeDemux.h>
 #include <orbis-core/media/StillPicture.h>
+#include <orbis-core/media/StreamCompare.h>
 #include <orbis-core/media/VulkanVideoDecoder.h>
 #include "support/FfmpegFaults.h"
 #include "support/TestMedia.h"
 
 extern "C" {
+#include <libavformat/avformat.h>
 #include <libavutil/error.h>
 #include <libavutil/buffer.h>
 #include <libavutil/frame.h>
@@ -929,6 +931,69 @@ void testPhotoSeries(const std::string& dir)
         std::filesystem::remove(p);
 }
 
+// A split recording's later part coded unlike the first is refused, and the
+// error names what differs with both values; CompareLensStreams on its own
+// names a codec header that differs in one byte, or in size.
+void testPartCodedUnlike(const std::string& a, const std::string& b, const std::string& dir)
+{
+    std::printf("a later part coded unlike the first: the refusal names the field\n");
+    const std::string a2 = dir + "/unlike_lens0.mp4";
+    testmedia::VideoSpec spec;
+    spec.width = 48;
+    spec.height = 64;
+    spec.fps = kFps;
+    spec.frames = kFrames;
+    spec.luma = [](int frame, int, int) { return static_cast<uint8_t>(greyA(frame)); };
+    CHECK(testmedia::writeVideo(a2, spec));
+    const int64_t partUs = int64_t(kFrames) * 1000000 / kFps;
+    std::string err;
+    orbiscore::FisheyeDemux d;
+    if (d.open(std::vector<orbiscore::ClipPart>{{0, {{a, 0}, {b, 0}}}, {partUs, {{a2, 0}, {b, 0}}}},
+               err)) {
+        orbiscore::Image l0, l1;
+        while (d.readNextPair(l0, l1, nullptr, err)) {
+        }
+    }
+    CHECK(err.find("lens 0 isn't coded like the first part's: size 64x64 against 48x64") !=
+          std::string::npos);
+    CHECK(err.find("codec header") != std::string::npos); // the SPS holds the size
+
+    AVFormatContext* fa = nullptr;
+    AVFormatContext* fb = nullptr;
+    CHECK(avformat_open_input(&fa, a.c_str(), nullptr, nullptr) == 0);
+    CHECK(avformat_open_input(&fb, b.c_str(), nullptr, nullptr) == 0);
+    if (fa && fb) {
+        AVStream* sa = fa->streams[0];
+        AVStream* sb = fb->streams[0];
+        CHECK(orbiscore::CompareLensStreams(sa, sb).empty()); // the same encoder settings
+        AVCodecParameters* pb = sb->codecpar;
+        CHECK(pb->extradata_size > 10);
+        if (pb->extradata_size > 10) {
+            pb->extradata[7] ^= 0x01;
+            const auto one = orbiscore::CompareLensStreams(sa, sb);
+            CHECK(one.size() == 1 && one[0].field == "codec header");
+            char want[64];
+            std::snprintf(want, sizeof(want), "byte 7 of %d: 0x%02x", pb->extradata_size,
+                          sa->codecpar->extradata[7]);
+            CHECK(!one.empty() && one[0].first == want);
+            pb->extradata[7] ^= 0x01;
+            const int size = pb->extradata_size;
+            pb->extradata_size = size - 1;
+            const auto shorter = orbiscore::CompareLensStreams(sa, sb);
+            CHECK(orbiscore::DescribeDifferences(shorter) ==
+                  "codec header " + std::to_string(size) + " bytes against " + std::to_string(size - 1) +
+                      " bytes");
+            pb->extradata_size = size;
+        }
+        sb->time_base = AVRational{1, 1000};
+        const auto tb = orbiscore::CompareLensStreams(sa, sb);
+        CHECK(tb.size() == 1 && tb[0].field == "time base" && tb[0].other == "1/1000");
+    }
+    avformat_close_input(&fa);
+    avformat_close_input(&fb);
+    std::filesystem::remove(a2);
+}
+
 } // namespace
 
 int main()
@@ -954,6 +1019,7 @@ int main()
     testPairPictureBytes(a, b, dir.string());
     testMissingFrames(dir.string());
     testPhotoSeries(dir.string());
+    testPartCodedUnlike(a, b, dir.string());
     testFrameState();
     if (!g_failures)
         std::filesystem::remove_all(dir);

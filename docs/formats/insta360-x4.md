@@ -180,9 +180,11 @@ same chip powers the X4; the X5 adds two imaging chips).
   same codec header (`extradata`, the H.264 / H.265 parameter sets). Size
   and frame rate matched (the reader checks those before joining), so the
   difference is in the pixel format, the time base or -- most likely -- the
-  header. Our X5 split recording passes the same check (X5 §1). ❓ Which field differs: `ffprobe -show_streams` on both files will
-  say. If it is the header only, part 2 needs a decoder of its own rather
-  than a refusal.
+  header. Our X5 split recording passes the same check (X5 §1). ❓ Which field differs: the refusal now names it with both
+  values (the header: its size, or the first byte that differs), so the
+  next log says; so does `ffprobe -show_streams` on both files. If it is
+  the header only, part 2 needs a decoder of its own rather than a
+  refusal.
 - ❓ Nothing in the preview on the owner's machine even with the right GPU;
   the log shows only the part 2 refusal. ✅ A single-file X4 Air clip opens
   and stitches: the owner's `…_039` alone, and our own clips (below).

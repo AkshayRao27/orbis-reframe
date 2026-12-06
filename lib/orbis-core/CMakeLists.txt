@@ -114,6 +114,9 @@ if(FFMPEG_FOUND)
         # One picture from an elementary stream (a camera's preview frame).
         orbis-core/media/StillPicture.h
         orbis-core/media/StillPicture.cpp
+        # How two streams' coding differs (a split take's parts).
+        orbis-core/media/StreamCompare.h
+        orbis-core/media/StreamCompare.cpp
         # GPU-resident decode via FFmpeg's Vulkan hwaccel.
         orbis-core/media/VulkanVideoDecoder.h
         orbis-core/media/VulkanVideoDecoder.cpp

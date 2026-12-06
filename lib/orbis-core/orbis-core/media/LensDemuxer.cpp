@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 #include <orbis-core/media/LensDemuxer.h>
+#include <orbis-core/media/StreamCompare.h>
 
 #include <algorithm>
 #include <cmath>
@@ -310,10 +311,13 @@ private:
                 err = AvError("decoding", rc);
         }
         avformat_close_input(&fmt);
-        if (got && (frame->width != m_first->width || frame->height != m_first->height ||
-                    frame->format != m_first->format)) {
-            got = false;
-            err = "lens 0 isn't coded like the first part's";
+        if (got) {
+            const std::vector<StreamDifference> diffs =
+                ComparePicture(m_first->width, m_first->height, m_first->format, frame);
+            if (!diffs.empty()) {
+                got = false;
+                err = "lens 0 isn't coded like the first part's: " + DescribeDifferences(diffs);
+            }
         }
         if (!got) {
             av_frame_free(&frame);
@@ -627,17 +631,11 @@ bool LensDemuxer::openPart(Part& part, const DecoderSetup* setup, std::string& f
         } else {
             // The first part's decoders go on into this one: it must be
             // coded alike.
-            const AVStream* a = lensStream(static_cast<int>(l));
-            const AVStream* b = fmt->streams[streamIndex];
-            const AVCodecParameters* pa = a->codecpar;
-            const AVCodecParameters* pb = b->codecpar;
-            if (pa->codec_id != pb->codec_id || pa->width != pb->width ||
-                pa->height != pb->height || pa->format != pb->format ||
-                av_cmp_q(a->time_base, b->time_base) != 0 ||
-                pa->extradata_size != pb->extradata_size ||
-                (pa->extradata_size > 0 &&
-                 std::memcmp(pa->extradata, pb->extradata, pa->extradata_size) != 0)) {
-                err = "lens " + std::to_string(l) + " isn't coded like the first part's";
+            const std::vector<StreamDifference> diffs =
+                CompareLensStreams(lensStream(static_cast<int>(l)), fmt->streams[streamIndex]);
+            if (!diffs.empty()) {
+                err = "lens " + std::to_string(l) + " isn't coded like the first part's: " +
+                      DescribeDifferences(diffs);
                 return false;
             }
         }
