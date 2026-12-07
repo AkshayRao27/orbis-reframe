@@ -1,3 +1,44 @@
+## v0.12.0 (2026-12-07)
+
+### Feat
+
+- **ui**: the clip report dialog opens the folder it saved to
+- **core**: a clip report can add measurements and pictures
+- **core**: a clip report describes a recording without its pictures
+- **ui**: a 360 video's own stabilization and colour
+- **timeline**: Shift+click adds to the selection; only it looks selected
+- **timeline**: delete media files and select several clips
+- **stitch**: measure the 360 file previewed from the Media tab too
+- **stitch**: a file's stitch settings are its own, kept in the media pool
+- **timeline**: Ctrl+drag on a keyframe lane adds or takes out keyframes
+- **timeline**: pick a part of the timeline to export
+- **export**: export a window of the timeline
+- **stab**: read each file's motion data once, in the background
+- **timeline**: fast forward a clip at 4x, 8x or 16x
+
+### Fix
+
+- **build**: the AppImage bundles FFmpeg 9.1
+- **build**: the AppImage bundles FFmpeg 9.0.3
+- **core**: a split recording's refused part says what differs
+- **ui**: the Colour section shows the grade of the clip it edits
+- **timeline**: the button that picks the part to export is Export range
+- **audio**: a voice mode that can't run here is kept and said, not silently skipped
+- **export**: a 360 clip's file ending early never moves the clips after it
+- **privacy**: plate scans of media inside a project folder survive renaming it
+- **core**: the new stitcher's seam choices survive another stitcher being picked
+- **privacy**: a failing plate detector fails the scan, never reads as no plates
+- **ui**: removing a clip from the disk takes the camera's side files too
+- **ui**: a window size saved on a bigger screen comes back no bigger than the screen
+- **ui**: the editor's keys act only when the main window has the focus
+- **playback**: frames refused for their blur don't hold the clock
+- **playback**: the clock waits for a decoder that can't keep up
+- **insv**: a GoPro MAX chapter a packet short still counts as full
+
+### Refactor
+
+- **core**: group a clip's per-file stitch settings and measurements
+
 ## v0.11.0 (2026-11-29)
 
 ### Feat
