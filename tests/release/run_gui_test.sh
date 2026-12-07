@@ -4,7 +4,7 @@
 # smoke test on it (gpu_smoke.sh --sound: headless Sway, PipeWire with a null
 # sink, the app driven by gpu_smoke.steps -- play with a voice noise mode,
 # Track subject, Scan clip, export, save, quit). Writes to /work: install.txt
-# (install, ldd, --version), and the smoke test's results.txt, logs, viewport
+# (install, ldd, --version, the FFmpeg package version), and the smoke test's results.txt, logs, viewport
 # grabs, export and saved project; release_test.sh judges them on the host
 # (gpu_smoke.sh --check, which needs ffmpeg -- not installed here, so it
 # can't stand in for a library a package forgot).
@@ -36,5 +36,11 @@ else
 fi
 result ldd_missing "$(ldd "$bin" | grep -c 'not found')"
 result version "$("$app" --version 2>&1 | head -1)"
+# The FFmpeg the app runs with, by the package of the libavcodec it links:
+# the AppImage's export is compared with this one's knowing whether the two
+# FFmpeg versions match.
+lavc=$(ldd "$bin" | sed -n 's/^[[:space:]]*libavcodec\.so[^ ]* => \([^ ]*\) .*/\1/p' | head -1)
+lavc_pkg=$([[ -n $lavc ]] && dpkg -S "$(readlink -f "$lavc")" 2> /dev/null | head -1 | cut -d: -f1)
+result ffmpeg "$([[ -n $lavc_pkg ]] && dpkg-query -W -f '${Version}' "$lavc_pkg")"
 
 /opt/smoke/gpu_smoke.sh --sound --no-check "$(command -v "$app")" "$W"

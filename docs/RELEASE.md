@@ -256,8 +256,14 @@ It runs in Debian 13, Ubuntu 26.04, Fedora, Arch and openSUSE Tumbleweed
   `libGLX` come from the AppImage's fallback (the line says which).
 - **GUI test** in each: the same smoke test as for the packages, with the
   AppImage started as it is (extracted, as a container has no FUSE).
-- **The export** of each has the same video and audio streams as the Debian
-  Testing `.deb`'s: our FFmpeg against Debian's, the same NVENC encode.
+- **The export** of each against the Debian Testing `.deb`'s, our FFmpeg
+  against Debian's: the same video stream (the same NVENC encode). The audio
+  is FFmpeg's own AAC encode: the same stream when the AppImage bundles the
+  FFmpeg version Debian Testing has; with another version (our pin ahead of
+  or behind Debian's, e.g. after a security release) the same codec, rate,
+  channels and packets and a signal-to-distortion ratio of 40 dB at least
+  -- the line names both versions and the ratio. And the exports of all
+  five distributions are the same.
 
 Also check `Maintainer:` in `dpkg-deb --field dist/*/*.deb`
 (`CPACK_PACKAGE_CONTACT` in `cmake/Packaging.cmake`).

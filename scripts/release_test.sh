@@ -31,8 +31,11 @@
 #   3. The GUI test in each (tests/release/run_appimage_test.sh in the image
 #      from tests/release/Containerfile or Containerfile.<distro>): the same
 #      smoke test as for the packages.
-#   4. Each export's video and audio streams are the same as the Debian
-#      Testing .deb's (its release test of the same version, run first).
+#   4. Each export against the Debian Testing .deb's (its release test of
+#      the same version, run first): the same video stream; the same audio
+#      stream when the bundled FFmpeg is Debian's version, otherwise the same
+#      layout and close (signal-to-distortion); and the exports of all
+#      distributions the same.
 #
 # Needs podman and the NVIDIA Container Toolkit's CDI spec, with the GPU's
 # render node in it (docs/RELEASE.md, one-time setup). Results, logs and
@@ -206,20 +209,80 @@ if [[ ${#appimages[@]} -gt 0 ]]; then
         done < <(grep '^check_' "$work/results.txt" 2> /dev/null)
     done
 
-    # Our FFmpeg and Debian's, the same encoder and the same frames: the
-    # same streams (the container's metadata may differ).
+    # The export against the Debian Testing .deb's, our FFmpeg against
+    # Debian's (the container's metadata may differ):
+    # - The video is NVENC's encode of the same frames, whichever FFmpeg
+    #   muxes it: the same stream.
+    # - The audio is FFmpeg's own AAC encode. With the FFmpeg version Debian
+    #   Testing has, the same stream. With another one (our pin ahead of or
+    #   behind Debian's, as after a security release) a different encoder's
+    #   take on the same sound: the same codec, rate, channels and packets,
+    #   and close to it -- 9.0.3's AAC against 9.0.2's at 192 kbit/s measured
+    #   50.6 dB signal-to-distortion; a silent channel (0 dB), 1 dB of gain
+    #   (19) or a shift by one sample (29) measure well below the 40 asked
+    #   for.
+    # - The AppImage's exports are one binary's, so the same in every
+    #   distribution.
     echo "== export: the same as the Debian Testing .deb's"
-    ref="$REPO_ROOT/tmp/release-test/$version/debian-testing/deb/smoke.mp4"
-    hashes() { ffmpeg -v error -i "$1" -map 0 -c copy -f streamhash -hash sha256 - 2> /dev/null | sort; }
-    if [[ -s $ref ]]; then
-        want=$(hashes "$ref")
-        for d in "${distros[@]}"; do
-            got=$(hashes "$OUT/$d/smoke.mp4")
-            check "$d: export streams" "$([[ -n $got && $got == "$want" ]] && echo 1 || echo 0)" \
-                "$([[ $got == "$want" ]] && echo "video and audio identical" || echo "differ from debian-testing/deb/smoke.mp4")"
-        done
-    else
+    refdir="$REPO_ROOT/tmp/release-test/$version/debian-testing/deb"
+    ref="$refdir/smoke.mp4"
+    streamhash() { # FILE MAP
+        ffmpeg -v error -i "$1" -map "$2" -c copy -f streamhash -hash sha256 - 2> /dev/null | sort
+    }
+    audio_layout() {
+        ffprobe -v error -select_streams a -show_entries stream=codec_name,sample_rate,channels,nb_frames \
+            -of csv=p=0 "$1" 2> /dev/null
+    }
+    sdr() { # REF FILE: the worse channel's signal-to-distortion ratio in dB, "inf" when identical
+        ffmpeg -hide_banner -nostats -i "$1" -i "$2" -filter_complex '[0:a][1:a]asdr' -f null - 2>&1 \
+            | sed -n 's/.*SDR ch[0-9]*: \([^ ]*\) dB$/\1/p' | sort -g | head -1
+    }
+    upstream() { sed -E 's/^[0-9]+://; s/-[^-]*$//' <<< "$1"; } # 7:9.0.2-3+b1 -> 9.0.2
+    shopt -s nullglob
+    ffmpeg_src=("$DIST_DIR"/ffmpeg-*.tar.xz) # the bundled FFmpeg's source (package_appimage.sh)
+    shopt -u nullglob
+    ours=
+    [[ ${#ffmpeg_src[@]} -eq 1 ]] && { ours=$(basename "${ffmpeg_src[0]}" .tar.xz); ours=${ours#ffmpeg-}; }
+    debians=$(upstream "$(sed -n 's/^ffmpeg=//p' "$refdir/install.txt" 2> /dev/null | tail -1)")
+    if [[ ! -s $ref ]]; then
         check "export comparison" 0 "no ${ref#"$REPO_ROOT"/}: run release_test.sh for debian-testing first"
+    elif [[ -z $ours ]]; then
+        check "export comparison" 0 "no single ffmpeg-*.tar.xz in ${DIST_DIR#"$REPO_ROOT"/}: which FFmpeg is bundled?"
+    elif [[ -z $debians ]]; then
+        check "export comparison" 0 "${refdir#"$REPO_ROOT"/}/install.txt names no FFmpeg: run release_test.sh for debian-testing again"
+    else
+        want_video=$(streamhash "$ref" 0:v)
+        want_audio=$(streamhash "$ref" 0:a)
+        want_layout=$(audio_layout "$ref")
+        for d in "${distros[@]}"; do
+            got="$OUT/$d/smoke.mp4"
+            v=$(streamhash "$got" 0:v)
+            check "$d: export video" "$([[ -n $v && $v == "$want_video" ]] && echo 1 || echo 0)" \
+                "$([[ $v == "$want_video" ]] && echo identical || echo "differs from debian-testing/deb/smoke.mp4")"
+            if [[ $ours == "$debians" ]]; then
+                a=$(streamhash "$got" 0:a)
+                check "$d: export audio" "$([[ -n $a && $a == "$want_audio" ]] && echo 1 || echo 0)" \
+                    "$([[ $a == "$want_audio" ]] && echo identical || echo "differs") (FFmpeg $ours in both)"
+            else
+                layout=$(audio_layout "$got")
+                s=$(sdr "$ref" "$got")
+                close=0
+                [[ $s == inf ]] || { [[ -n $s ]] && awk -v s="$s" 'BEGIN { exit !(s >= 40) }'; } && close=1
+                ok=$([[ -n $layout && $layout == "$want_layout" && $close == 1 ]] && echo 1 || echo 0)
+                check "$d: export audio" "$ok" \
+                    "FFmpeg $ours against Debian's $debians: SDR ${s:-?} dB (40 at least)$([[ $layout == "$want_layout" ]] \
+                        || echo ", codec/rate/channels/packets $layout against $want_layout")"
+            fi
+        done
+    fi
+    if [[ ${#distros[@]} -gt 1 ]]; then
+        first=$(streamhash "$OUT/${distros[0]}/smoke.mp4" 0)
+        same=1
+        for d in "${distros[@]:1}"; do
+            [[ -n $first && $(streamhash "$OUT/$d/smoke.mp4" 0) == "$first" ]] || same=0
+        done
+        check "exports alike" "$same" \
+            "$([[ $same == 1 ]] && echo "identical in all ${#distros[@]} distributions" || echo "differ between distributions")"
     fi
     finish
     exit 0
