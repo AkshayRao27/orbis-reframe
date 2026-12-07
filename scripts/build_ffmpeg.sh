@@ -25,8 +25,8 @@
 # libvulkan-dev libva-dev libdrm-dev libffmpeg-nvenc-dev zlib1g-dev.
 set -euo pipefail
 
-FFMPEG_VERSION=9.0.3
-FFMPEG_SHA256=ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da
+FFMPEG_VERSION=9.1
+FFMPEG_SHA256=1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
 FFMPEG_KEY_FPR=FCF986EA15E6E293A5644F10B4322F04D67658D8
 URL="https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz"
 
