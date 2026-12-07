@@ -5,10 +5,10 @@ Update this file if the toolchain moves.
 
 - **OS**: Debian Testing, x86_64
 - **Compositor**: Sway (wlroots), Wayland-only session. GNOME/Mutter available as a secondary test target. No X11/XWayland.
-- **NVIDIA driver**: 595.112.07
+- **NVIDIA driver**: 620.85.02
 - **GPU**: NVIDIA GeForce RTX 5070
 - **CMake**: 4.3.4
-- **Compiler**: g++ 16.2.0 (Debian 16.2.0-3)
+- **Compiler**: g++ 16.2.0 (Debian 16.2.0-5)
 - **Qt**: 6.11.2 (apt: `qt6-base-dev`, `qt6-base-dev-tools`, `qt6-wayland`; `qt6-svg-plugins` draws the icons at run time, and `theme_test` needs it)
 - **Vulkan**: loader/instance 1.4.363 (apt: `libvulkan-dev`, `vulkan-tools`)
 - **Shader compiler**: `glslangValidator` (apt: `glslang-tools`)
