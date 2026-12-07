@@ -217,7 +217,7 @@ if [[ ${#appimages[@]} -gt 0 ]]; then
     #   Testing has, the same stream. With another one (our pin ahead of or
     #   behind Debian's, as after a security release) a different encoder's
     #   take on the same sound: the same codec, rate, channels and packets,
-    #   and close to it -- 9.0.3's AAC against 9.0.2's at 192 kbit/s measured
+    #   and close to it -- 9.0.3's AAC against 9.1's at 192 kbit/s measured
     #   50.6 dB signal-to-distortion; a silent channel (0 dB), 1 dB of gain
     #   (19) or a shift by one sample (29) measure well below the 40 asked
     #   for.
