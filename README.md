@@ -193,7 +193,10 @@ no closed-source dependencies.
 - Flat videos (from a phone or an action camera) on the video track too,
   mixed with 360° clips, shown whole with bars or filling the frame.
 - Transitions at cuts: crossfade or dip to black.
-- Per-clip playback speed (0.25–2×) with pitch-preserving audio time-stretch.
+- Per-clip playback speed (0.25–2×, or fast forward at 4×, 8× or 16×) with
+  pitch-preserving audio time-stretch.
+- Select several clips with a rectangle, `Ctrl`+click or `Shift`+click, and
+  remove them, if you like with their files from the disk.
 - Multiple tracks: any number of audio and video (overlay) tracks, which can
   be renamed, reordered, muted, zoomed and scrolled. Tracks keep to fixed
   groups, and a video track folds its sound tracks away under it.
@@ -251,6 +254,8 @@ no closed-source dependencies.
   and the haze a low sun lays over one lens is taken out along the seam.
 - Lens-guard profiles per clip, so clips filmed with and without lens
   guards mix in one project.
+- Stitch settings and measurements belong to the file: the same in its
+  Media tab preview and in every clip made from it.
 
 **Look and sound**
 - Per-clip colour grading: exposure, contrast, saturation, temperature. The
@@ -278,10 +283,10 @@ no closed-source dependencies.
   plate the scan missed; it's followed forwards and backwards from the box.
 
 **Output**
-- Flat reframed export of the whole timeline to H.264/H.265 on the GPU's
-  hardware encoder (NVENC on NVIDIA, VA-API or Vulkan video on AMD and
-  Intel), with the overlays, titles and gauges composited in and the audio
-  mixed.
+- Flat reframed export of the whole timeline, or a part of it picked on the
+  timeline (**Export range**), to H.264/H.265 on the GPU's hardware encoder
+  (NVENC on NVIDIA, VA-API or Vulkan video on AMD and Intel), with the
+  overlays, titles and gauges composited in and the audio mixed.
 - Project settings: aspect ratio (16:9, 9:16, 1:1, 4:3), resolution, frame
   rate and bit depth (8-bit, or 10-bit as H.265 Main 10). The viewport is
   letterboxed to the chosen aspect.
@@ -301,6 +306,10 @@ no closed-source dependencies.
   collapsible sections, a player bar under the video, and the timeline
   across the full window.
 - Three themes: Ember, Light and Neutral dark.
+- A **clip report** (File ▸ Clip report…, or `--clip-report` on the command
+  line) describes a recording for a problem report: its files, metadata,
+  what the app made of it and its telemetry, with optional measurements and
+  pictures.
 
 Planned: more 360° cameras as sample clips come in (Insta360 X4 and X3, DJI
 Osmo 360, GoPro MAX2), a second 360° clip as an inset, more effects, HDR
