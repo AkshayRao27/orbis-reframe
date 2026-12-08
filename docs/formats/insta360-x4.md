@@ -21,6 +21,9 @@ cameras are in this document; where they differ, it says which.
   `VID_…_00_…` / `LRV_…_01_…` naming as the X5 (X5 §1). Insta360's file
   format pages name the X6, X5, X4 Air and X4 as one-file cameras; the X3 is
   the last that wrote a file per lens.
+- ✅ X4: the trailer keeps each file's name on the card (X5 §5.1 field
+  26.3, e.g. `/DCIM/Camera01/VID_20261207_155144_00_259.insv`), so its
+  videos are named `VID_…_00_…` as the X5's, even on our renamed copies.
 - 📖 X4: recordings split every 29 min 59 s, as on the X5 (X5 §1).
 - ⚠️ X4 Air: splits too, presumably at the same length (Insta360's X4 Air
   pages don't say). The owner's take is two files, `VID_…_211023_00_038`
@@ -188,6 +191,23 @@ same chip powers the X4; the X5 adds two imaging chips).
   (and on the bare clip +0.5 % already takes the seam from 0.17 to
   0.47°). Two clips of one camera; the guards' own curve needs a chart
   clip with each guard.
+- ✅ **X4: the guard shows only in the picture.** Compared on the 5.7K 50
+  clips (bare, Vivid, Standard guard, Premium guard, Thermal Cover): the
+  metadata record (type 1) differs only in times, sizes, the file counter
+  and the colour profile, its unnamed fields included; the anchors record
+  (type 10) and the snapshots' header (type 22) are byte for byte the same;
+  the container's tags and stream parameters are the same. The camera's
+  own stitch doesn't follow the guard either: its thumbnail (record 2)
+  matches our bare-lens render of the first frame within -0.3 to +0.3 %
+  of image radius on all five (`thcmp.py`'s radial fit), where the guards
+  need about +1 %; on the X5 the thumbnail follows field 68 (X5 §5.4).
+  The X4 writes the X5's snapshots record (type 22, four 1664×832 NV12
+  fisheye frames, X5 §4.5, the same 8 306 836 bytes), and in them the
+  Standard and Premium guards show as a rainbow-coloured ring just inside
+  the image circle, which the bare clips don't have: a guard could be
+  recognised from the picture there, as planned for the X5. ❓ Whether the
+  X4's menu has a lens-guard setting, and whether setting it changes
+  field 68 from 6.
 - ✅ X4 Air IMU: ~1007 Hz, read with the X5's layouts; at rest the
   accelerometer reads 1.00 g on raw x, so the scaling is right whichever
   layout field 62 picks. Exposure (one sample per frame) and GPS records
