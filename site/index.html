@@ -139,6 +139,27 @@
   }
   .card p { margin: 0; font-size: 0.95rem; }
 
+  .table-scroll { overflow-x: auto; margin: 0 0 14px; }
+  table.cameras { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+  .cameras th, .cameras td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .cameras th { font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .cameras td:first-child { white-space: nowrap; font-weight: 600; }
+  .cameras td.modes { white-space: nowrap; color: var(--muted); }
+  .cameras .maker { display: block; font-weight: 400; font-size: 0.85rem; color: var(--muted); }
+  .badge {
+    display: inline-block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    border-radius: 999px;
+    padding: 1px 10px;
+    white-space: nowrap;
+    border: 1px solid var(--accent);
+    color: var(--accent);
+  }
+  .badge.full { background: var(--accent); color: var(--bg); }
+  .badge.next { border-style: dashed; }
+  .badge.planned { border-color: var(--line); color: var(--muted); }
+
   .sources li { margin: 10px 0; }
   .shot { padding: 36px 0 8px; }
   .shot a { display: block; }
@@ -163,7 +184,7 @@
 
 <header class="hero">
   <div class="wrap">
-    <span class="eyebrow">Linux · 360° video · Insta360 X5, X6, X4 Air, ONE X2 · Antigravity A1 · DJI Avata 360 · GoPro MAX</span>
+    <span class="eyebrow">Linux · 360° video · Insta360 · DJI · GoPro</span>
     <h1>orbis-reframe</h1>
     <p class="tagline">The 360° camera video editor for Linux</p>
     <ul class="actions">
@@ -176,9 +197,7 @@
     <p class="lede">A native Linux video editor for <strong>360° camera footage</strong>:
       stitching, gyro stabilization and, above all, <strong>reframing</strong>. You steer a
       virtual camera through the sphere over time and get a normal flat video out of a
-      360° recording. It opens Insta360 <code>.insv</code> clips directly: the X5 fully, the X6,
-      X4 Air, ONE X2 and the Antigravity A1 drone experimentally; and the DJI Avata 360 drone's
-      <code>.OSV</code> clips and the GoPro MAX's <code>.360</code> clips experimentally too.</p>
+      360° recording.</p>
     <ul class="tags">
       <li>Qt 6</li><li>Vulkan</li><li>FFmpeg + hardware encode</li><li>Wayland</li><li>No closed-source dependencies</li>
     </ul>
@@ -206,29 +225,113 @@
   <section>
     <div class="wrap">
       <h2>Status: “works on my computer”</h2>
-      <p>A work in progress, built and tested on one machine: Debian Testing, an NVIDIA RTX 5070,
-        Wayland and Sway, with the other packages tested in containers on it. AMD and Intel GPUs are supported best-effort: a contributor has run it on
-        an AMD Radeon; Intel hasn't been tried. The <a href="https://github.com/Schabo/orbis-reframe/releases">releases</a> are a <code>.deb</code> and a
+      <p>A work in progress, built and tested on Debian Testing, an NVIDIA RTX 5070,
+        Wayland and Sway, with the other packages tested in containers on it. AMD and Intel GPUs are supported best-effort. <br>
+        The <a href="https://github.com/Schabo/orbis-reframe/releases">releases</a> are a <code>.deb</code> and a
         tarball each for Debian Testing, Debian 13 and Ubuntu 26.04 LTS, and an AppImage for
         other distributions with glibc 2.39 or newer (Fedora, Arch, openSUSE Tumbleweed, ...); other setups that meet the
-        requirements should work but haven't been tried. Found a problem? <a href="https://github.com/Schabo/orbis-reframe/issues">Report it on GitHub</a>.
+        requirements should.<br>
+        Found a problem? <a href="https://github.com/Schabo/orbis-reframe/issues">Report it on GitHub</a>.<br>
         Questions, or want to talk? Join the <a href="https://discord.gg/zDXUDd5Te">Discord server</a>.</p>
-      <p>The <strong>X5</strong> is the camera it's built and tested on, and fully supported: every
-        capture mode tried so far, I-Log through the camera maker's LUT, stabilization, lens guards
-        and GPS. The <strong>X6</strong>,
-        <strong>X4 Air</strong> (8K, 6K, 4K), <strong>ONE X2</strong> (5.7K), <strong>Antigravity A1</strong> (8K, 5.2K, 4K 100),
-        <strong>DJI Avata 360</strong> (D-Log M through DJI's LUT) and <strong>GoPro MAX</strong> (5.6K) are experimental:
-        their clips open, stitch and export, tried on a contributor's or a few test clips;
-        the <a href="https://github.com/Schabo/orbis-reframe#status-works-on-my-computer">README</a>
-        says what's still unchecked on each. Have another 360 camera? Support for other Insta360,
-        DJI and GoPro cameras needs real footage to build on:
-        <a href="formats/#sample-clips-wanted">sample
-        clips wanted</a>.</p>
       <div class="note">
         <p><strong>AI disclaimer:</strong> most of the code in this project was written with AI, using
           <a href="https://claude.com/claude-code">Claude Code</a> with Claude Opus 5.5. The design,
           direction and testing on real footage are human.</p>
       </div>
+    </div>
+  </section>
+
+  <section id="cameras">
+    <div class="wrap">
+      <h2>Supported cameras</h2>
+      <p>The <strong>X5</strong> is fully supported: the camera orbis-reframe is built and tested
+        on. The others are <a href="formats/#when-a-camera-is-supported"><strong>experimental</strong></a>:
+        their clips open, stitch, stabilize and export, tried on a contributor's or a few test
+        clips, but some of the checks a supported camera passes are still open. The
+        <a href="https://github.com/Schabo/orbis-reframe#status-works-on-my-computer">README</a>
+        says which on each.</p>
+      <div class="table-scroll">
+        <table class="cameras">
+          <thead>
+            <tr><th>Camera</th><th>Support</th><th>Modes</th><th>Notes</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>X6<span class="maker">Insta360</span></td>
+              <td><span class="badge">Experimental</span></td>
+              <td class="modes">8K, 6K, 4K</td>
+              <td>10-bit, I-Log and Dolby Vision (HLG) through LUTs. Lens guards unchecked.</td>
+            </tr>
+            <tr>
+              <td>X5<span class="maker">Insta360</span></td>
+              <td><span class="badge full">Full</span></td>
+              <td class="modes">8K, 5.7K, 4K 120</td>
+              <td>Every capture mode tried so far, I-Log through the camera maker's LUT, lens guards,
+                GPS from a connected GPS remote.</td>
+            </tr>
+            <tr>
+              <td>X4 Air<span class="maker">Insta360</span></td>
+              <td><span class="badge">Experimental</span></td>
+              <td class="modes">8K, 6K, 4K</td>
+              <td>Plays from the camera's preview file.</td>
+            </tr>
+            <tr>
+              <td>X4<span class="maker">Insta360</span></td>
+              <td><span class="badge next">Next release</span></td>
+              <td class="modes">8K, 5.7K, 4K 100</td>
+              <td>Experimental from the next release: every 360 mode. The files don't record lens
+                guards, so clips stitch as bare lenses.</td>
+            </tr>
+            <tr>
+              <td>ONE X2<span class="maker">Insta360</span></td>
+              <td><span class="badge">Experimental</span></td>
+              <td class="modes">5.7K</td>
+              <td>One file per lens, opened from either. Horizon lock can leave the horizon tilted on
+                some clips.</td>
+            </tr>
+            <tr>
+              <td>A1<span class="maker">Antigravity (drone)</span></td>
+              <td><span class="badge">Experimental</span></td>
+              <td class="modes">8K, 5.2K, 4K 100</td>
+              <td>Leveled by the drone's own flight controller; GPS for titles and gauges. Photos
+                don't open yet.</td>
+            </tr>
+            <tr>
+              <td>Avata 360<span class="maker">DJI (drone)</span></td>
+              <td><span class="badge">Experimental</span></td>
+              <td class="modes">100 fps</td>
+              <td><code>.OSV</code> clips, D-Log M through DJI's LUT, stabilized from the drone's own
+                attitude record; GPS for titles and gauges. Chart lens calibration doesn't work on its clips.</td>
+            </tr>
+            <tr>
+              <td>MAX<span class="maker">GoPro</span></td>
+              <td><span class="badge">Experimental</span></td>
+              <td class="modes">5.6K</td>
+              <td><code>.360</code> clips, stitched by the camera; chapters open as one clip. GPS and
+                photos not read yet.</td>
+            </tr>
+            <tr>
+              <td>X3<span class="maker">Insta360</span></td>
+              <td><span class="badge planned">Planned</span></td>
+              <td class="modes"></td>
+              <td rowspan="3">Needs sample clips to build on.</td>
+            </tr>
+            <tr>
+              <td>Osmo 360<span class="maker">DJI</span></td>
+              <td><span class="badge planned">Planned</span></td>
+              <td class="modes"></td>
+            </tr>
+            <tr>
+              <td>MAX2<span class="maker">GoPro</span></td>
+              <td><span class="badge planned">Planned</span></td>
+              <td class="modes"></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Have another 360 camera? Support for it needs real footage to build on:
+        <a href="formats/#sample-clips-wanted">sample clips wanted</a>. What each camera's files
+        hold is in the <a href="formats/">camera formats</a> notes.</p>
     </div>
   </section>
 
@@ -314,8 +417,8 @@
         each file before it goes on the timeline, picture in picture, titles, colour grading with LUTs for log and HDR
         footage, <strong>effects</strong> (sharpen, a vignette, film grain and colour looks), undo and autosave, and a <strong>clip report</strong> that describes a recording for a bug report. Everything is in the
         <a href="manual/">user manual</a>.</p>
-      <p style="margin-top:20px"><strong>Planned:</strong> more 360° cameras as sample clips come
-        in (Insta360 X4 and X3, DJI Osmo 360, GoPro MAX2), a second 360° clip as an inset, more
+      <p style="margin-top:20px"><strong>Planned:</strong> <a href="#cameras">more 360° cameras</a>
+        as sample clips come in, a second 360° clip as an inset, more
         effects, HDR export and video noise removal. Further out: face and object blur. The
         <a href="https://github.com/Schabo/orbis-reframe/blob/main/docs/roadmap.md">roadmap</a> has
         the details.</p>
@@ -331,9 +434,8 @@
         two lenses or read the camera's motion data. orbis-reframe does both and exports a normal
         flat video.</p>
       <h3>Which cameras work?</h3>
-      <p>The Insta360 X5 fully; the Insta360 X6, X4 Air and ONE X2, the Antigravity A1 drone, the
-        DJI Avata 360 drone and the GoPro MAX experimentally. More 360° cameras follow as sample clips come in: Insta360 X4 and X3,
-        DJI Osmo 360 and GoPro MAX2 are planned.</p>
+      <p>Insta360, Antigravity, DJI and GoPro 360° cameras: see
+        <a href="#cameras">Supported cameras</a> for which models and how far each is supported.</p>
       <h3>How do I open Insta360 <code>.insv</code> files on Linux?</h3>
       <p>Open the clip in orbis-reframe; it reads <code>.insv</code> files straight from the
         camera's card, both lenses and the motion and GPS data, without converting them first.</p>
@@ -353,9 +455,7 @@
   <section>
     <div class="wrap">
       <h2>Sources and thanks</h2>
-      <p>Everything about the cameras' file formats (Insta360 X5, X6, X4 Air, ONE X2, Antigravity A1,
-        DJI Avata 360, GoPro MAX) was
-        learned from <strong>interoperability documentation, published research and camera-produced
+      <p>Everything about the cameras' file formats was learned from <strong>interoperability documentation, published research and camera-produced
         files</strong>. No vendor's SDK or software was ever disassembled. The project's format notes mark every fact with where it came from and
         how well it's verified. We're grateful to these projects and people:</p>
       <ul class="sources">
@@ -426,9 +526,9 @@
     <p>The orbis-core library (<code>lib/orbis-core/</code>) is licensed under
       <a href="https://opensource.org/license/mit">MIT</a> or
       <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache-2.0</a>, at your option.</p>
-    <p class="gap">Insta360, Insta360 Studio, X5, X6 and ONE X2 are trademarks of Arashi Vision Inc.;
+    <p class="gap">Insta360, Insta360 Studio, X3, X4, X4 Air, X5, X6 and ONE X2 are trademarks of Arashi Vision Inc.;
       Antigravity and A1 are trademarks of their owner; DJI, DJI Studio, Osmo and Avata are trademarks
-      of SZ DJI Technology Co., Ltd.; GoPro, GoPro Player and MAX are trademarks of GoPro, Inc.
+      of SZ DJI Technology Co., Ltd.; GoPro, GoPro Player, MAX and MAX2 are trademarks of GoPro, Inc.
       This project is not affiliated with or endorsed by any camera maker.</p>
     <p class="gap"><a href="https://github.com/Schabo/orbis-reframe">Source code</a> · <a href="https://github.com/Schabo/orbis-reframe/issues">Report a problem</a> ·
       <a href="https://discord.gg/zDXUDd5Te">Discord</a> ·

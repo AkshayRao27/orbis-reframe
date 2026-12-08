@@ -19,6 +19,30 @@ differences from it, or, for another vendor, from scratch.
 | DJI Osmo 360, Osmo 360 II / Air, Avata 360 | 360, `.osv` | [`dji-360.md`](dji-360.md) | Avata 360 experimental: opens, stitches (DJI's own lens model), plays and exports, GPS for titles and gauges, D-Log M through DJI's LUT, stabilization from the camera's fused attitude (a contributor's clips); open: other modes; the Osmo 360 family not yet, desk research |
 | GoPro MAX, MAX2 | 360 stitched in the camera, `.360` (an equi-angular cubemap) | [`gopro-max.md`](gopro-max.md) | MAX experimental: 5.6K clips open (a take in chapters as one clip), play (the cube on the GPU, the faces where the file's `PMOD` puts them), stabilize (the gyro, its axes and lag measured from the picture) and export (a contributor's clips); other modes and the MAX2 open untested; open: the seam's parallax, 3K, the MAX2 |
 
+## When a camera is supported
+
+A camera is **supported** once all of these hold. Until then it is
+**experimental**: its clips open and work, but some of these checks are
+still open, and its row above says which.
+
+1. **The maintainer has run it**: real clips from the camera, played,
+   stabilized and exported by the maintainer on NVIDIA, not only reported
+   working by a contributor.
+2. **The stitch is measured**: the seam within a fraction of a degree, and
+   checked against the camera maker's own stitch or the camera's thumbnail.
+3. **The motion axes are confirmed** on a clip turned deliberately about
+   each axis, so stabilization and Horizon lock hold.
+4. **The modes work**: the camera's 360 modes and colour profiles
+   (standard, log, HDR) open, play in real time and export, log and HDR
+   through their LUTs. A mode we have no clip of is listed as such in the
+   camera's document.
+5. **Lens guards** stitch right with each guard the camera maker sells, or
+   the camera has none.
+
+The README, the user manual's *Getting started*, the project page and the
+table above change together when a camera moves from experimental to
+supported.
+
 ## Sample clips wanted
 
 A camera's document lists every mode the camera has and which of them we

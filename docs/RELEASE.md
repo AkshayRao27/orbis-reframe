@@ -351,7 +351,10 @@ features or fixes.
   "not published yet", update them. The page describes the released
   version only: add what the release brought to its *What it does* cards
   where it's worth a mention (the README lists features as they land on
-  `main`). A push to `main` that changes `site/`
+  `main`). A camera that is on `main` before its release shows in the
+  page's *Supported cameras* table with a *Next release* badge: give it its
+  status badge (`Experimental` or `Full`) and drop "from the next release"
+  from its notes. A push to `main` that changes `site/`
   publishes the page to <https://schabo.github.io/orbis-reframe/>
   (`.github/workflows/pages.yml`).
 - The manual on the site: publishing the release starts
