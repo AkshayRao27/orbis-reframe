@@ -3666,6 +3666,10 @@ void MainWindow::addMediaToTimeline(const QStringList &paths)
         selectAdded(m_trackFiles->addVideo(videos, 0, m_lastTimelineMs));
     if (!audio.isEmpty())
         selectAdded(m_trackFiles->addAudio(audio, 0, m_lastTimelineMs));
+    // The files went to the timeline, so the keys go there too: Space plays
+    // the edit with them in it rather than preview the file just added again.
+    // Clicking the timeline does the same.
+    m_timelineWidget->setFocus(Qt::OtherFocusReason);
 }
 
 void MainWindow::locateMedia(const QString &path)

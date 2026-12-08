@@ -82,7 +82,8 @@ start and end, `Ctrl+↑` / `Ctrl+↓` to its highlight marks), `M` / `Shift+M`
 add and delete the file's marks, and `Esc` goes back to the timeline; see
 [Previewing a file](main-window.md#previewing-a-file). The Media tab keeps
 `Delete` and `Space` while it has the focus, from a click in it until you
-click the timeline or the viewport.
+click the timeline or the viewport, or put files on the timeline (then
+`Space` plays the timeline).
 
 ## Files
 

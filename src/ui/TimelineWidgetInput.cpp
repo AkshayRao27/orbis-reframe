@@ -173,6 +173,10 @@ void TimelineWidget::dropEvent(QDropEvent *e)
     if (!active || (audio.isEmpty() && video.isEmpty() && clips.isEmpty()))
         return;
     e->acceptProposedAction();
+    // Files dropped here are on the timeline, so its keys are what's wanted
+    // next: the drag's press left the focus in the Media tab, where Space
+    // would preview the file instead of playing the edit.
+    setFocus(Qt::OtherFocusReason);
     const int trackId = m_dropTrack >= 0 && m_dropTrack < m_tracks.size() ? m_tracks[m_dropTrack].id : 0;
     // Clips first: audio and overlays dropped with them start where they do.
     if (!clips.isEmpty())
