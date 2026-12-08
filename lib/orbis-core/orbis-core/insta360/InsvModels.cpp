@@ -45,11 +45,30 @@ const LensProfile kX5LensProfiles[] = {
 const SeamCorrection kX5PhotoLensCorrection = {{-0.06, -0.75, 0.01}, {-0.00085, -0.000065}, 0.99925};
 
 const InsvModel kModels[] = {
-    {"Insta360 X5", "Insta360", "z,-x,-y", "ProtectorS", "ProtectorA", 5312.0,
-     {{3840, "8K"}, {2880, "5.7K"}, {1920, "4K"}, {0, nullptr}},
-     {180.0, 0.0, 0.0}, 1.0, "_00_", nullptr, "LRV", "_01_", ".lrv", false,
-     {1.0, 0.0, 0.0, 0.0}, 0.0, {}, "y,z,x", true, -0.5, 1799.0, "-z,-x,y", kX5LensProfiles,
-     true, false, InsvDistortionReading::ThinPrism, &kX5PhotoLensCorrection},
+    {
+        .name = "Insta360 X5",
+        .maker = "Insta360",
+        .imuAxes = "z,-x,-y",
+        .standardGuard = "ProtectorS",
+        .premiumGuard = "ProtectorA",
+        .focalRefW = 5312.0,
+        .captureModes = {{3840, "8K"}, {2880, "5.7K"}, {1920, "4K"}},
+        .mountDeg = {180.0, 0.0, 0.0},
+        .telemetryTickUs = 1.0,
+        .clipToken = "_00_",
+        .proxyPrefix = "LRV",
+        .proxyToken = "_01_",
+        .proxyExt = ".lrv",
+        .proxyLens0Left = false,
+        .timelapseQuatAxes = "y,z,x",
+        .midExposure = true,
+        .captureLagMs = -0.5,
+        .fileLimitSec = 1799.0,
+        .photoGravityAxes = "-z,-x,y",
+        .lensProfiles = kX5LensProfiles,
+        .radialModelsExchanged = true,
+        .photoLensCorrection = &kX5PhotoLensCorrection,
+    },
     // IMU axes: the X5's "z,-x,-y", confirmed 2026-11-11 on an 8K 30
     // Standard clip with deliberate yaw/pitch/roll (docs/formats/insta360-x6.md):
     // residual_stab --diagnose horizon ~0.4 deg, correction/raw ratio 1.02 at
@@ -58,10 +77,22 @@ const InsvModel kModels[] = {
     // X6 proxy checked yet). Timelapse orientation:
     // no X6 timelapse seen yet. Capture time: the X5's, unmeasured. Photos:
     // none seen yet.
-    {"Insta360 X6", "Insta360", "z,-x,-y", nullptr, nullptr, 7680.0,
-     {{3840, "8K"}, {3008, "6K"}, {1920, "4K"}, {0, nullptr}},
-     {180.0, 0.0, 0.0}, 1.0, "_00_", nullptr, "LRV", "_01_", ".lrv", false,
-     {1.0, 0.0, 0.0, 0.0}, 0.0, {}, nullptr, true, -0.5, 0.0, nullptr, {}, false, false, InsvDistortionReading::ThinPrism, nullptr},
+    {
+        .name = "Insta360 X6",
+        .maker = "Insta360",
+        .imuAxes = "z,-x,-y",
+        .focalRefW = 7680.0,
+        .captureModes = {{3840, "8K"}, {3008, "6K"}, {1920, "4K"}},
+        .mountDeg = {180.0, 0.0, 0.0},
+        .telemetryTickUs = 1.0,
+        .clipToken = "_00_",
+        .proxyPrefix = "LRV",
+        .proxyToken = "_01_",
+        .proxyExt = ".lrv",
+        .proxyLens0Left = false,
+        .midExposure = true,
+        .captureLagMs = -0.5,
+    },
     // Measured on three clips from one camera, bare lenses, 8K 30, 6K 30 and
     // 4K 50 (docs/formats/insta360-x4.md). IMU axes: the X5's "z,-x,-y", the
     // only signed permutation that leaves no pan under Direction lock on clips
@@ -82,11 +113,26 @@ const InsvModel kModels[] = {
     // written: read this way, the camera's thumbnail no longer suggests
     // the X5's exchange. Timelapses, photos, the file length: none seen
     // yet.
-    {"Insta360 X4 Air", "Insta360", "z,-x,-y", "ProtectorS", "ProtectorA", 7424.0,
-     {{3840, "8K"}, {3008, "6K"}, {1920, "4K"}, {0, nullptr}},
-     {180.0, 0.0, 0.0}, 1.0, "_00_", nullptr, "LRV", "_01_", ".lrv", false,
-     {1.0, 0.0, 0.0, 0.0}, 0.0, {}, nullptr, true, -0.5, 0.0, nullptr, {}, false, true,
-     InsvDistortionReading::GrowingTangential, nullptr},
+    {
+        .name = "Insta360 X4 Air",
+        .maker = "Insta360",
+        .imuAxes = "z,-x,-y",
+        .standardGuard = "ProtectorS",
+        .premiumGuard = "ProtectorA",
+        .focalRefW = 7424.0,
+        .captureModes = {{3840, "8K"}, {3008, "6K"}, {1920, "4K"}},
+        .mountDeg = {180.0, 0.0, 0.0},
+        .telemetryTickUs = 1.0,
+        .clipToken = "_00_",
+        .proxyPrefix = "LRV",
+        .proxyToken = "_01_",
+        .proxyExt = ".lrv",
+        .proxyLens0Left = false,
+        .midExposure = true,
+        .captureLagMs = -0.5,
+        .calibrationBlocksReversed = true,
+        .distortionReading = InsvDistortionReading::GrowingTangential,
+    },
     // Measured on 23 clips from one camera, every 360 video mode (8K, 5.7K+,
     // 5.7K, 4K up to 100 fps), hand-held (docs/formats/insta360-x4.md). IMU
     // axes: the X5's "z,-x,-y", on a clip turned about every axis under
@@ -104,11 +150,22 @@ const InsvModel kModels[] = {
     // no profile table), and the X5's profile overshoots the X4's guards,
     // so every lens stitches bare. Proxy, timelapses, photos and the file
     // length: none seen yet.
-    {"Insta360 X4", "Insta360", "z,-x,-y", nullptr, nullptr, 0.0,
-     {{3840, "8K"}, {2880, "5.7K"}, {1920, "4K"}, {0, nullptr}},
-     {180.0, 0.0, 0.0}, 1.0, "_00_", nullptr, "LRV", "_01_", ".lrv", false,
-     {1.0, 0.0, 0.0, 0.0}, 0.0, {}, nullptr, true, -0.5, 0.0, nullptr, {}, false, true,
-     InsvDistortionReading::ThinPrism, nullptr},
+    {
+        .name = "Insta360 X4",
+        .maker = "Insta360",
+        .imuAxes = "z,-x,-y",
+        .captureModes = {{3840, "8K"}, {2880, "5.7K"}, {1920, "4K"}},
+        .mountDeg = {180.0, 0.0, 0.0},
+        .telemetryTickUs = 1.0,
+        .clipToken = "_00_",
+        .proxyPrefix = "LRV",
+        .proxyToken = "_01_",
+        .proxyExt = ".lrv",
+        .proxyLens0Left = false,
+        .midExposure = true,
+        .captureLagMs = -0.5,
+        .calibrationBlocksReversed = true,
+    },
     // A lens per file at 5.7K, proxy LRV_…_11_….insv, telemetry in ms, no
     // lens-guard profiles (docs/formats/insta360-one-x2.md §1, §6, §8). IMU
     // axes: "z,x,y", the X5's turned 180° about sphere X -- measured on both
@@ -117,10 +174,23 @@ const InsvModel kModels[] = {
     // before its exposure term was found; the ONE X2's own isn't measured
     // (its millisecond timestamps scatter the per-clip sync measurement by
     // about a millisecond, more than its short exposures move it).
-    {"Insta360 ONE X2", "Insta360", "z,x,y", nullptr, nullptr, 2880.0,
-     {{2880, "5.7K"}, {0, nullptr}, {0, nullptr}, {0, nullptr}},
-     {180.0, 0.0, 0.0}, 1000.0, "_00_", "_10_", "LRV", "_11_", ".insv", true,
-     {1.0, 0.0, 0.0, 0.0}, 0.0, {}, nullptr, false, -2.3, 0.0, nullptr, {}, false, false, InsvDistortionReading::ThinPrism, nullptr},
+    {
+        .name = "Insta360 ONE X2",
+        .maker = "Insta360",
+        .imuAxes = "z,x,y",
+        .focalRefW = 2880.0,
+        .captureModes = {{2880, "5.7K"}},
+        .mountDeg = {180.0, 0.0, 0.0},
+        .telemetryTickUs = 1000.0,
+        .clipToken = "_00_",
+        .secondLensToken = "_10_",
+        .proxyPrefix = "LRV",
+        .proxyToken = "_11_",
+        .proxyExt = ".insv",
+        .proxyLens0Left = true,
+        .midExposure = false,
+        .captureLagMs = -2.3,
+    },
     // A 360 drone writing Insta360's .insv (docs/formats/antigravity-a1.md):
     // both lenses in one file, the proxy PRX_….prx with the clip's own name,
     // no lens-guard profiles, field 27 in the file. The 5.2K and 4K lens
@@ -137,11 +207,25 @@ const InsvModel kModels[] = {
     // seam on average, against 0.42 with the file's calibration alone, and
     // the sharpest seam of the corrections tried. One unit measured, its
     // calibration the same in every clip (docs/formats/antigravity-a1.md).
-    {"Antigravity A1", "Antigravity", "-x,y,-z", nullptr, nullptr, 5248.0,
-     {{3840, "8K"}, {2624, "5.2K"}, {1920, "4K"}, {0, nullptr}},
-     {-90.0, 90.0, 0.0}, 1.0, nullptr, nullptr, "PRX", nullptr, ".prx", true,
-     {0.5, 0.5, -0.5, 0.5}, 9.7, {{0.006, 0.238, 0.468}, {-0.000749, 0.000016}, 0.998714}, nullptr,
-     true, -0.5, 0.0, nullptr, {}, false, false, InsvDistortionReading::ThinPrism, nullptr},
+    {
+        .name = "Antigravity A1",
+        .maker = "Antigravity",
+        .imuAxes = "-x,y,-z",
+        .focalRefW = 5248.0,
+        .captureModes = {{3840, "8K"}, {2624, "5.2K"}, {1920, "4K"}},
+        .mountDeg = {-90.0, 90.0, 0.0},
+        .telemetryTickUs = 1.0,
+        .clipToken = nullptr,
+        .proxyPrefix = "PRX",
+        .proxyToken = nullptr,
+        .proxyExt = ".prx",
+        .proxyLens0Left = true,
+        .imuMount = {0.5, 0.5, -0.5, 0.5},
+        .attitudeTiltDeg = 9.7,
+        .lensCorrection = {{0.006, 0.238, 0.468}, {-0.000749, 0.000016}, 0.998714},
+        .midExposure = true,
+        .captureLagMs = -0.5,
+    },
 };
 
 // The row for a model without its own (FindInsvModel): what the measured
@@ -160,10 +244,22 @@ const InsvModel kModels[] = {
 //   stabilized, not levelled), the file length limit (no guess that a part
 //   is missing), any lens correction, the exchanged radial models.
 const InsvModel kOtherInsta360 = {
-    "general Insta360", "Insta360", "z,-x,-y", "ProtectorS", "ProtectorA", 0.0,
-    {{3840, "8K"}, {3008, "6K"}, {2880, "5.7K"}, {1920, "4K"}},
-    {180.0, 0.0, 0.0}, 1.0, "_00_", nullptr, "LRV", "_01_", ".lrv", false,
-    {1.0, 0.0, 0.0, 0.0}, 0.0, {}, nullptr, true, -0.5, 0.0, nullptr, {}, false, false, InsvDistortionReading::ThinPrism, nullptr};
+    .name = "general Insta360",
+    .maker = "Insta360",
+    .imuAxes = "z,-x,-y",
+    .standardGuard = "ProtectorS",
+    .premiumGuard = "ProtectorA",
+    .captureModes = {{3840, "8K"}, {3008, "6K"}, {2880, "5.7K"}, {1920, "4K"}},
+    .mountDeg = {180.0, 0.0, 0.0},
+    .telemetryTickUs = 1.0,
+    .clipToken = "_00_",
+    .proxyPrefix = "LRV",
+    .proxyToken = "_01_",
+    .proxyExt = ".lrv",
+    .proxyLens0Left = false,
+    .midExposure = true,
+    .captureLagMs = -0.5,
+};
 
 } // namespace
 

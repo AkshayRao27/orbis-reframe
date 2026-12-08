@@ -27,9 +27,14 @@ enum class InsvDistortionReading {
     GrowingTangential,
 };
 
+// Each field's default is its "not known" value (null, 0, false, empty), so
+// a row names only what is known of its model. The IMU axes, the mount, the
+// telemetry tick, the capture time and the file names are stated in every
+// row, even where they match another's: each is measured or read per model,
+// never taken from another row.
 struct InsvModel {
-    const char* name;  // the trailer's model field, "Insta360 X5"
-    const char* maker; // "Insta360"
+    const char* name = nullptr;  // the trailer's model field, "Insta360 X5"
+    const char* maker = nullptr; // "Insta360"
 
     // IMU sensor axis -> stitched sphere (+X right, +Y up, -Z forward), see
     // ImuTrack::axisMap. X5: "z,-x,-y", measured 2026-09-25 by fitting
@@ -37,7 +42,7 @@ struct InsvModel {
     // (correctly synced) gyro: three view directions of VID_20250904_193105
     // agree to a few degrees, and a gravity fit on another clip found the same
     // permutation (docs/formats/insta360-x5.md §6.3).
-    const char* imuAxes;
+    const char* imuAxes = nullptr;
 
     // The lens-profile names (0x101 field 145) for the standard and premium
     // lens guards. The X5's ProtectorA / ProtectorS / ProtectorAS carry
@@ -45,24 +50,24 @@ struct InsvModel {
     // S = standard).
     // Null when the model's files carry no profile table (the X6: no field
     // 145, so the stitch takes every lens as bare).
-    const char* standardGuard;
-    const char* premiumGuard;
+    const char* standardGuard = nullptr;
+    const char* premiumGuard = nullptr;
 
     // The focal reference window's width (LensCalibExt::focalRefW) for files
     // that don't carry field 27. The X5's 5312; the X6's 7680 (its clips
     // carry the field, docs/formats/insta360-x6.md). 0 when not known:
     // FindInsvFocalReference then takes it from the calibration.
-    double focalRefW;
+    double focalRefW = 0;
 
     // Capture modes by the square lens picture's width; unused entries are
     // {0, nullptr}.
     // 5.7K+ records the same stream shape as 5.7K, so it can't be told apart
     // (docs/formats/insta360-x5.md §3.3).
     struct CaptureMode {
-        int lensWidth;
-        const char* name; // "8K"
+        int lensWidth = 0;
+        const char* name = nullptr; // "8K"
     };
-    CaptureMode captureModes[4];
+    CaptureMode captureModes[4] = {};
 
     // The capture mode named for a lens picture `lensWidth` wide, or "".
     const char* captureMode(int lensWidth) const;
@@ -74,12 +79,12 @@ struct InsvModel {
     // in the file. Insta360's cameras: {180, 0, 0}, lens 0's opposite
     // forward and the lenses level. The Antigravity A1 carries its lenses
     // looking down and up.
-    double mountDeg[3];
+    double mountDeg[3] = {0, 0, 0};
 
     // The trailer's telemetry clock tick (IMU, exposure and field 24
     // timestamps), in microseconds: 1 on the X5 / X6, 1000 on the ONE X2,
     // whose stamps are milliseconds (docs/formats/insta360-one-x2.md §8).
-    double telemetryTickUs;
+    double telemetryTickUs = 0;
 
     // File names on the card, taken from the clip's own (`VID_…`, the file
     // with the trailer). `clipToken`: the lens token in the clip's name
@@ -89,15 +94,15 @@ struct InsvModel {
     // model always writes both lenses into one file). The proxy's prefix,
     // token in place of `clipToken` (null with it) and extension:
     // `LRV_…_01_….lrv` on the X5, `PRX_….prx` on the A1.
-    const char* clipToken;
-    const char* secondLensToken;
-    const char* proxyPrefix;
-    const char* proxyToken;
-    const char* proxyExt;
+    const char* clipToken = nullptr;
+    const char* secondLensToken = nullptr;
+    const char* proxyPrefix = nullptr;
+    const char* proxyToken = nullptr;
+    const char* proxyExt = nullptr;
     // The proxy holds both fisheyes side by side in one stream; true when
     // lens 0 (the clip's first stream, or its `clipToken` file) is the left
     // half: the ONE X2 and the A1, where the X5 puts it on the right.
-    bool proxyLens0Left;
+    bool proxyLens0Left = false;
 
     // How a flight controller's attitude track (InsvTelemetry::attitude)
     // turns into "up" for the IMU: body <- IMU = Ry(attitudeTiltDeg) *
@@ -106,8 +111,8 @@ struct InsvModel {
     // doesn't carry the field. The tilt is the camera's pitch in the airframe,
     // which the file doesn't say. Unused without an attitude track ({1, 0, 0,
     // 0}, 0 on the cameras).
-    double imuMount[4];
-    double attitudeTiltDeg;
+    double imuMount[4] = {1, 0, 0, 0};
+    double attitudeTiltDeg = 0;
 
     // The correction the model's files need on top of their own lens
     // calibration, in the per-clip seam fit's terms (orbiscore::SeamCorrection:
@@ -117,7 +122,7 @@ struct InsvModel {
     // alone keeps the lenses apart at the seam on every clip of the model.
     // Not applied over a chart calibration, which replaces the file's. None
     // ({}) on the cameras whose calibration lines the lenses up as it is.
-    SeamCorrection lensCorrection;
+    SeamCorrection lensCorrection = {};
 
     // The axes of the orientation a timelapse records in place of the gyro
     // (record 0x1800, InsvTelemetry::timelapse_quats) -> the stitched sphere,
@@ -127,7 +132,7 @@ struct InsvModel {
     // lies across the travel the picture shows only under this map, and
     // its turns go the way the GPS course does (docs/formats/insta360-x5.md
     // §3.5).
-    const char* timelapseQuatAxes;
+    const char* timelapseQuatAxes = nullptr;
 
     // When a frame's picture was taken, from the frame's time in the
     // trailer (field 24 and the exposure record) and the IMU's latency
@@ -141,8 +146,8 @@ struct InsvModel {
     // half of each ms of exposure on both (X5 0.3-10 ms on 19 clips, 0.31 ms
     // RMS left; A1 0.4-5 ms on 16, 0.10 ms), the readout time (6-21 ms)
     // moved it by nothing (docs/formats/insta360-x5.md §7.1).
-    bool midExposure;
-    double captureLagMs;
+    bool midExposure = false;
+    double captureLagMs = 0;
 
     // The longest file the camera writes, in seconds of video: a longer
     // recording goes on in another file (docs/formats/insta360-x5.md §1).
@@ -150,7 +155,7 @@ struct InsvModel {
     // may have lost its continuation -- the first file doesn't say it goes
     // on. X5: 29 min 59 s, per Insta360 (its `_019` holds 1799.8 s). 0 when
     // not known: no such guess.
-    double fileLimitSec;
+    double fileLimitSec = 0;
 
     // The axes of the gravity a 360 photo stores (record 0x300: one unit
     // vector, repeated, and no gyro) -> the stitched sphere, a signed
@@ -159,7 +164,7 @@ struct InsvModel {
     // measured 2026-11-25 on the Interval series in the samples: the horizon
     // it gives lies on the real one all round on a photo 14 deg off level in
     // a curve and on one 3.6 deg off (docs/formats/insta360-x5.md §3.6).
-    const char* photoGravityAxes;
+    const char* photoGravityAxes = nullptr;
 
     // The lens-profile table (0x101 field 145) for a file of the model that
     // carries none -- the X5's photos don't (§3.6) -- so a lens guard can
@@ -167,7 +172,7 @@ struct InsvModel {
     // the same on every file of both X5s sampled (two cameras, firmware
     // v1.5.6 to v1.11.10). Empty when not known: such a file stitches as a
     // bare lens.
-    std::span<const LensProfile> lensProfiles;
+    std::span<const LensProfile> lensProfiles = {};
 
     // The calibration strings carry each lens's radial model -- focal
     // length (fx, fy) and radial distortion (k1-k4) -- in the other lens's
@@ -183,7 +188,7 @@ struct InsvModel {
     // unmeasured. The same on photos: the lenses are the same, and the X5's
     // photos' seam is the sharper exchanged too, though the camera's own
     // stitch of a photo uses the strings as written (§3.6).
-    bool radialModelsExchanged;
+    bool radialModelsExchanged = false;
 
     // The calibration string's two blocks are the lenses the other way
     // round: block 0 is track 1's lens, block 1 track 0's. Each block's yaw
@@ -196,15 +201,15 @@ struct InsvModel {
     // reversed, 0.5-0.67 in order. Their trailers say nothing the X5's
     // doesn't (field 80, `TRACK0_STREAM10`, on all three), and on the X5
     // reversed blocks double the seam error: a model's fact, not the file's.
-    bool calibrationBlocksReversed;
+    bool calibrationBlocksReversed = false;
 
     // How the model's calibration string lays out its distortion terms.
-    InsvDistortionReading distortionReading;
+    InsvDistortionReading distortionReading = InsvDistortionReading::ThinPrism;
 
     // lensCorrection for the model's photos where it differs from its
     // videos' -- the same strings, the lenses placed another way by the
     // camera's photo pipeline. Null: a photo takes lensCorrection.
-    const SeamCorrection* photoLensCorrection;
+    const SeamCorrection* photoLensCorrection = nullptr;
 
     // lensCorrection for a video, or for a photo (photoLensCorrection where
     // the model has one).
