@@ -4,10 +4,11 @@
 #include "ReportUtil.h"
 
 #include <orbis-core/Log.h>
+#include <orbis-core/dji/DjiGps.h>
 #include <orbis-core/dji/DjiImu.h>
+#include <orbis-core/dji/DjiLens.h>
 #include <orbis-core/dji/DjiMeta.h>
 #include <orbis-core/dji/DjiModels.h>
-#include <orbis-core/stitch/FisheyeProjection.h> // orbiscore::Mat3, rotX / rotY / rotZ
 #include <orbis-core/media/StillPicture.h>
 
 extern "C" {
@@ -19,7 +20,6 @@ extern "C" {
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
-#include <numbers>
 #include <system_error>
 
 namespace camera {
@@ -27,8 +27,6 @@ namespace {
 
 namespace fs = std::filesystem;
 using Bytes = std::vector<uint8_t>;
-
-constexpr double kDeg = std::numbers::pi / 180.0;
 
 std::string lower(std::string s) {
     std::transform(s.begin(), s.end(), s.begin(),
@@ -122,49 +120,16 @@ std::string nameTime(const std::string& name) {
     return LocalTimeFromDigits(name.substr(4, 14));
 }
 
-// A lens's pose from DJI's yaw / pitch / roll (camera from rig,
-// Ry(yaw) Rz(roll) Rx(pitch - 90) in image axes, x right and y down;
-// docs/formats/dji-360.md §3) in the stitch's terms (orbiscore::LensPose): its
-// lens frame is the image's turned half a turn about the optical axis, so
-// lens -> rig is that turn on both sides of the transposed rotation. The
-// whole pose goes into the mount; the calibration's own angles stay 0.
-orbiscore::LensPose lensPose(const orbiscore::DjiDewarp& d) {
-    const orbiscore::Mat3 camFromRig =
-        orbiscore::mul(orbiscore::mul(orbiscore::rotY(d.yaw * kDeg),
-                                      orbiscore::rotZ(d.roll * kDeg)),
-                       orbiscore::rotX((d.pitch - 90.0) * kDeg));
-    const orbiscore::Mat3 flip = orbiscore::rotZ(std::numbers::pi);
-    const orbiscore::Mat3 m =
-        orbiscore::mul(orbiscore::mul(flip, orbiscore::transpose(camFromRig)), flip);
-    orbiscore::LensPose p;
-    for (int r = 0; r < 3; ++r)
-        for (int c = 0; c < 3; ++c)
-            p.mount[r * 3 + c] = m.m[r][c];
-    p.rollZeroDeg = 0.0;
-    return p;
-}
-
-// A lens as the clip description takes it: the theta-polynomial in the
-// calibration's fields, its frame as lens `index`'s half of a side-by-side
-// frame of two (orbiscore::LensCalibExt's convention), the fifth term beside.
+// A lens as the clip description takes it: DJI's theta-polynomial and pose
+// in the stitch's terms (orbiscore::MakeDjiLens), from its own stream.
 Lens lens(const orbiscore::DjiDewarp& d, int index, const LensSource& source) {
+    const orbiscore::DjiLens dji = orbiscore::MakeDjiLens(d, index);
     Lens l;
     l.source = source;
     l.model = orbiscore::LensModel::ThetaPoly;
-    orbiscore::LensCalibExt& e = l.calibration;
-    e.fx = d.fx;
-    e.fy = d.fy;
-    e.cx = d.cx + index * d.width;
-    e.cy = d.cy;
-    for (int k = 0; k < 4; ++k)
-        e.k[k] = d.k[k];
-    e.p[0] = d.p[0];
-    e.p[1] = d.p[1];
-    e.w = 2.0 * d.width;
-    e.h = d.height;
-    e.focalRefW = d.width;
-    l.k5 = d.k[4];
-    l.pose = lensPose(d);
+    l.calibration = dji.calibration;
+    l.k5 = dji.k5;
+    l.pose = dji.pose;
     return l;
 }
 
@@ -209,35 +174,6 @@ std::optional<std::vector<orbiscore::DjiFrameMeta>> frames(const ClipMetadata& c
         if (const auto f = orbiscore::ParseDjiFrameMeta(s))
             out.push_back(*f);
     return out;
-}
-
-// The GPS track in video time from the frames: a fix wherever the drone's
-// part changes (10 Hz on the Avata 360), at the first frame that has it.
-orbiscore::GpsTrack gpsTrack(const std::vector<orbiscore::DjiFrameMeta>& f, uint64_t firstFrameUs) {
-    orbiscore::GpsTrack t;
-    const orbiscore::DjiFrameMeta* last = nullptr;
-    for (const orbiscore::DjiFrameMeta& m : f) {
-        if (!m.hasDrone || !m.hasPosition)
-            continue;
-        if (last && last->latitude == m.latitude && last->longitude == m.longitude &&
-            last->velocityN == m.velocityN && last->velocityE == m.velocityE &&
-            last->altitudeM == m.altitudeM)
-            continue;
-        last = &m;
-        orbiscore::GpsFix x;
-        x.timeMs = static_cast<int64_t>(
-            std::llround((static_cast<double>(m.timestampUs) - static_cast<double>(firstFrameUs)) /
-                         1000.0));
-        x.latitude = m.latitude;
-        x.longitude = m.longitude;
-        x.altitudeM = m.altitudeM;
-        x.speedMps = std::hypot(m.velocityN, m.velocityE);
-        x.headingDeg = x.speedMps > 0.5
-                           ? std::fmod(std::atan2(m.velocityE, m.velocityN) / kDeg + 360.0, 360.0)
-                           : std::nan("");
-        t.fixes.push_back(x);
-    }
-    return t;
 }
 
 // The djmd track's first sample; nullopt when there is none, with `err` set
@@ -393,7 +329,7 @@ CameraReader::Result DjiReader::read(const std::vector<orbiscore::InsvStreamInfo
                          1e6 / std::max(out.fps, 1.0));
     }
     // The GPS facts the Media information panel lists.
-    const orbiscore::GpsTrack gps = gpsTrack(all, meta->clipTimestampUs);
+    const orbiscore::GpsTrack gps = orbiscore::MakeDjiGpsTrack(all, meta->clipTimestampUs);
     out.gpsRecords = out.gpsFixes = static_cast<int64_t>(gps.fixes.size());
     if (gps.fixes.size() >= 2) {
         const double sec =
@@ -443,7 +379,7 @@ std::optional<orbiscore::GpsTrack> DjiReader::readGps(const ClipMetadata& clip) 
         logUnread(clip.path, "GPS", err);
         return std::nullopt;
     }
-    orbiscore::GpsTrack t = gpsTrack(*all, meta->clipTimestampUs);
+    orbiscore::GpsTrack t = orbiscore::MakeDjiGpsTrack(*all, meta->clipTimestampUs);
     if (t.fixes.empty())
         return std::nullopt;
     return t;

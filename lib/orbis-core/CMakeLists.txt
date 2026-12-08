@@ -43,9 +43,11 @@ add_library(orbiscore_metadata STATIC
     orbis-core/Protobuf.h
     orbis-core/Protobuf.cpp
     # DJI's djmd metadata samples (docs/formats/dji-360.md), the fused
-    # attitude as an IMU track, and what differs per product.
+    # attitude as an IMU track, the GPS track, and what differs per product.
     orbis-core/dji/DjiMeta.h
     orbis-core/dji/DjiMeta.cpp
+    orbis-core/dji/DjiGps.h
+    orbis-core/dji/DjiGps.cpp
     orbis-core/dji/DjiImu.h
     orbis-core/dji/DjiImu.cpp
     orbis-core/dji/DjiModels.h
@@ -91,6 +93,9 @@ add_library(orbiscore STATIC
     orbis-core/stitch/LensModel.cpp
     orbis-core/insta360/Calibration.h
     orbis-core/insta360/Calibration.cpp
+    # DJI's lens calibration in the stitch's terms.
+    orbis-core/dji/DjiLens.h
+    orbis-core/dji/DjiLens.cpp
     orbis-core/stitch/LensSource.h
     orbis-core/stitch/FisheyeProjection.h
     orbis-core/stitch/FisheyeProjection.cpp

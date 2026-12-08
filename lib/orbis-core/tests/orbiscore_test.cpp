@@ -8,7 +8,9 @@
 
 #include <orbis-core/stitch/BlurQuads.h>
 #include <orbis-core/insta360/Calibration.h>
+#include <orbis-core/dji/DjiGps.h>
 #include <orbis-core/dji/DjiImu.h>
+#include <orbis-core/dji/DjiLens.h>
 #include <orbis-core/dji/DjiMeta.h>
 #include <orbis-core/dji/DjiModels.h>
 #include <orbis-core/gopro/GoproImu.h>
@@ -864,6 +866,73 @@ void testDjiAttitudeTrack()
     // One batch can't be timed.
     frames.resize(1);
     CHECK(!orbiscore::MakeDjiAttitudeTrack(frames, meta, avata, 100.0));
+}
+
+// A DJI lens in the stitch's terms: the calibration in lens `index`'s half
+// of a side-by-side frame, k5 beside it, and the pose -- a lens at pitch 90
+// looks along the rig's axis (the identity), one turned a half turn in yaw
+// the other way.
+void testDjiLens()
+{
+    orbiscore::DjiDewarp d;
+    d.fx = 1000;
+    d.fy = 1001;
+    d.cx = 1900;
+    d.cy = 1910;
+    d.k[0] = 0.1;
+    d.k[3] = 0.4;
+    d.k[4] = 0.5;
+    d.p[0] = 0.01;
+    d.p[1] = 0.02;
+    d.width = d.height = 3840;
+    d.pitch = 90;
+    const orbiscore::DjiLens master = orbiscore::MakeDjiLens(d, 0);
+    const orbiscore::DjiLens slave = orbiscore::MakeDjiLens(d, 1);
+    CHECK(master.calibration.fx == 1000 && master.calibration.fy == 1001);
+    CHECK(master.calibration.cx == 1900 && slave.calibration.cx == 1900 + 3840 &&
+          slave.calibration.cy == 1910);
+    CHECK(master.calibration.k[0] == 0.1 && master.calibration.k[3] == 0.4 && master.k5 == 0.5);
+    CHECK(master.calibration.p[0] == 0.01 && master.calibration.p[1] == 0.02);
+    CHECK(master.calibration.w == 7680 && master.calibration.h == 3840 &&
+          master.calibration.focalRefW == 3840);
+    CHECK(master.calibration.yaw == 0 && master.calibration.pitch == 0 &&
+          master.calibration.roll == 0);
+    for (int i = 0; i < 9; ++i)
+        CHECK(std::abs(master.pose.mount[i] - (i % 4 == 0 ? 1.0 : 0.0)) < 1e-12);
+    d.yaw = 180;
+    const orbiscore::DjiLens back = orbiscore::MakeDjiLens(d, 1);
+    CHECK(std::abs(back.pose.mount[0] + 1) < 1e-12 && std::abs(back.pose.mount[4] - 1) < 1e-12 &&
+          std::abs(back.pose.mount[8] + 1) < 1e-12);
+}
+
+// The drone's GPS as a track: a fix where its part changes, timed from the
+// clip's first frame, speed and course from the NED velocity, no course
+// while it hovers.
+void testDjiGpsTrack()
+{
+    std::vector<orbiscore::DjiFrameMeta> f(5);
+    for (size_t k = 0; k < f.size(); ++k) {
+        f[k].timestampUs = 1000000 + 10000 * k;
+        f[k].hasDrone = f[k].hasPosition = true;
+        f[k].latitude = 59.0;
+        f[k].longitude = 18.0 + (k < 2 ? 0.0 : 0.001);
+        f[k].altitudeM = 30;
+    }
+    f[1].hasPosition = false;     // no fix in this frame
+    f[3] = f[2];                  // the drone's part unchanged
+    f[3].timestampUs = 1030000;
+    f[4].velocityE = 3;           // flying east
+    f[4].velocityN = 4;
+    const orbiscore::GpsTrack t = orbiscore::MakeDjiGpsTrack(f, 1000000);
+    CHECK(t.fixes.size() == 3 && !t.clockStamped);
+    if (t.fixes.size() == 3) {
+        CHECK(t.fixes[0].timeMs == 0 && t.fixes[1].timeMs == 20 && t.fixes[2].timeMs == 40);
+        CHECK(t.fixes[1].longitude == 18.001 && t.fixes[1].altitudeM == 30);
+        CHECK(std::isnan(t.fixes[0].headingDeg) && t.fixes[0].speedMps == 0);
+        CHECK(t.fixes[2].speedMps == 5 &&
+              std::abs(t.fixes[2].headingDeg - std::atan2(3.0, 4.0) * 180 / std::numbers::pi) <
+                  1e-9);
+    }
 }
 
 void testDjiMeta()
@@ -4625,6 +4694,8 @@ int main()
     testDjiMeta();
     testDjiModels();
     testDjiAttitudeTrack();
+    testDjiLens();
+    testDjiGpsTrack();
     testLensProfile();
     testLinearAlgebra();
     testSyntheticRender();
