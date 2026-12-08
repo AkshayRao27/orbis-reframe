@@ -3,10 +3,7 @@
 A native Linux video editor for **360° camera footage**: stitching,
 gyro stabilization and, above all, **reframing**. Reframing means steering a
 virtual camera through the sphere over time to get a normal flat video out of a
-360° recording. It opens Insta360 `.insv` clips directly: the **X5** and the
-**Antigravity A1** (a 360 drone) supported, the **X6**, **X4**,
-**X4 Air** and **ONE X2** experimentally, and the **DJI Avata 360** drone's
-`.OSV` clips and the **GoPro MAX**'s `.360` clips experimentally too.
+360° recording.
 
 [![The orbis-reframe editor: a reframed ride on a country road with a picture-in-picture inset, the Media sidebar on the left, the Picture in picture tab on the right, a player bar under the video and a timeline with video, camera mic, music and overlay tracks below](site/screenshot-1400.jpg)](site/screenshot-full.jpg)
 
@@ -21,89 +18,42 @@ virtual camera through the sphere over time to get a normal flat video out of a
 
 ## Status: "Works on my computer"
 
-> Status: work in progress, built and tested on one machine (Debian Testing,
-> an NVIDIA RTX 5070, Wayland, Sway; the Debian 13 and Ubuntu 26.04 packages
-> and the AppImage in containers of those and other distributions on it).
-> AMD and Intel GPUs are supported best-effort:
-> a contributor has run it on an AMD Radeon; Intel hasn't been tried. Other
-> setups that meet the requirements should work but haven't been tried;
-> what users have confirmed is under [Confirmed working](#confirmed-working).
+A work in progress: expect bugs (please
+[report them](https://github.com/Schabo/orbis-reframe/issues)) and missing
+features. It's tested on NVIDIA graphics; AMD and Intel are supported
+best-effort. Setups users have confirmed are under
+[Confirmed working](#confirmed-working).
 
-**Download:** a `.deb` and a tarball for Debian Testing, Debian 13 and
-Ubuntu 26.04 LTS on the
-[releases page](https://github.com/Schabo/orbis-reframe/releases), and an
-AppImage for other distributions with glibc 2.39 or newer (Fedora, Arch,
-openSUSE Tumbleweed, ...; tested from 2.41). The
-[user manual](https://schabo.github.io/orbis-reframe/manual/) (the newest
-release's; the development version's is in [`docs/manual/`](docs/manual/README.md))
-starts with the
-[getting-started guide](https://schabo.github.io/orbis-reframe/manual/getting-started/):
-what your computer needs and how to install.
-
-**Found a problem?**
-[Open an issue](https://github.com/Schabo/orbis-reframe/issues).
-
-**Questions, or want to talk?** Join the
+[Download](https://github.com/Schabo/orbis-reframe/releases/latest) a
+`.deb` for Debian or Ubuntu, or an AppImage for other distributions. The
+[user manual](https://schabo.github.io/orbis-reframe/manual/) starts with
+what your computer needs and how to install. Questions? Join the
 [Discord server](https://discord.gg/zDXUDd5Te).
 
-**Insta360 X5:** supported, the camera orbis-reframe is built and
-tested on: every capture mode tried so far (8K, 5.7K/5.7K+, 5.7K 60,
-4K 120), I-Log through the camera maker's LUT, stabilization with its motion
-axes measured, lens guards, and GPS from a connected GPS remote.
+## Supported cameras
 
-**Insta360 X6:** experimental -- clips open, stitch and export, including the
-10-bit I-Log and Dolby Vision (HLG) modes through LUTs, but only
-contributors have tried real X6 files so far. Stabilization works (a clip
-with deliberate turns confirmed the motion axes); how the HLG LUT handles
-highlights on real Dolby Vision footage, real-time playback of 8K 50, and
-lens guards (the clips so far carry no lens-guard profiles) are unchecked.
+The **X5**, the camera orbis-reframe is built and tested on, and the
+**Antigravity A1** are supported. The others are
+[experimental](docs/formats/README.md#when-a-camera-is-supported): their
+clips open, stitch, stabilize and export, tried on a contributor's or a few
+test clips, but some of the checks a supported camera passes are still open.
 
-**Insta360 X4:** experimental -- clips in every 360 mode (8K, 5.7K+, 5.7K,
-4K up to 100 fps) open, stitch, stabilize and export, from a contributor's
-camera. Its files don't record lens guards and carry no lens-guard models,
-so clips are stitched as bare lenses: with guards fitted the seam is
-slightly off. Playing from the camera's preview file is unchecked.
+| Camera | Support | Modes | Notes |
+|---|---|---|---|
+| Insta360 X6 | Experimental | 8K, 6K, 4K | 10-bit, I-Log and Dolby Vision (HLG) through LUTs. Lens guards unchecked. |
+| Insta360 X5 | **Supported** | 8K, 5.7K, 4K 120 | Every capture mode tried so far, I-Log through the camera maker's LUT, lens guards, GPS from a connected GPS remote. |
+| Insta360 X4 Air | Experimental | 8K, 6K, 4K | Plays from the camera's preview file. |
+| Insta360 X4 | Next release | 8K, 5.7K, 4K 100 | Experimental from the next release: every 360 mode. The files don't record lens guards, so clips stitch as bare lenses. |
+| Insta360 ONE X2 | Experimental | 5.7K | One file per lens, opened from either. The stitch isn't checked against Insta360 Studio's yet. |
+| Antigravity A1 (drone) | **Supported** | 8K, 5.2K, 4K 100 | Leveled by the drone's own flight controller; GPS for titles and gauges. Photos don't open yet. |
+| DJI Avata 360 (drone) | Experimental | 8K, 6K, 4K 100 | `.OSV` clips, D-Log M through DJI's LUT, stabilized from the drone's own attitude record; GPS for titles and gauges. Chart lens calibration doesn't work on its clips. |
+| GoPro MAX | Experimental | 5.6K | `.360` clips, stitched by the camera; chapters open as one clip. GPS and photos not read yet. |
+| Insta360 X3, DJI Osmo 360, GoPro MAX2 | Planned | | Needs sample clips to build on. |
 
-**Insta360 X4 Air:** experimental -- 8K, 6K and 4K clips open, stitch,
-play from the camera's preview file, stabilize and export, from one camera
-of ours. Its lens calibration is read as measured on that camera; if the
-seam on your clips looks doubled, please open an issue. A recording the
-camera split into two files may not play past the first (one owner's take
-didn't).
-
-**Insta360 ONE X2:** experimental -- 5.7K clips (one file per lens, added
-from any of them) open,
-stitch, stabilize and export, but the stitch hasn't been checked against
-Insta360 Studio's yet, and the motion axes are measured on a few walking
-and riding clips only.
-
-**Antigravity A1:** supported -- 8K, 5.2K and 4K 100 clips (H.265 or
-H.264) open, stitch, play in real time, stabilize and export, from one
-contributor's flights; the horizon is leveled by the drone's own flight
-controller. Its GPS shows in titles and gauges once the drone has moved (a
-hover or a clip shorter than about 8 seconds gives nothing to line it up
-with the video by). Its photos don't open yet.
-
-**DJI Avata 360:** experimental -- `.OSV` clips (1920×1920 per lens at 100
-fps, D-Log M through DJI's LUT) open, play, stitch, stabilize and export,
-from one contributor's drone. It is stabilized from the drone's own record of
-where it pointed, and its GPS shows in titles and gauges. Lens calibration
-doesn't work on its clips, and it has no lens guards. The DJI Osmo 360
-family isn't supported yet.
-
-**GoPro MAX:** experimental -- 5.6K `.360` clips open, play, stabilize and
-export, from one contributor's camera. The camera stitches the picture
-itself, into a cubemap, so the Stitching panel has nothing to set; it is
-stabilized from the camera's gyro and accelerometer. Other modes and the
-MAX2 open untested, with a notice. A take the camera split into chapters
-opens as one clip; with a chapter missing, the clip leaves a gap where it
-was, or starts at the first chapter that's there, and Media information
-shows the gap or names the missing first chapter. Its GPS isn't read yet, and its photos don't open.
-
-**Have another 360 camera?** Support for other Insta360, DJI and GoPro
-cameras is planned, and needs real footage to build on:
+What to know about each camera's files is in the user manual's
+[Supported cameras](docs/manual/cameras.md). Have another 360 camera?
+Support for it needs real footage to build on:
 [sample clips wanted](docs/formats/README.md#sample-clips-wanted).
-
 
 ## Confirmed working
 
@@ -154,10 +104,8 @@ no closed-source dependencies.
 ## Features so far
 
 **Import and playback**
-- Opens X5 `.insv` files directly, including every capture mode tested so far
-  (8K, 5.7K/5.7K+, 5.7K 60, 4K 120); X6 (including its 10-bit I-Log and
-  Dolby Vision modes), X4, X4 Air, ONE X2, Antigravity A1, DJI Avata 360 and GoPro MAX
-  clips experimentally.
+- Opens the camera's own files directly: Insta360 and Antigravity `.insv`,
+  DJI `.OSV` and GoPro `.360` (see [Supported cameras](#supported-cameras)).
 - A recording the camera split over several files opens as one clip, its
   sound playing across the joins; if a file of it is missing, the rest
   plays.
@@ -316,8 +264,8 @@ no closed-source dependencies.
   what the app made of it and its telemetry, with optional measurements and
   pictures.
 
-Planned: more 360° cameras as sample clips come in (Insta360 X3, DJI
-Osmo 360, GoPro MAX2), a second 360° clip as an inset, more effects, HDR
+Planned: [more 360° cameras](#supported-cameras) as sample clips come in, a
+second 360° clip as an inset, more effects, HDR
 export and video noise removal. Further out: face and object blur. The
 [roadmap](docs/roadmap.md) has the details.
 
@@ -348,7 +296,7 @@ list and the pinned versions.
 
 | Doc | Contents |
 |---|---|
-| [`docs/manual/`](docs/manual/README.md) | User manual: [getting started](docs/manual/getting-started.md), [the main window](docs/manual/main-window.md), [timeline](docs/manual/timeline.md), [reframing](docs/manual/reframing.md), [stabilization](docs/manual/stabilization.md), [stitching](docs/manual/stitching.md), [audio](docs/manual/audio.md), [colour](docs/manual/colour.md), [picture in picture](docs/manual/picture-in-picture.md), [titles and gauges](docs/manual/titles.md), [transitions](docs/manual/transitions.md), [privacy blur](docs/manual/privacy.md), [projects and export](docs/manual/projects-and-export.md), [media information](docs/manual/media-information.md), [keyboard shortcuts](docs/manual/keyboard-shortcuts.md) |
+| [`docs/manual/`](docs/manual/README.md) | User manual: [getting started](docs/manual/getting-started.md), [supported cameras](docs/manual/cameras.md), [the main window](docs/manual/main-window.md), [timeline](docs/manual/timeline.md), [reframing](docs/manual/reframing.md), [stabilization](docs/manual/stabilization.md), [stitching](docs/manual/stitching.md), [audio](docs/manual/audio.md), [colour](docs/manual/colour.md), [picture in picture](docs/manual/picture-in-picture.md), [titles and gauges](docs/manual/titles.md), [transitions](docs/manual/transitions.md), [privacy blur](docs/manual/privacy.md), [projects and export](docs/manual/projects-and-export.md), [media information](docs/manual/media-information.md), [keyboard shortcuts](docs/manual/keyboard-shortcuts.md) |
 | [`docs/architecture.md`](docs/architecture.md) | How the pieces fit, the standing decisions and the rules every change keeps |
 | [`docs/roadmap.md`](docs/roadmap.md) | What's planned and how each piece is meant to work |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Reporting bugs, building, commit messages, licensing of contributions |
@@ -360,8 +308,7 @@ list and the pinned versions.
 
 ## Sources and thanks
 
-Everything about the cameras' file formats (Insta360 X5, X6, ONE X2,
-Antigravity A1, DJI Avata 360, GoPro MAX) was learned from
+Everything about the cameras' file formats was learned from
 **interoperability documentation, published research and camera-produced
 files**. No vendor's SDK or software
 was ever disassembled. [`docs/formats/`](docs/formats/README.md) marks
@@ -436,10 +383,10 @@ output), optionally
 scan), and [Lucide](https://lucide.dev/) icons (ISC license; the parts
 derived from [Feather](https://feathericons.com/) MIT).
 
-Insta360, Insta360 Studio, X5, X6 and ONE X2 are trademarks of Arashi
-Vision Inc.; Antigravity and A1 are trademarks of their owner; DJI and
-Avata are trademarks of SZ DJI Technology Co., Ltd.; GoPro and MAX are
-trademarks of GoPro, Inc. This project is not affiliated with or endorsed by
+Insta360, Insta360 Studio, X3, X4, X4 Air, X5, X6 and ONE X2 are trademarks
+of Arashi Vision Inc.; Antigravity and A1 are trademarks of their owner;
+DJI, Osmo and Avata are trademarks of SZ DJI Technology Co., Ltd.; GoPro,
+MAX and MAX2 are trademarks of GoPro, Inc. This project is not affiliated with or endorsed by
 Insta360, Antigravity, DJI or GoPro.
 
 ## License

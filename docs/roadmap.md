@@ -94,7 +94,7 @@ each is in its document in [`formats/`](formats/README.md).
   a chart clip with each guard; the `.lrv` proxy and a second camera
   ([`formats/insta360-x4.md`](formats/insta360-x4.md)).
 - **Insta360 X4 Air**: built, experimental, from one owner's log and
-  three clips of our own (8K, 6K, 4K 50, one camera): its row in the
+  a contributor's three clips (8K, 6K, 4K 50, one camera): its row in the
   Insta360 reader's table (the X5's IMU axes and capture timing, measured
   on clips turned about every axis; 6K lenses named as the X6's; the
   focal reference from field 27; none of the X5's own corrections; the

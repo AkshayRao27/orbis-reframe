@@ -4,8 +4,8 @@
 (2026-11-27 and 28) and 23 X4 files (2026-12-08).** From public specs,
 Insta360's manuals, launch coverage and Gyroflow's telemetry-parser, set
 against what our code assumes, plus the log of one X4 Air owner who opened
-a clip with orbis-reframe 0.10.1, X4 Air clips of our own at 8K 30, 6K 30
-and 4K 50 (*The X4 Air files we have*, below) and a contributor's X4 clips
+a clip with orbis-reframe 0.10.1, a contributor's X4 Air clips at 8K 30,
+6K 30 and 4K 50 (*The X4 Air files we have*, below) and a contributor's X4 clips
 in every 360 video mode (*The X4 files we have*). Written as differences
 from the X5 ([`insta360-x5.md`](insta360-x5.md), "X5 §n" below). Markers
 as in [`README.md`](README.md).
@@ -286,11 +286,12 @@ same chip powers the X4; the X5 adds two imaging chips).
   refusal.
 - ❓ Nothing in the preview on the owner's machine even with the right GPU;
   the log shows only the part 2 refusal. ✅ A single-file X4 Air clip opens
-  and stitches: the owner's `…_039` alone, and our own clips (below).
+  and stitches: the owner's `…_039` alone, and the contributor's clips
+  (below).
 
 ## The X4 Air files we have
 
-One camera, firmware v1.2.7, bare lenses, H.265 8-bit in both lens streams,
+A contributor's camera, firmware v1.2.7, bare lenses, H.265 8-bit in both lens streams,
 hand-held on a stick next to a building, with its `.lrv` proxy:
 
 | File | Mode | Length | Motion |

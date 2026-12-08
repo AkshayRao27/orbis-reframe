@@ -3,7 +3,7 @@
 The X5 records its own movement with a built-in gyroscope and
 accelerometer, and stores it in every `.insv` file. (The X6 does too, and
 its stabilization works, but its support is experimental: see
-[Getting started](getting-started.md). The X4, the X4 Air and the ONE X2 do too,
+[Supported cameras](cameras.md). The X4, the X4 Air and the ONE X2 do too,
 also experimentally. So does the
 Antigravity A1, whose horizon comes from the drone's
 flight controller: see [On the Antigravity A1](#on-the-antigravity-a1).
@@ -210,7 +210,7 @@ times each frame's orientation itself.
 
 ### Interval photos
 
-A series of X5 Interval photos (see [Getting started](getting-started.md))
+A series of X5 Interval photos (see [Supported cameras](cameras.md#interval-photos))
 keeps only which way was up when each photo was taken, worked out by the
 camera with the bike's own acceleration already taken out, so a photo
 taken leaning through a corner still levels true. **Horizon lock**

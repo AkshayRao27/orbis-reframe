@@ -352,9 +352,13 @@ features or fixes.
   version only: add what the release brought to its *What it does* cards
   where it's worth a mention (the README lists features as they land on
   `main`). A camera that is on `main` before its release shows in the
-  page's *Supported cameras* table with a *Next release* badge: give it its
-  status badge (`Experimental` or `Supported`) and drop "from the next release"
-  from its notes. A push to `main` that changes `site/`
+  page's and the README's *Supported cameras* tables as *Next release*:
+  give it its status (`Experimental` or `Supported`) and drop "from the
+  next release" from its notes. A new manual chapter the page should link
+  to (such as *Supported cameras*, under the page's camera table) is linked
+  only now: the page is published with the release's manual, and a link to
+  a chapter that manual doesn't have fails the site's link check. A push
+  to `main` that changes `site/`
   publishes the page to <https://schabo.github.io/orbis-reframe/>
   (`.github/workflows/pages.yml`).
 - The manual on the site: publishing the release starts
