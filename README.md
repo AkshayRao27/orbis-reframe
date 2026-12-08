@@ -74,9 +74,8 @@ didn't).
 **Insta360 ONE X2:** experimental -- 5.7K clips (one file per lens, added
 from any of them) open,
 stitch, stabilize and export, but the stitch hasn't been checked against
-Insta360 Studio's yet, the motion axes are measured on a few walking and
-riding clips only, and Horizon lock can leave the horizon tilted on some
-clips.
+Insta360 Studio's yet, and the motion axes are measured on a few walking
+and riding clips only.
 
 **Antigravity A1:** experimental -- 8K, 5.2K and 4K 100 clips (H.265 or
 H.264) open, stitch, play in real time, stabilize and export, from one

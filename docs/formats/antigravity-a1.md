@@ -539,6 +539,19 @@ and **with the drone's own file names**, as in "Sample clips wanted"
 3. An HDR photo, low.
 4. A clip recorded to the internal storage, low.
 
+## Before it's supported
+
+How far the A1 is from the checks in [*When a camera is supported*](README.md#when-a-camera-is-supported):
+it stays experimental until all five hold.
+
+| Check | Where it stands |
+|---|---|
+| Run by the maintainer | ✅ |
+| Stitch measured | ✅ against Antigravity Studio's unstabilized export of `_021`: 0.16° (median) off in the seam band (*Trailer*) |
+| Motion axes | ✅ `-x,y,-z`, on a flight with turns (`_010`), and leveled by the drone's own attitude |
+| Modes | ✅ every mode we have a clip of (*Modes and sample clips*); 4K at 30 / 25 / 24 has none yet |
+| Lens guards | ✅ none: Antigravity makes no lens guards for the A1 |
+
 ## Sources
 
 - Shotkit, Antigravity A1 review (specs, formats):

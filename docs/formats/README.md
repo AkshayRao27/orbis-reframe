@@ -11,7 +11,7 @@ differences from it, or, for another vendor, from scratch.
 | Insta360 X4 | 360, one `.insv` with both lenses | [`insta360-x4.md`](insta360-x4.md) | experimental: every 360 mode opens, stitches and stabilizes (a contributor's clips, one camera): its calibration frame read as the centred square the video shows, the blocks reversed as the X4 Air's (the seam 0.13-0.20°), the IMU axes and capture timing the X5's; open: lens guards (the file doesn't record them, no profiles: stitched bare), the `.lrv` proxy, a second camera |
 | Insta360 X4 Air | 360, one `.insv` with both lenses | [`insta360-x4.md`](insta360-x4.md) (with the X4) | experimental: opens, stitches, plays from the proxy, stabilizes and exports, its IMU axes and capture timing the X5's (three clips of our own, 8K, 6K, 4K 50, one camera); the calibration read its own way (blocks reversed, Gyroflow's 13-term reading; the seam 0.07-0.15°); open: a split recording's second part refused (one owner's log), a second camera |
 | Insta360 X6 | 360, one `.insv`, 10-bit modes | [`insta360-x6.md`](insta360-x6.md) | experimental: opens, stitches, stabilizes and exports, 10-bit, I-Log and HLG through LUTs; the IMU axes and Dolby Vision export confirmed (contributors' clips; not yet run by the maintainer); open: lens guards, the HLG LUT's highlight roll-off, 8K 50 real time |
-| Insta360 ONE X2 | 360, one `.insv` per lens at 5.7K | [`insta360-one-x2.md`](insta360-one-x2.md) | experimental: 5.7K clips open from any of the take's files, stitch, stabilize and export (the maintainer's clips); open: a check against Insta360 Studio's stitch, a turning clip to confirm the IMU axes, Horizon lock tilting on some clips, the 4K / 3K one-file modes |
+| Insta360 ONE X2 | 360, one `.insv` per lens at 5.7K | [`insta360-one-x2.md`](insta360-one-x2.md) | experimental: 5.7K clips open from any of the take's files, stitch, stabilize and export (the maintainer's clips); open: a check against Insta360 Studio's stitch, a turning clip to confirm the IMU axes, the 4K / 3K one-file modes |
 | Insta360 X3 | 360, one `.insv` per lens at 5.7K | [`insta360-x3.md`](insta360-x3.md) | not yet; desk research, no clips |
 | Insta360 ONE R | modular: 360 mods (presumably one `.insv` per lens at 5.7K), flat 4K and 1-inch mods (`.mp4`) | [`insta360-one-r.md`](insta360-one-r.md) | not yet; desk research, no clips |
 | Antigravity A1 | 360 drone, one `.insv` with both lenses | [`antigravity-a1.md`](antigravity-a1.md) | experimental: 8K, 5.2K and 4K 100 clips, H.265 or H.264, open, stitch, play, stabilize (leveled by the drone's own attitude) and export (a contributor's clips); GPS lined up with the video by the drone's own speed, Direction lock held by its attitude; a renamed clip found again by the name it holds; open: photos |
@@ -23,7 +23,7 @@ differences from it, or, for another vendor, from scratch.
 
 A camera is **supported** once all of these hold. Until then it is
 **experimental**: its clips open and work, but some of these checks are
-still open, and its row above says which.
+still open; its document's *Before it's supported* section says which.
 
 1. **The maintainer has run it**: real clips from the camera, played,
    stabilized and exported by the maintainer on NVIDIA, not only reported

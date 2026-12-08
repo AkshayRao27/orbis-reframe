@@ -437,9 +437,7 @@ Read (2026-10-21):
   units (§9), both measured on these clips; the two files paired frame n
   with frame n (§3.1).
 
-Still needed:
-- The stitch checked against Insta360 Studio's, and the axis map confirmed
-  on a clip with deliberate turns about each axis.
+Still needed: *Before it's supported*, below.
 
 ## 12. Open questions
 
@@ -461,6 +459,19 @@ in rad/s (§8).
    the 14 sample clips scatters by ±0.9 ms whatever the exposure (mostly
    0.2-1.4 ms, its timestamps whole ms), so it doesn't tell; the app keeps
    one lag, `field 24 + field 28 − 2.3 ms`, and the per-clip fine-tune.
+
+## Before it's supported
+
+How far the ONE X2 is from the checks in [*When a camera is supported*](README.md#when-a-camera-is-supported):
+it stays experimental until all five hold.
+
+| Check | Where it stands |
+|---|---|
+| Run by the maintainer | ✅ |
+| Stitch measured | **open**: the stitch checked against an Insta360 Studio export of the same frame (§7) |
+| Motion axes | **open**: `z,x,y` is measured on walking and riding clips (§8); a clip turned deliberately about each axis wanted |
+| Modes | ✅ 5.7K at 25 and 30; every other mode has no clip yet (§3.3) |
+| Lens guards | **open**: ❓ whether our clips had a guard; one clip with and one without wanted (§3.3) |
 
 ## Sources
 

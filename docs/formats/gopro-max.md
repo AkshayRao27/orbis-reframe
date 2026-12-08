@@ -330,6 +330,19 @@ layout, the IMU axes, the lag) checked on it.
 - ❓ The MAX2: nothing here has met one of its files.
 - ❓ Whether the two video streams are guaranteed frame-locked.
 
+## Before it's supported
+
+How far the MAX is from the checks in [*When a camera is supported*](README.md#when-a-camera-is-supported):
+it stays experimental until all five hold.
+
+| Check | Where it stands |
+|---|---|
+| Run by the maintainer | ✅ |
+| Stitch measured | ✅ not ours to measure: the camera stitches the picture itself (§2) |
+| Motion axes | **open**: `-y,x,z` is measured from the picture on two clips, well ahead of the other maps (§4); a clip turned deliberately about each axis wanted to confirm it |
+| Modes | ✅ 5.6K at 25; 5.6K 30 and 3K 60 have no clip yet (*Modes and sample clips*) |
+| Lens guards | ✅ not ours to handle: the picture comes stitched from the camera |
+
 ## Sources
 
 - Our MAX clips (*Modes and sample clips*): streams and frame counts by

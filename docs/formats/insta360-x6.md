@@ -170,6 +170,19 @@ ourselves.
     ~+394 ms); gyro ~1 kHz, rad/s. telemetry-parser has no X6-specific
     code (unknown models get `Xyz`).
 
+## Before it's supported
+
+How far the X6 is from the checks in [*When a camera is supported*](README.md#when-a-camera-is-supported):
+it stays experimental until all five hold.
+
+| Check | Where it stands |
+|---|---|
+| Run by the maintainer | **open**: no X6 file of our own yet; everything above comes from contributors' clips |
+| Stitch measured | **open**: the seam needs measuring on a clip of our own, and checking against the camera's thumbnail |
+| Motion axes | ✅ `z,-x,-y`, confirmed on a contributor's clip turned about every axis (*Trailer*) |
+| Modes | **open**: 8K 50 in real time, and the HLG LUT's highlight roll-off on real Dolby Vision footage (*Colour*); the modes without a clip are in *Modes and sample clips* |
+| Lens guards | **open**: the Standard and Premium guards exist, and no clip with either has come in |
+
 ## Sources
 
 - Insta360 X6 manual, shooting specs:

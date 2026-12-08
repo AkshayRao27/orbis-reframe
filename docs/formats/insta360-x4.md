@@ -446,6 +446,22 @@ whole folder (`DCIM` and `MISC`), as in "Sample clips wanted"
 4. A take just over 30 minutes, both parts (any resolution; 4K fills the
    card least).
 
+## Before they're supported
+
+How far each camera is from the checks in
+[*When a camera is supported*](README.md#when-a-camera-is-supported): each
+stays experimental until all five hold.
+
+| Check | X4 | X4 Air |
+|---|---|---|
+| Run by the maintainer | ✅ | ✅ |
+| Stitch measured | ✅ the seam 0.13-0.20° in every 360 mode, the camera's thumbnail agreeing | ✅ the seam 0.07-0.15°, the camera's thumbnail agreeing |
+| Motion axes | ✅ the X5's map, on the Thermal Cover clip turned about every axis | ✅ the X5's map, on the 8K and 4K clips turned about every axis |
+| Modes | ✅ every 360 mode opens, plays in real time and exports; playing from the `.lrv` proxy is unchecked (no proxy sent) | **open**: a recording the camera split into two files doesn't play past the first (one owner's take, *Split recordings*) |
+| Lens guards | **open**: the file doesn't record a guard, and the guards need ~1 % more radius than a bare lens; an X4 guard profile needs a chart clip bare and with each guard (*Trailer*) | **open**: no clip with a lens guard yet |
+
+The modes without a clip are in *Modes and sample clips* above.
+
 ## Sources
 
 - Insta360 X4 manual, shooting specs:
