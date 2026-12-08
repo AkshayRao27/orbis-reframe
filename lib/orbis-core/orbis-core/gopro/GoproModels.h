@@ -7,6 +7,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // What differs between GoPro's 360 cameras and their recording modes and
@@ -44,12 +45,12 @@ std::span<const GoproMode> GoproModes();
 // `height`. A mode without its own row gets a general one: the MAX's IMU
 // axes and lag, and no name, layout or chapter length. `*known` (if given)
 // is set false then, so the caller can say the mode is untested.
-const GoproMode& FindGoproMode(const std::string& model, int width, int height,
+const GoproMode& FindGoproMode(std::string_view model, int width, int height,
                                bool* known = nullptr);
 
 // Whether there is a row for `model` (any case) in any mode: a clip from it
 // in a mode with no row is an untested mode, not an untested model.
-bool GoproModelMeasured(const std::string& model);
+bool GoproModelMeasured(std::string_view model);
 
 // The cube layout the global settings' PMOD states for `width` x `height`
 // strips, if they can hold it with the centre face square (as measured).

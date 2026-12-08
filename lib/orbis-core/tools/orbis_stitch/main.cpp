@@ -194,8 +194,8 @@ int main(int argc, char** argv)
 
     orbiscore::FisheyeDemux demux;
     std::string err;
-    if (!(lens1File.empty() ? demux.open(clip, err)
-                            : demux.open({{clip, 0}, {lens1File, 0}}, err)))
+    const std::vector<orbiscore::LensSource> lenses{{clip, 0}, {lens1File, 0}};
+    if (!(lens1File.empty() ? demux.open(clip, err) : demux.open(lenses, err)))
         die(err);
     if (demux.lensCount() < 2)
         die("expected >= 2 video streams, found " + std::to_string(demux.lensCount()));

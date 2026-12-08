@@ -114,7 +114,7 @@ void testTakeBackCapped()
 // later it's the layer's last.
 void testEndOnAFrame()
 {
-    for (const auto [endMs, layerLast, first] :
+    for (const auto &[endMs, layerLast, first] :
          {std::tuple<int64_t, int64_t, int64_t>{967, 933, 967}, {968, 967, 1000}}) {
         auto lease = std::make_shared<LayerLease>(7, 800, endMs, true, render(), nullptr); // a frame at 967
         lease->lend(source(800));

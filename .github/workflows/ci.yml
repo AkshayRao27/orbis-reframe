@@ -4,9 +4,11 @@
 # (scripts/targets.sh) -- the same build dependencies and every feature on,
 # as scripts/package.sh -- and once more on the oldest with none of the
 # optional dependencies (OpenCV, ONNX Runtime, ncnn), which
-# docs/dev-environment.md promises still builds. No GPU here: ctest runs offscreen, and the GPU checks
-# stay with gpu.yml and scripts/release_test.sh. Commit messages are checked
-# by commits.yml, for every push and pull request.
+# docs/dev-environment.md promises still builds. Debian 13's full build
+# treats warnings as errors: its GCC is the oldest we ship with, and one
+# target is enough to keep the tree free of them. No GPU here: ctest runs
+# offscreen, and the GPU checks stay with gpu.yml and scripts/release_test.sh.
+# Commit messages are checked by commits.yml, for every push and pull request.
 name: CI
 
 on:
@@ -37,6 +39,7 @@ jobs:
             image: docker.io/library/debian:testing
           - target: debian-13
             image: docker.io/library/debian:trixie
+            werror: true
           - target: ubuntu-26.04
             image: docker.io/library/ubuntu:26.04
           - target: debian-13
@@ -73,7 +76,11 @@ jobs:
       - name: Configure
         env:
           REQUIRE_ALL: ${{ !matrix.minimal && 'ON' || 'OFF' }}
-        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DORBIS_REQUIRE_ALL_FEATURES="$REQUIRE_ALL"
+          WERROR: ${{ matrix.werror && 'ON' || 'OFF' }}
+        run: >-
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DORBIS_REQUIRE_ALL_FEATURES="$REQUIRE_ALL"
+          -DCMAKE_COMPILE_WARNING_AS_ERROR="$WERROR"
       - name: Build
         run: cmake --build build -j"$(nproc)"
       - name: Test

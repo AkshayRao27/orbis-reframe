@@ -95,7 +95,8 @@ void testReader()
     CHECK(!zip::Archive::fromBytes(zip.substr(0, zip.size() - 30), &err)); // cut short
     // Encrypted entries are refused up front.
     err.clear();
-    CHECK(!zip::Archive::fromBytes(testzip::makeZip({{"a.cube", text}}, 1), &err) &&
+    const std::string encrypted = testzip::makeZip({{"a.cube", text}}, 1);
+    CHECK(!zip::Archive::fromBytes(encrypted, &err) &&
           err.find("password") != std::string::npos);
     // A file on disk.
     QTemporaryDir tmp;

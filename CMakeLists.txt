@@ -8,6 +8,16 @@ project(orbis-reframe VERSION 0.12.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Warnings for our code, lib/orbis-core/ included; the libraries' headers come
+# in as system headers and stay quiet. missing-field-initializers is off: a
+# Vulkan struct is filled as {VK_STRUCTURE_TYPE_...} with the rest zero, and
+# our own structs with defaults are filled with their first fields only.
+# CI builds one target with -DCMAKE_COMPILE_WARNING_AS_ERROR=ON, so a new
+# warning fails there; a local build only shows it.
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    add_compile_options(-Wall -Wextra -Wno-missing-field-initializers)
+endif()
+
 # moc / rcc run only on the targets that need them (AUTOMOC / AUTORCC set per
 # target below) -- the Qt-free libraries and tools get no _autogen step.
 

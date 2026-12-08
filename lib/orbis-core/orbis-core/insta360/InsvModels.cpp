@@ -307,7 +307,7 @@ const char* InsvModel::captureMode(int lensWidth) const {
     return "";
 }
 
-const InsvModel& FindInsvModel(const std::string& model, bool* known) {
+const InsvModel& FindInsvModel(std::string_view model, bool* known) {
     for (const InsvModel& m : kModels) {
         if (model == m.name) {
             if (known)

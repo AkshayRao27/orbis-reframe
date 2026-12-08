@@ -5,6 +5,7 @@
 
 #include <span>
 #include <string>
+#include <string_view>
 
 // What differs between DJI's 360 products and isn't in the file: the
 // metadata schema, which track holds the master lens, how the camera holds
@@ -70,7 +71,7 @@ std::span<const DjiModel> DjiModels();
 // (the only product measured), no masks or mode names. `*known` (if given)
 // is set false then, so the caller can say the product is untested and try
 // the other schemas (DjiSchemas).
-const DjiModel& FindDjiModel(const std::string& productName, bool* known = nullptr);
+const DjiModel& FindDjiModel(std::string_view productName, bool* known = nullptr);
 
 // Every schema a product might use, in the order to try them on a product
 // without a row.

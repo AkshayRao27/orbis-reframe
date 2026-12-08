@@ -75,7 +75,7 @@ void makeProject(const QString &file, const QString &mediaDir, int clips, bool m
     p.save(file);
 }
 
-bool waitLoaded(ProjectLibraryPage &page, QSignalSpy &spy)
+bool waitLoaded(QSignalSpy &spy)
 {
     if (spy.isEmpty() && !spy.wait(5000))
         return false;
@@ -125,7 +125,7 @@ void testLibraryPage()
     QSignalSpy newProject(&page, &ProjectLibraryPage::newProjectRequested);
     QSignalSpy openOther(&page, &ProjectLibraryPage::openOtherRequested);
     page.refresh();
-    CHECK(waitLoaded(page, loaded));
+    CHECK(waitLoaded(loaded));
 
     auto *list = find<QListWidget>(&page, "projectList");
     if (!list)
@@ -204,7 +204,7 @@ void testLibraryPage()
         CHECK(!cardNamed(list, "Gamma"));
         CHECK(QFileInfo::exists(gammaPath));
         page.refresh();
-        CHECK(waitLoaded(page, loaded));
+        CHECK(waitLoaded(loaded));
         CHECK(list->count() == 3);
         CHECK(!cardNamed(list, "Gamma"));
     }
@@ -280,7 +280,7 @@ void testCardZoomReads()
     page.show();
     QSignalSpy loaded(&page, &ProjectLibraryPage::loaded);
     page.refresh();
-    CHECK(waitLoaded(page, loaded));
+    CHECK(waitLoaded(loaded));
     auto *list = find<QListWidget>(&page, "projectList");
     if (!list || list->count() != 1) {
         CHECK(false);
@@ -405,7 +405,7 @@ void testRenameDuplicate()
     page.show();
     QSignalSpy loaded(&page, &ProjectLibraryPage::loaded);
     page.refresh();
-    CHECK(waitLoaded(page, loaded));
+    CHECK(waitLoaded(loaded));
     auto *list = find<QListWidget>(&page, "projectList");
     if (!list)
         return;
@@ -416,7 +416,7 @@ void testRenameDuplicate()
     list->setFocus();
     QTest::keyClick(list, Qt::Key_F2);
     CHECK(asked.size() == 1 && asked.last() == "Rename project:Trip");
-    CHECK(waitLoaded(page, loaded));
+    CHECK(waitLoaded(loaded));
     const QString summer = folder + "/Summer/Summer.orp";
     CHECK(QFileInfo(summer).isFile());
     CHECK(page.selectedPath() == summer);
@@ -435,7 +435,7 @@ void testRenameDuplicate()
         CHECK(!QFileInfo(folder + "/Summer copy").exists());
         answer = "Summer B";
         a->trigger();
-        CHECK(waitLoaded(page, loaded));
+        CHECK(waitLoaded(loaded));
     }
     const QString b = folder + "/Summer B/Summer B.orp";
     CHECK(QFileInfo(b).isFile());

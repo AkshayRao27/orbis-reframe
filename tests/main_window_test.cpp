@@ -2373,7 +2373,6 @@ void testPreviewLensGuard(const Ctx &c)
 // it. Apply to all reaches the timeline's files from there too.
 void testPreviewStitching(const Ctx &c)
 {
-    using G = stitch::PreviewStitchConfig::LensGuard;
     using M = stitch::PreviewStitchConfig::Method;
     auto *panel = find<MediaPoolPanel>(c.w, "mediaPoolPanel");
     auto *row = find<QWidget>(c.w, "playerSourceRow");
@@ -4379,7 +4378,7 @@ void testMeasurementAcrossProjects(const Ctx &c)
 // timeline needs, and with no failure for the one stopped. The seam
 // measurement is a stand-in; the others fail on these files, which aren't
 // videos.
-void testPreviewMeasuring(const Ctx &c)
+void testPreviewMeasuring()
 {
     std::printf("  preview measuring\n");
     std::atomic<int> started{0};
@@ -5511,7 +5510,7 @@ int main(int argc, char **argv)
             testSingleClickDesktop();
             testMeasurementFailureReasons(c);
             testMeasurementAcrossProjects(c);
-            testPreviewMeasuring(c);
+            testPreviewMeasuring();
             testImportAcrossProjects(c);
             testUntestedCamera(c);
             testCachesAfterReplace(c);

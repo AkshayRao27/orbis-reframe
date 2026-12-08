@@ -388,6 +388,14 @@ Running forces the Wayland QPA plugin (`QT_QPA_PLATFORM=wayland` set in
 `main.cpp`) — no X11/XWayland fallback. `build.sh` runs `ctest` after the
 build, so a failing test stops it before `-r` starts the app.
 
+The build compiles our code with `-Wall -Wextra` (`CMakeLists.txt`; only
+`-Wmissing-field-initializers` is off) and should show no warnings. CI's
+Debian 13 job builds with `-DCMAKE_COMPILE_WARNING_AS_ERROR=ON`, so a new
+warning fails there, on the oldest GCC we ship with. Its GCC 14 in a
+Release build warns about things a newer GCC in Debug doesn't (a range-for
+that copies, maybe-uninitialized); to check before pushing, build Release
+with that flag in a `debian:trixie` container with `ci.yml`'s packages.
+
 `scripts/build.sh` wraps the plain `cmake -B build && cmake --build build`
 invocation — keep it in sync whenever the build gains new flags, targets, or
 steps (e.g. running tests, packaging).

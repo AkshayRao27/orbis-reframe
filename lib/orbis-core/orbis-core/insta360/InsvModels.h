@@ -7,6 +7,7 @@
 
 #include <span>
 #include <string>
+#include <string_view>
 
 // What differs between models that write Insta360's `.insv` (Insta360's own,
 // and the Antigravity A1) and isn't in the file: measured or documented per
@@ -235,7 +236,7 @@ std::span<const InsvModel> InsvModels();
 // model alone measured, such as the X5's exchanged radial models or its
 // photos' gravity axes. `*known` (if given) is set false then, so the
 // caller can say the camera is untested.
-const InsvModel& FindInsvModel(const std::string& model, bool* known = nullptr);
+const InsvModel& FindInsvModel(std::string_view model, bool* known = nullptr);
 
 // The width of the sensor window a calibration's fx / fy are given in
 // (LensCalibExt::focalRefW), and where it came from: field 27's

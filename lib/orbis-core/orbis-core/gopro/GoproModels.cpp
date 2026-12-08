@@ -35,7 +35,7 @@ const GoproMode kUnmeasured = {
     .pictureLagSec = 0.010,
 };
 
-bool sameModel(const std::string& a, const char* b) {
+bool sameModel(std::string_view a, const char* b) {
     const std::string_view bv(b);
     return a.size() == bv.size() &&
            std::equal(a.begin(), a.end(), bv.begin(), [](unsigned char x, unsigned char y) {
@@ -47,7 +47,7 @@ bool sameModel(const std::string& a, const char* b) {
 
 std::span<const GoproMode> GoproModes() { return kModes; }
 
-const GoproMode& FindGoproMode(const std::string& model, int width, int height, bool* known) {
+const GoproMode& FindGoproMode(std::string_view model, int width, int height, bool* known) {
     for (const GoproMode& m : kModes)
         if (sameModel(model, m.model) && m.width == width && m.height == height) {
             if (known)
@@ -59,7 +59,7 @@ const GoproMode& FindGoproMode(const std::string& model, int width, int height, 
     return kUnmeasured;
 }
 
-bool GoproModelMeasured(const std::string& model) {
+bool GoproModelMeasured(std::string_view model) {
     for (const GoproMode& m : kModes)
         if (sameModel(model, m.model))
             return true;

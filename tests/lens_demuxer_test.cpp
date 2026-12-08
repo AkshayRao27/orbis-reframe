@@ -203,7 +203,7 @@ void testMissingFrames(const std::string& dir)
                 return std::make_pair(f0, -2);
             return std::make_pair(f0, frameOf(y, l.grey1));
         };
-        int wrong = 0, n = 0;
+        int wrong = 0;
         for (int want = 0; want < kFrames; ++want) {
             if (want == 9 || want == 19)
                 continue;
@@ -212,7 +212,6 @@ void testMissingFrames(const std::string& dir)
                 std::printf("    %s: pair %d read as %d / %d\n", l.name, want, got.first, got.second);
                 ++wrong;
             }
-            ++n;
         }
         CHECK(wrong == 0);
         CHECK(next() == std::make_pair(-1, -1));
@@ -567,7 +566,8 @@ void testFailedSeek(const std::string& a, const std::string& b, const std::strin
         CHECK(pairAt(d, &ms) == std::make_pair(25, 25) && ms == 1000);
         // As a fresh seek has it.
         orbiscore::FisheyeDemux fresh;
-        CHECK(fresh.open({{a, 0}, {b, 0}}, err) && fresh.seekTo(1000, err));
+        const std::vector<orbiscore::LensSource> lenses{{a, 0}, {b, 0}};
+        CHECK(fresh.open(lenses, err) && fresh.seekTo(1000, err));
         CHECK(pairAt(fresh) == std::make_pair(25, 25));
         CHECK(pairAt(d) == std::make_pair(26, 26));
     }

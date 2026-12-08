@@ -22,8 +22,8 @@ void testSingle()
 
 void testLayouts()
 {
-    for (const auto [w, h] : {std::pair{1920, 1080}, {3840, 2160}, {1080, 1920}, {1080, 1080},
-                              {1280, 720}, {2704, 1520}}) {
+    for (const auto &[w, h] : {std::pair{1920, 1080}, {3840, 2160}, {1080, 1920}, {1080, 1080},
+                               {1280, 720}, {2704, 1520}}) {
         for (pane::Layout l : {pane::Layout::SideBySide, pane::Layout::Stacked, pane::Layout::Grid}) {
             for (float gap : {0.0f, pane::Split::kDefaultGap, 0.02f}) {
                 pane::Split s;

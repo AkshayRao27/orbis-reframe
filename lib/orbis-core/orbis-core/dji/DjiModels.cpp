@@ -112,7 +112,7 @@ bool DjiModel::scaledFromFrame(int size) const {
     return false;
 }
 
-const DjiModel& FindDjiModel(const std::string& productName, bool* known) {
+const DjiModel& FindDjiModel(std::string_view productName, bool* known) {
     for (const DjiModel& m : kModels) {
         if (productName == m.productName) {
             if (known)
