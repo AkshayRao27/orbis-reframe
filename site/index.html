@@ -156,7 +156,7 @@
     border: 1px solid var(--accent);
     color: var(--accent);
   }
-  .badge.full { background: var(--accent); color: var(--bg); }
+  .badge.supported { background: var(--accent); color: var(--bg); }
   .badge.next { border-style: dashed; }
   .badge.planned { border-color: var(--line); color: var(--muted); }
 
@@ -244,8 +244,8 @@
   <section id="cameras">
     <div class="wrap">
       <h2>Supported cameras</h2>
-      <p>The <strong>X5</strong> is fully supported: the camera orbis-reframe is built and tested
-        on. The others are <a href="formats/#when-a-camera-is-supported"><strong>experimental</strong></a>:
+      <p>The <strong>X5</strong>, the camera orbis-reframe is built and tested on, and the
+        <strong>Antigravity A1</strong> are supported. The others are <a href="formats/#when-a-camera-is-supported"><strong>experimental</strong></a>:
         their clips open, stitch, stabilize and export, tried on a contributor's or a few test
         clips, but some of the checks a supported camera passes are still open. The
         <a href="https://github.com/Schabo/orbis-reframe#status-works-on-my-computer">README</a>
@@ -264,7 +264,7 @@
             </tr>
             <tr>
               <td>X5<span class="maker">Insta360</span></td>
-              <td><span class="badge full">Full</span></td>
+              <td><span class="badge supported">Supported</span></td>
               <td class="modes">8K, 5.7K, 4K 120</td>
               <td>Every capture mode tried so far, I-Log through the camera maker's LUT, lens guards,
                 GPS from a connected GPS remote.</td>
@@ -291,7 +291,7 @@
             </tr>
             <tr>
               <td>A1<span class="maker">Antigravity (drone)</span></td>
-              <td><span class="badge">Experimental</span></td>
+              <td><span class="badge supported">Supported</span></td>
               <td class="modes">8K, 5.2K, 4K 100</td>
               <td>Leveled by the drone's own flight controller; GPS for titles and gauges. Photos
                 don't open yet.</td>

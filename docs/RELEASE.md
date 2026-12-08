@@ -353,7 +353,7 @@ features or fixes.
   where it's worth a mention (the README lists features as they land on
   `main`). A camera that is on `main` before its release shows in the
   page's *Supported cameras* table with a *Next release* badge: give it its
-  status badge (`Experimental` or `Full`) and drop "from the next release"
+  status badge (`Experimental` or `Supported`) and drop "from the next release"
   from its notes. A push to `main` that changes `site/`
   publishes the page to <https://schabo.github.io/orbis-reframe/>
   (`.github/workflows/pages.yml`).

@@ -5,9 +5,9 @@ accelerometer, and stores it in every `.insv` file. (The X6 does too, and
 its stabilization works, but its support is experimental: see
 [Getting started](getting-started.md). The X4, the X4 Air and the ONE X2 do too,
 also experimentally. So does the
-Antigravity A1, also experimentally, and its horizon comes from the drone's
+Antigravity A1, whose horizon comes from the drone's
 flight controller: see [On the Antigravity A1](#on-the-antigravity-a1).
-The DJI Avata 360 records which way its camera pointed instead, also
+The DJI Avata 360 records which way its camera pointed instead,
 experimentally: see [On the DJI Avata 360](#on-the-dji-avata-360).)
 orbis-reframe uses this
 to steady the picture: it turns the 360° view against the camera's shake,

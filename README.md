@@ -3,10 +3,10 @@
 A native Linux video editor for **360° camera footage**: stitching,
 gyro stabilization and, above all, **reframing**. Reframing means steering a
 virtual camera through the sphere over time to get a normal flat video out of a
-360° recording. It opens Insta360 `.insv` clips directly: the **X5** is
-fully supported, the **X6**, **X4**, **X4 Air**, **ONE X2** and **Antigravity A1**
-(a 360 drone) experimentally, and the **DJI Avata 360** drone's `.OSV` clips and
-the **GoPro MAX**'s `.360` clips experimentally too.
+360° recording. It opens Insta360 `.insv` clips directly: the **X5** and the
+**Antigravity A1** (a 360 drone) supported, the **X6**, **X4**,
+**X4 Air** and **ONE X2** experimentally, and the **DJI Avata 360** drone's
+`.OSV` clips and the **GoPro MAX**'s `.360` clips experimentally too.
 
 [![The orbis-reframe editor: a reframed ride on a country road with a picture-in-picture inset, the Media sidebar on the left, the Picture in picture tab on the right, a player bar under the video and a timeline with video, camera mic, music and overlay tracks below](site/screenshot-1400.jpg)](site/screenshot-full.jpg)
 
@@ -46,7 +46,7 @@ what your computer needs and how to install.
 **Questions, or want to talk?** Join the
 [Discord server](https://discord.gg/zDXUDd5Te).
 
-**Insta360 X5:** fully supported, the camera orbis-reframe is built and
+**Insta360 X5:** supported, the camera orbis-reframe is built and
 tested on: every capture mode tried so far (8K, 5.7K/5.7K+, 5.7K 60,
 4K 120), I-Log through the camera maker's LUT, stabilization with its motion
 axes measured, lens guards, and GPS from a connected GPS remote.
@@ -77,7 +77,7 @@ stitch, stabilize and export, but the stitch hasn't been checked against
 Insta360 Studio's yet, and the motion axes are measured on a few walking
 and riding clips only.
 
-**Antigravity A1:** experimental -- 8K, 5.2K and 4K 100 clips (H.265 or
+**Antigravity A1:** supported -- 8K, 5.2K and 4K 100 clips (H.265 or
 H.264) open, stitch, play in real time, stabilize and export, from one
 contributor's flights; the horizon is leveled by the drone's own flight
 controller. Its GPS shows in titles and gauges once the drone has moved (a
