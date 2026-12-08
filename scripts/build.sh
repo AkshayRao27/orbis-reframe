@@ -81,8 +81,9 @@ cmake --build "$BUILD_DIR" -j"$(nproc)"
 # The tests (tests/): the edit model, the widgets on the offscreen platform,
 # the readers and compositors on generated files, and the GPU paths where a
 # Vulkan device is present. ctest exits non-zero on failure, so `set -e`
-# fails the build.
-ctest --test-dir "$BUILD_DIR" --output-on-failure
+# fails the build. They run in parallel: no two write the same files (each
+# has its own temporary folder, settings or Qt test-mode folder).
+ctest --test-dir "$BUILD_DIR" --output-on-failure -j"$(nproc)"
 
 if [[ "$RUN_AFTER" -eq 1 ]]; then
     "$BUILD_DIR/orbis-reframe"

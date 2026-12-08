@@ -379,14 +379,15 @@ licence texts for them). Reused when done; a few seconds otherwise.
 ## Build & run
 
 ```sh
-./scripts/build.sh          # configure + build
-./scripts/build.sh -r       # build and run
-./scripts/build.sh -c -r    # clean build dir, rebuild, run
+./scripts/build.sh          # configure + build + test
+./scripts/build.sh -r       # build, test and run
+./scripts/build.sh -c -r    # clean build dir, rebuild, test, run
 ```
 
 Running forces the Wayland QPA plugin (`QT_QPA_PLATFORM=wayland` set in
 `main.cpp`) — no X11/XWayland fallback. `build.sh` runs `ctest` after the
-build, so a failing test stops it before `-r` starts the app.
+build, the tests in parallel (`-j$(nproc)`, as CI does), so a failing test
+stops it before `-r` starts the app.
 
 The build compiles our code with `-Wall -Wextra` (`CMakeLists.txt`; only
 `-Wmissing-field-initializers` is off) and should show no warnings. CI's
