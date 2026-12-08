@@ -2299,6 +2299,12 @@ void testStitchingWithoutGuards(const Ctx &c)
         return;
     CHECK(c.timeline->clipAt(n).sourceStitch.lensGuard == G::None);
 
+    // The clip added is selected, and the panels show it.
+    CHECK(c.timelineWidget->selectedMainClipIds() == (QVector<int>{c.timeline->clipAt(n).id}));
+    CHECK(waitFor([&] { return guard->currentIndex() == int(G::None) && !guard->isEnabled(); }));
+    key(c, Qt::Key_Escape); // clears the selection: the panels follow the playhead
+    CHECK(c.timelineWidget->selectedMainClipIds().isEmpty());
+
     // Its panel: None, greyed out, the line shown; an X5 clip's isn't.
     qint64 start = 0;
     for (int i = 0; i < n; ++i)

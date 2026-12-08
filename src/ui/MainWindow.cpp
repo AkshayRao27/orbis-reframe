@@ -3578,6 +3578,7 @@ void MainWindow::addClipFiles(const QStringList &paths, int index)
     QStringList failedPaths; // the videos among them, which a clip report can describe
     QSet<QString> added; // clips this drop added ...
     QSet<QString> takes; // ... and those reached through another file of their take
+    int lastAdded = 0;
     for (const QString &file : paths) {
         // A 360 clip through the clip probe, a flat video through FFmpeg.
         QString why;
@@ -3610,6 +3611,7 @@ void MainWindow::addClipFiles(const QStringList &paths, int index)
         const int id = m_timeline->insertClip(index++, path, m->durationMs, m->fps, m->width,
                                               m->height, audioStreamCount(path), flat,
                                               probe.lens_guards);
+        lastAdded = id;
         // The marks set on the file in the Media tab's preview, and its own
         // stabilization and colour: a copy, the clip's own from now on.
         if (const MediaItem *item = m_project->mediaPool()->item(path)) {
@@ -3624,6 +3626,11 @@ void MainWindow::addClipFiles(const QStringList &paths, int index)
             m_fps = m->fps;
         }
     }
+    // The clip just added is selected, as an overlay or audio file is: its
+    // settings show, and Delete right after takes it out again, not a clip
+    // selected before.
+    if (lastAdded > 0)
+        selectVideoClip(lastAdded);
     if (failedPaths.size() == 1 && failed.size() == 1)
         warnClipRefused(tr("Could not add clip"), failed.first(), failedPaths.first());
     else if (!failed.isEmpty())

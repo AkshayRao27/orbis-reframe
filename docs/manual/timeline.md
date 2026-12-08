@@ -119,6 +119,10 @@ it, insert another clip before or after it, copy or paste its colour grade
   the same way. Dropped anywhere else, they become pictures in picture
   ([below](#audio-and-overlay-tracks)).
 
+The clip added is selected (the last one, when you add several), so the
+sidebar shows its settings and `Delete` takes it out again; `Esc` clears
+the selection.
+
 You can add the same `.insv` file more than once, for example to use two
 different parts of a long recording.
 
