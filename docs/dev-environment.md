@@ -382,12 +382,23 @@ licence texts for them). Reused when done; a few seconds otherwise.
 ./scripts/build.sh          # configure + build + test
 ./scripts/build.sh -r       # build, test and run
 ./scripts/build.sh -c -r    # clean build dir, rebuild, test, run
+./scripts/build.sh -s       # build + test with AddressSanitizer + UBSan, in build-sanitize/
 ```
 
 Running forces the Wayland QPA plugin (`QT_QPA_PLATFORM=wayland` set in
 `main.cpp`) — no X11/XWayland fallback. `build.sh` runs `ctest` after the
 build, the tests in parallel (`-j$(nproc)`, as CI does), so a failing test
 stops it before `-r` starts the app.
+
+`-s` builds Debug with AddressSanitizer and UBSan in its own folder,
+`build-sanitize/`, and runs the tests there: a memory error or undefined
+behaviour stops the program with its stack. Worth a run after a change to
+object lifetimes, threads or buffers. Leaks aren't checked (the driver's
+and the libraries' own), and the shadow gap is left unprotected so CUDA,
+and with it NVENC, still starts (`ASAN_OPTIONS`; set your own to override).
+It links with `--as-needed`, which Debian's GCC leaves out under
+`-fsanitize`: without it every OpenCV module is loaded, `highgui` with Qt 5,
+and the tests crash inside Qt.
 
 The build compiles our code with `-Wall -Wextra` (`CMakeLists.txt`; only
 `-Wmissing-field-initializers` is off) and should show no warnings. CI's

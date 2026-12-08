@@ -1,4 +1,5 @@
 /build/
+/build-sanitize/
 /build-package/
 /dist/
 /tmp
