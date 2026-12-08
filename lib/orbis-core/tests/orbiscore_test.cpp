@@ -9,6 +9,8 @@
 #include <orbis-core/stitch/BlurQuads.h>
 #include <orbis-core/insta360/Calibration.h>
 #include <orbis-core/dji/DjiMeta.h>
+#include <orbis-core/gopro/GoproImu.h>
+#include <orbis-core/gopro/GoproModels.h>
 #include <orbis-core/gopro/Gpmf.h>
 #include <orbis-core/stitch/EacCubeStitcher.h>
 #include <orbis-core/stitch/FisheyeProjection.h>
@@ -3965,11 +3967,12 @@ Bytes gMtrx() {
 // with 833 (past what fits in a byte), each its own STRM in the DEVC, and
 // between them a tag of a type the parser doesn't know, which the walk steps
 // over by its size. The gyroscope's STRM states its size in 4-byte
-// structures, the others in bytes.
-Bytes gSensorSample() {
+// structures, the others in bytes. A later sample of the same track: its
+// streams' STMP `laterUs` on, and `before` samples' rows before it in TSMP.
+Bytes gSensorSample(int64_t laterUs = 0, uint32_t before = 0) {
     Bytes accBody;
-    accBody.raw(gScalar("STMP", 'J', be64b(170287)).b);
-    accBody.raw(gScalar("TSMP", 'L', be32b(209)).b);
+    accBody.raw(gScalar("STMP", 'J', be64b(uint64_t(170287 + laterUs))).b);
+    accBody.raw(gScalar("TSMP", 'L', be32b(209 * (before + 1))).b);
     accBody.raw(gScalar("STNM", 'c', gText("Accelerometer")).b);
     accBody.raw(gScalar("MTRX", 'f', gMtrx()).b);
     accBody.raw(gScalar("SIUN", 'c', gText("m/s2")).b);
@@ -3985,8 +3988,8 @@ Bytes gSensorSample() {
     oddBody.raw(gScalar("ODDD", '#', odd, 1).b);
 
     Bytes gyroBody;
-    gyroBody.raw(gScalar("STMP", 'J', be64b(171973)).b);
-    gyroBody.raw(gScalar("TSMP", 'L', be32b(833)).b);
+    gyroBody.raw(gScalar("STMP", 'J', be64b(uint64_t(171973 + laterUs))).b);
+    gyroBody.raw(gScalar("TSMP", 'L', be32b(833 * (before + 1))).b);
     gyroBody.raw(gScalar("STNM", 'c', gText("Gyroscope")).b);
     gyroBody.raw(gScalar("MTRX", 'f', gMtrx()).b);
     gyroBody.raw(gScalar("SIUN", 'c', gText("rad/s")).b);
@@ -4053,6 +4056,89 @@ void testGoproGpmf()
     const Bytes junk = gText("AAAA");
     CHECK(orbiscore::ParseGpmfSensorTrack(junk.b.data(), junk.b.size()).empty());
     CHECK(orbiscore::ParseGpmfSensorSample(nullptr, 0).empty());
+}
+
+// The GoPro table and the file's own layout: the MAX's 5.6K is a row (any
+// case in the model's name); another model or size isn't, and gets the
+// MAX's IMU axes and lag with no layout, mode name or chapter length -- the
+// reader then opens the clip as an untested mode or model. PMOD gives the
+// layout a strip can hold, and nothing for one it can't.
+void testGoproModes()
+{
+    bool known = false;
+    const orbiscore::GoproMode& max = orbiscore::FindGoproMode("GoPro MAX", 4096, 1344, &known);
+    CHECK(known && std::string(max.name) == "5.6K" && std::string(max.imuAxes) == "-y,x,z");
+    CHECK((max.layout == orbiscore::EacLayout{1344, 1376, 64}) && max.pictureLagSec == 0.010);
+    CHECK(max.layout.fits(4096));
+    const orbiscore::GoproMode& max2 = orbiscore::FindGoproMode("GoPro Max2", 4096, 1344, &known);
+    CHECK(!known && std::string(max2.name).empty() && max2.layout.centre == 0);
+    CHECK(std::string(max2.imuAxes) == "-y,x,z" && max2.pictureLagSec == 0.010);
+    CHECK(max.chapterSec == 482.56 && max2.chapterSec == 0.0);
+    for (const orbiscore::GoproMode& row : orbiscore::GoproModes())
+        CHECK(&row != &max2 && row.imuAxes && row.name);
+    orbiscore::FindGoproMode("GoPro Max", 2944, 960, &known);
+    CHECK(!known);
+    CHECK(orbiscore::GoproModelMeasured("GoPro MAX") &&
+          !orbiscore::GoproModelMeasured("GoPro Max2"));
+
+    const auto stated = orbiscore::LayoutFromPmod({32, 1408, 1376}, 4096, 1344);
+    CHECK(stated && (*stated == orbiscore::EacLayout{1344, 1376, 64}));
+    CHECK(!orbiscore::LayoutFromPmod({32, 1408, 1376}, 2944, 960)); // a 192 px wide centre face
+    CHECK(!orbiscore::LayoutFromPmod({32, 1408}, 4096, 1344));
+    CHECK(!orbiscore::LayoutFromPmod({0, 1408, 1376}, 4096, 1344));
+    CHECK(!orbiscore::LayoutFromPmod({700, 1408, 1376}, 4096, 1344)); // overlap wider than face
+}
+
+// A GoPro file's motion from its sensor samples: the gyro's rate measured
+// from the samples' clocks, the rows in body axes (MTRX applied, gyro raw /
+// SCAL, accel raw / SCAL in g, the nearest accel row beside each gyro row),
+// on the camera's clock, the row's axes, and one frame time per sample
+// from its packet time, the row's lag later.
+void testGoproImuTrack()
+{
+    const Bytes a = gSensorSample(), b = gSensorSample(1040000, 1);
+    const std::vector<orbiscore::GpmfSample> samples = {
+        orbiscore::ParseGpmfSensorSample(a.b.data(), a.b.size()),
+        orbiscore::ParseGpmfSensorSample(b.b.data(), b.b.size())};
+    const std::vector<int64_t> ptsUs = {0, 1001000};
+    const double rate = 833e6 / 1040000.0;
+    CHECK(std::abs(orbiscore::GoproGyroRateHz(samples, ptsUs) - rate) < 1e-9);
+    CHECK(orbiscore::GoproGyroRateHz({samples[0]}, {0}) == 0.0);
+
+    const orbiscore::GoproMode& max = orbiscore::FindGoproMode("GoPro Max", 4096, 1344);
+    std::string err;
+    const auto track = orbiscore::MakeGoproImuTrack(samples, ptsUs, max, err);
+    CHECK(track && err.empty());
+    if (!track)
+        return;
+    CHECK(track->samples.size() == 2 * 833 && track->axisMap == "-y,x,z");
+    bool ascending = true;
+    for (size_t i = 1; i < track->samples.size(); ++i)
+        ascending = ascending && track->samples[i].timestamp > track->samples[i - 1].timestamp;
+    CHECK(ascending && track->samples[0].timestamp == 171973);
+    // Row 833 starts the second sample at its own STMP.
+    CHECK(track->samples[833].timestamp == 171973 + 1040000);
+    // MTRX turns sensor (x, y, z) into body (-y, x, z).
+    const orbiscore::ImuSample& s0 = track->samples[0];
+    const double kG = 9.80665;
+    CHECK(std::abs(s0.gyro[0] - -54.0 / 939) < 1e-12 && std::abs(s0.gyro[1] - 53.0 / 939) < 1e-12 &&
+          std::abs(s0.gyro[2] - 55.0 / 939) < 1e-12);
+    CHECK(std::abs(s0.accel[0] - -3649.0 / 417 / kG) < 1e-12 &&
+          std::abs(s0.accel[1] - 3648.0 / 417 / kG) < 1e-12 &&
+          std::abs(s0.accel[2] - 3650.0 / 417 / kG) < 1e-12);
+    CHECK(track->frameTimes.size() == 2 && track->hasOffset && track->captureScale == 1.0);
+    if (track->frameTimes.size() == 2) {
+        CHECK(track->frameTimes[0].videoSec == 0.0 && track->frameTimes[0].trackSec == 0.010);
+        CHECK(track->frameTimes[1].videoSec == 1.001 &&
+              std::abs(track->frameTimes[1].trackSec - (1.04 + 0.010)) < 1e-12);
+        CHECK(track->offsetSec == track->frameTimes[0].trackSec);
+    }
+
+    // No gyroscope in the samples: nothing, and why.
+    std::vector<orbiscore::GpmfSample> accelOnly = samples;
+    for (orbiscore::GpmfSample& s : accelOnly)
+        std::erase_if(s, [](const orbiscore::GpmfStream& st) { return st.dataTag == "GYRO"; });
+    CHECK(!orbiscore::MakeGoproImuTrack(accelOnly, ptsUs, max, err) && !err.empty());
 }
 
 // The GoPro MAX's in-camera cubemap: the two strips' faces onto the sphere.
@@ -4496,6 +4582,8 @@ int main()
     testMotion();
     testGpsAlignedByAcceleration();
     testGoproGpmf();
+    testGoproModes();
+    testGoproImuTrack();
     testEacCube();
     testYcbcrRows();
     testMp4BoxTree();

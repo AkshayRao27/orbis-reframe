@@ -45,9 +45,14 @@ add_library(orbiscore_metadata STATIC
     # DJI's djmd metadata samples (docs/formats/dji-360.md).
     orbis-core/dji/DjiMeta.h
     orbis-core/dji/DjiMeta.cpp
-    # GoPro's GPMF telemetry (docs/formats/gopro-max.md).
+    # GoPro's GPMF telemetry (docs/formats/gopro-max.md), its motion as an
+    # IMU track, and what differs per model and mode.
     orbis-core/gopro/Gpmf.h
     orbis-core/gopro/Gpmf.cpp
+    orbis-core/gopro/GoproImu.h
+    orbis-core/gopro/GoproImu.cpp
+    orbis-core/gopro/GoproModels.h
+    orbis-core/gopro/GoproModels.cpp
     # Lining the trailer's IMU up with the video, and what differs per model.
     orbis-core/insta360/InsvImu.h
     orbis-core/insta360/InsvImu.cpp

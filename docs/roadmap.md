@@ -153,8 +153,8 @@ each is in its document in [`formats/`](formats/README.md).
   fused view, the viewport's lens frames, export, the privacy blur) takes
   the picture through one shader function, so the cube is a branch of that
   function, not a source of its own that would have to copy it. What
-  differs per model and mode is a row of `camera::GoproReader`'s table: the
-  cube layout (used when the file doesn't state it in `PMOD`), the IMU axes
+  differs per model and mode is a row of the GoPro table
+  (`orbiscore::GoproMode`): the cube layout (used when the file doesn't state it in `PMOD`), the IMU axes
   and the picture's lag behind the frame times; a clip without a row opens
   untested. Built for the MAX's 5.6K (formats/gopro-max.md, measured on a
   contributor's four takes), and a take in chapters opens as one clip, the

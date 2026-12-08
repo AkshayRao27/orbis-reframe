@@ -1414,35 +1414,11 @@ void testDjiAvata360(const std::filesystem::path& osv, const std::filesystem::pa
     CHECK(camera::ReadClipImu(osv.string()));
 }
 
-// The GoPro reader's table and the file's own layout, with no clip: the
-// MAX's 5.6K is a row (any case in the model's name); another model or
-// size isn't, and gets the MAX's IMU axes and lag with no layout or mode
-// name -- the clip then opens untested: another size of the MAX as an
-// untested mode, named by the strip's size, another model as an untested
-// model. PMOD gives the layout a strip can hold, and nothing for one it
-// can't.
-void testGoproModes()
+// A GoPro strip size no row of the table has names the untested mode
+// (orbis-core's tests cover the table itself).
+void testGoproStripSizeMode()
 {
-    bool known = false;
-    const camera::GoproMode& max = camera::FindGoproMode("GoPro MAX", 4096, 1344, &known);
-    CHECK(known && std::string(max.name) == "5.6K" && std::string(max.imuAxes) == "-y,x,z");
-    CHECK((max.layout == orbiscore::EacLayout{1344, 1376, 64}) && max.pictureLagSec == 0.010);
-    CHECK(max.layout.fits(4096));
-    const camera::GoproMode& max2 = camera::FindGoproMode("GoPro Max2", 4096, 1344, &known);
-    CHECK(!known && std::string(max2.name).empty() && max2.layout.centre == 0);
-    CHECK(std::string(max2.imuAxes) == "-y,x,z" && max2.pictureLagSec == 0.010);
-    CHECK(max.chapterSec == 482.56 && max2.chapterSec == 0.0);
-    camera::FindGoproMode("GoPro Max", 2944, 960, &known);
-    CHECK(!known);
-    CHECK(camera::GoproModelMeasured("GoPro MAX") && !camera::GoproModelMeasured("GoPro Max2"));
     CHECK(camera::StripSizeMode(2944, 960) == "2944×960 px a strip");
-
-    const auto stated = camera::LayoutFromPmod({32, 1408, 1376}, 4096, 1344);
-    CHECK(stated && (*stated == orbiscore::EacLayout{1344, 1376, 64}));
-    CHECK(!camera::LayoutFromPmod({32, 1408, 1376}, 2944, 960)); // a 192 px wide centre face
-    CHECK(!camera::LayoutFromPmod({32, 1408}, 4096, 1344));
-    CHECK(!camera::LayoutFromPmod({0, 1408, 1376}, 4096, 1344));
-    CHECK(!camera::LayoutFromPmod({700, 1408, 1376}, 4096, 1344)); // an overlap wider than the face
 }
 
 // The GoPro MAX clip, where the sample folder has it: the camera's identity
@@ -1906,7 +1882,7 @@ int main(int argc, char** argv)
     testMissingParts(dir);
     testIntervalPhotos(dir);
     testUntestedModel(dir);
-    testGoproModes();
+    testGoproStripSizeMode();
     if (argc > 1) {
         // Found by name: the sample folder is sorted into sub-folders by
         // whoever keeps it, and the test shouldn't stop running when it is.

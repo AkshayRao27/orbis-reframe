@@ -11,6 +11,8 @@
 #include "ReportUtil.h"
 
 #include <orbis-core/Log.h>
+#include <orbis-core/gopro/GoproImu.h>
+#include <orbis-core/gopro/GoproModels.h>
 #include <orbis-core/gopro/Gpmf.h>
 #include <orbis-core/media/LensDemuxer.h>
 #include <orbis-core/media/Mp4Box.h>
@@ -35,23 +37,6 @@ namespace {
 
 namespace fs = std::filesystem;
 using Bytes = std::vector<uint8_t>;
-
-constexpr double kG = 9.80665;
-
-// What has been measured, per model and recording mode
-// (docs/formats/gopro-max.md, *Modes and sample clips*). A new mode is a new
-// row: nothing below reads a size or a model's name itself.
-const GoproMode kModes[] = {
-    // The MAX's 5.6K: the layout measured against FFmpeg's stitch and
-    // stated by the file's PMOD; the axes and the lag measured from the
-    // picture's own frame-to-frame turn on two clips (*Gyro axes*); the
-    // chapter length every full chapter seen has (*Chapters*).
-    {"GoPro Max", 4096, 1344, "5.6K", {1344, 1376, 64}, "-y,x,z", 0.010, 482.56},
-};
-
-// A model or mode not in the table: the MAX's IMU axes and picture lag, no
-// layout of its own (the file's, else the size's relations, see read()).
-const GoproMode kUnmeasured = {"", 0, 0, "", {}, "-y,x,z", 0.010, 0.0};
 
 std::string lower(std::string s) {
     std::transform(s.begin(), s.end(), s.begin(),
@@ -310,7 +295,8 @@ std::string serialOf(const std::string& path) {
 // chapter's name when this file is a later one and the first isn't beside it
 // (`missingFirst`, the clip starts here), and the next chapter's name when
 // the last is as long as the camera writes one (`mayContinueIn`).
-void findChapters(ClipMetadata& out, const orbiscore::InsvStreamInfo& s0, const GoproMode& mode) {
+void findChapters(ClipMetadata& out, const orbiscore::InsvStreamInfo& s0,
+                  const orbiscore::GoproMode& mode) {
     const fs::path self(out.path);
     const auto ch = chapterOf(self);
     if (!ch)
@@ -417,101 +403,6 @@ std::string sibling(const fs::path& path, const std::string& ext) {
     return {};
 }
 
-// One motion stream of the track, every sample's rows lined up: the rows
-// themselves, the rate measured from dTSMP/dSTMP between samples, and the
-// clock pair of each sample (its first row's camera time and the packet's
-// video time). STMP is the first row's time: the streams' STMPs inside one
-// sample agree to ~1.7 ms, which only holds for a common start.
-struct MotionStream {
-    double rateHz = 0.0;
-    int64_t t0Us = 0; // the first sample's STMP
-    std::vector<orbiscore::GpmfStream> chunks;
-    std::vector<int64_t> ptsUs; // per chunk: the packet's video time
-
-    // Rows are found by name and data tag; a chunk missing either is skipped.
-    static const orbiscore::GpmfStream* find(const std::vector<orbiscore::GpmfStream>& s,
-                                             const char* name, const char* tag) {
-        for (const orbiscore::GpmfStream& st : s)
-            if (st.name == name && st.dataTag == tag)
-                return &st;
-        return nullptr;
-    }
-
-    bool ready() const { return chunks.size() >= 2 && rateHz > 0.0; }
-
-    // The camera time of row `n` of chunk `i`, microseconds: forward from
-    // the chunk's STMP at the measured rate (the backward reading puts every
-    // join of a clip out of order). A chunk's rows then end ~1 ms before the
-    // next chunk's STMP —
-    // the per-chunk STMP gaps run slightly longer than the rows they bound —
-    // and readImu clamps the join to stay strictly ordered if a chunk's own
-    // rate ever dips below the median far enough to close that margin.
-    int64_t rowUs(size_t i, size_t n) const {
-        return chunks[i].stmpUs +
-               static_cast<int64_t>(std::llround(static_cast<double>(n) * 1e6 / rateHz));
-    }
-
-    // Measure the rate and clock from the parsed chunks. False when the
-    // stream isn't there or its clock doesn't advance.
-    bool collect(const std::vector<orbiscore::GpmfSample>& samples,
-                 const std::vector<std::pair<int64_t, Bytes>>& packets, const char* name,
-                 const char* tag) {
-        for (size_t i = 0; i < samples.size() && i < packets.size(); ++i) {
-            const orbiscore::GpmfStream* st = find(samples[i], name, tag);
-            if (!st || st->payload.empty())
-                continue;
-            chunks.push_back(*st);
-            ptsUs.push_back(packets[i].first);
-        }
-        if (chunks.size() < 2)
-            return false;
-        // The rate: the median of the per-chunk dTSMP / dSTMP — 801.589 Hz
-        // on a gyro that calls itself 800. The global dTSMP / dSTMP over the
-        // whole track is not that: the camera stops mid-sample at the end
-        // of a clip, and the last chunk's 128 rows against its full STMP
-        // span drag GS012267's global fit down to 790.6 Hz.
-        std::vector<double> rates;
-        rates.reserve(chunks.size() - 1);
-        for (size_t i = 1; i < chunks.size(); ++i) {
-            const int64_t dt = chunks[i].stmpUs - chunks[i - 1].stmpUs;
-            const uint64_t dn = chunks[i].tsmp - chunks[i - 1].tsmp;
-            if (dt > 0 && dn != 0)
-                rates.push_back(static_cast<double>(dn) * 1e6 / static_cast<double>(dt));
-        }
-        if (rates.empty())
-            return false;
-        std::sort(rates.begin(), rates.end());
-        rateHz = rates[rates.size() / 2];
-        t0Us = chunks.front().stmpUs;
-        return true;
-    }
-};
-
-// A stream's rows as body-axis doubles: raw / SCAL, then MTRX (measured:
-// MTRX rotates sensor axes to camera body axes, applied as MTRX @ v).
-std::vector<std::array<double, 3>> bodyRows(const orbiscore::GpmfStream& st) {
-    std::vector<std::array<double, 3>> out;
-    const std::vector<int16_t> raw = st.rowsI16();
-    const size_t rows = raw.size() / 3;
-    out.reserve(rows);
-    const double scal = st.scal != 0.0 ? st.scal : 1.0;
-    for (size_t r = 0; r < rows; ++r) {
-        double v[3] = {raw[r * 3] / scal, raw[r * 3 + 1] / scal, raw[r * 3 + 2] / scal};
-        double b[3];
-        if (st.hasMtrx) {
-            for (int k = 0; k < 3; ++k)
-                b[k] = st.mtrx[k * 3] * v[0] + st.mtrx[k * 3 + 1] * v[1] +
-                       st.mtrx[k * 3 + 2] * v[2];
-        } else {
-            b[0] = v[0];
-            b[1] = v[1];
-            b[2] = v[2];
-        }
-        out.push_back({b[0], b[1], b[2]});
-    }
-    return out;
-}
-
 // The global settings GPMF (moov/udta/GPMF), empty when the file has none
 // or can't be read. The MAX writes it at the front, in the `moov` it puts
 // before the media.
@@ -596,43 +487,19 @@ std::vector<int64_t> settingsInts(const Bytes& gpmf, const char* tag) {
     return out;
 }
 
+// The sensor track's packets parsed, each with its video time, as
+// orbiscore's GoPro motion functions take them.
+void parseSamples(const std::vector<std::pair<int64_t, Bytes>>& packets,
+                  std::vector<orbiscore::GpmfSample>& samples, std::vector<int64_t>& ptsUs) {
+    samples.reserve(packets.size());
+    ptsUs.reserve(packets.size());
+    for (const auto& [pts, bytes] : packets) {
+        samples.push_back(orbiscore::ParseGpmfSensorSample(bytes.data(), bytes.size()));
+        ptsUs.push_back(pts);
+    }
+}
+
 } // namespace
-
-const GoproMode& FindGoproMode(const std::string& model, int width, int height, bool* known) {
-    for (const GoproMode& m : kModes)
-        if (lower(model) == lower(m.model) && m.width == width && m.height == height) {
-            if (known)
-                *known = true;
-            return m;
-        }
-    if (known)
-        *known = false;
-    return kUnmeasured;
-}
-
-bool GoproModelMeasured(const std::string& model) {
-    for (const GoproMode& m : kModes)
-        if (lower(model) == lower(m.model))
-            return true;
-    return false;
-}
-
-std::optional<orbiscore::EacLayout> LayoutFromPmod(const std::vector<int64_t>& pmod, int width,
-                                                   int height) {
-    // PMOD = [32, 1408, 1376] on every 5.6K file: half the overlap, then
-    // 1408 (the centre face and the overlap, or a side region and half the
-    // overlap: the one mode can't tell), then a side region. The centre is
-    // what the side regions leave of the strip, and a face: as tall as wide.
-    if (pmod.size() != 3 || pmod[0] <= 0 || pmod[2] <= 0 || pmod[2] > width)
-        return std::nullopt;
-    orbiscore::EacLayout l;
-    l.overlap = static_cast<int>(2 * pmod[0]);
-    l.side = static_cast<int>(pmod[2]);
-    l.centre = width - 2 * l.side;
-    if (!l.fits(width) || l.centre != height)
-        return std::nullopt;
-    return l;
-}
 
 CameraReader::Result GoproReader::read(const std::vector<orbiscore::InsvStreamInfo>& streams,
                                        ClipMetadata& out, std::string& err) const {
@@ -650,9 +517,10 @@ CameraReader::Result GoproReader::read(const std::vector<orbiscore::InsvStreamIn
     out.serial = printableBefore(head, mark);
     out.projection = Projection::EquiAngularCube;
     bool known = false;
-    const GoproMode& mode = FindGoproMode(out.model, out.lensWidth, out.lensHeight, &known);
+    const orbiscore::GoproMode& mode =
+        orbiscore::FindGoproMode(out.model, out.lensWidth, out.lensHeight, &known);
     out.captureMode = mode.name;
-    if (!known && GoproModelMeasured(out.model)) {
+    if (!known && orbiscore::GoproModelMeasured(out.model)) {
         // A measured model at a strip size none of its rows has.
         out.untestedMode = StripSizeMode(out.lensWidth, out.lensHeight);
         orbiscore::Warn("[camera] %s: no %s mode at %s in the table; its IMU axes and "
@@ -669,9 +537,8 @@ CameraReader::Result GoproReader::read(const std::vector<orbiscore::InsvStreamIn
     // settings), else the table's, else the relations the 5.6K layout keeps
     // (centre = the stream's height, side = what's left halved, overlap =
     // twice the side's excess over the centre).
-    if (const auto stated =
-            LayoutFromPmod(settingsInts(readSettingsGpmf(out.path), "PMOD"), out.lensWidth,
-                           out.lensHeight)) {
+    if (const auto stated = orbiscore::LayoutFromPmod(
+            settingsInts(readSettingsGpmf(out.path), "PMOD"), out.lensWidth, out.lensHeight)) {
         out.cubeLayout = *stated;
         if (known && !(mode.layout == *stated))
             orbiscore::Warn("[camera] %s: the file's cube layout (PMOD) differs from the "
@@ -745,12 +612,11 @@ CameraReader::Result GoproReader::read(const std::vector<orbiscore::InsvStreamIn
         logUnread(out.path, "motion", readErr);
     } else if (packets.size() >= 2) {
         std::vector<orbiscore::GpmfSample> samples;
-        for (const auto& [pts, bytes] : packets)
-            samples.push_back(orbiscore::ParseGpmfSensorSample(bytes.data(), bytes.size()));
-        MotionStream gyro;
-        if (gyro.collect(samples, packets, "Gyroscope", "GYRO")) {
+        std::vector<int64_t> ptsUs;
+        parseSamples(packets, samples, ptsUs);
+        if (const double rate = orbiscore::GoproGyroRateHz(samples, ptsUs); rate > 0.0) {
             out.hasMotion = true;
-            out.imuRateHz = gyro.rateHz;
+            out.imuRateHz = rate;
         }
     }
     return Result::Read;
@@ -761,7 +627,7 @@ CameraReader::Result GoproReader::read(const std::vector<orbiscore::InsvStreamIn
 // mapped and timed by `mode`, the clip's row (its IMU axes and lag).
 // `stopped` is set when `progress` asked the read to stop.
 static std::optional<orbiscore::ImuTrack> imuOfFile(const std::string& path,
-                                                    const GoproMode& mode,
+                                                    const orbiscore::GoproMode& mode,
                                                     const camera::ReadProgress& progress,
                                                     bool& stopped) {
     GpmdFile file;
@@ -779,125 +645,18 @@ static std::optional<orbiscore::ImuTrack> imuOfFile(const std::string& path,
         return std::nullopt;
     }
     std::vector<orbiscore::GpmfSample> samples;
-    for (const auto& [pts, bytes] : packets)
-        samples.push_back(orbiscore::ParseGpmfSensorSample(bytes.data(), bytes.size()));
-
-    MotionStream gyro, accel;
-    if (!gyro.collect(samples, packets, "Gyroscope", "GYRO")) {
-        logUnread(path, "motion", "its sensor track has no usable gyroscope");
-        return std::nullopt;
-    }
-    accel.collect(samples, packets, "Accelerometer", "ACCL");
-
-    // The rows, in body axes: gyro rad/s (raw / SCAL, measured against the
-    // camera's own CORI attitude to a 0.995 median ratio), accel in g.
-    struct Row {
-        int64_t us;
-        double gyro[3];
-        double accel[3];
-    };
-    std::vector<Row> rows;
-    {
-        size_t total = 0;
-        for (const orbiscore::GpmfStream& c : gyro.chunks)
-            total += c.count;
-        rows.reserve(total);
-    }
-    // The accelerometer rides along with each gyro row: its nearest sample
-    // (4 gyro rows per accel row at the measured 800/200 Hz; the
-    // stabilizer's own low-pass makes the step harmless).
-    struct AccelRow {
-        int64_t us;
-        std::array<double, 3> body; // g
-    };
-    std::vector<AccelRow> aRows;
-    size_t ai = 0; // the nearest accel row so far; times are ascending
-    int64_t aPrevUs = INT64_MIN;
-    const auto nearestAccel = [&](int64_t us, double out[3]) {
-        out[0] = out[1] = out[2] = 0.0;
-        if (aRows.empty())
-            return;
-        while (ai + 1 < aRows.size() && std::abs(aRows[ai + 1].us - us) <= std::abs(aRows[ai].us - us))
-            ++ai;
-        out[0] = aRows[ai].body[0] / kG;
-        out[1] = aRows[ai].body[1] / kG;
-        out[2] = aRows[ai].body[2] / kG;
-    };
-
-    // A chunk whose own rate sits just above the median can close the ~1 ms
-    // margin its rows leave before the next chunk's STMP and land a row on
-    // or past the join. The track's clock is the camera's, two rows of one
-    // stream never share a microsecond, and the stabilizer integrates
-    // differences: keep the join strictly increasing.
-    const auto advance = [](int64_t& prev, int64_t us) {
-        if (us <= prev)
-            us = prev + 1;
-        prev = us;
-        return us;
-    };
-    int64_t prevUs = INT64_MIN;
-
-    for (size_t i = 0; i < accel.chunks.size(); ++i) {
-        const std::vector<std::array<double, 3>> b = bodyRows(accel.chunks[i]);
-        for (size_t n = 0; n < b.size(); ++n)
-            aRows.push_back({advance(aPrevUs, accel.rowUs(i, n)), b[n]});
-    }
-
-    for (size_t i = 0; i < gyro.chunks.size(); ++i) {
-        const std::vector<std::array<double, 3>> g = bodyRows(gyro.chunks[i]);
-        for (size_t n = 0; n < g.size(); ++n) {
-            Row r;
-            r.us = advance(prevUs, gyro.rowUs(i, n));
-            r.gyro[0] = g[n][0];
-            r.gyro[1] = g[n][1];
-            r.gyro[2] = g[n][2];
-            nearestAccel(r.us, r.accel);
-            rows.push_back(r);
-        }
-    }
-    if (rows.size() < 2) {
-        logUnread(path, "motion", "its gyroscope carries no rows");
-        return std::nullopt;
-    }
-
-    orbiscore::ImuTrack track;
-    track.samples.reserve(rows.size());
-    for (const Row& r : rows) {
-        orbiscore::ImuSample s;
-        s.timestamp = static_cast<uint64_t>(r.us);
-        for (int k = 0; k < 3; ++k) {
-            s.accel[k] = r.accel[k];
-            s.gyro[k] = r.gyro[k];
-        }
-        track.samples.push_back(s);
-    }
-    // The samples are in camera body axes (MTRX applied above). The map to
-    // the stitch's world (+X right, +Y up, -Z forward) isn't in the file: the
-    // table's, measured from the picture's own turn.
-    track.axisMap = mode.imuAxes;
-
-    // One frameTimes pair per sensor sample: video time is the packet's PTS
-    // and the track time that sample's gyro STMP, so each pair is exact by
-    // construction and the model interpolates between them (measured: the
-    // fit's residuals stay under 0.7 ms, the slope within 5 ppm of 1).
-    // The picture's motion lines up with the gyro later than the packet
-    // pairs say, by the table's lag -- most likely the sensor's middle row
-    // read that long after the frame's time.
-    const int64_t t0 = gyro.t0Us;
-    for (size_t i = 0; i < gyro.chunks.size(); ++i) {
-        track.frameTimes.push_back(
-            {static_cast<double>(gyro.ptsUs[i]) / 1e6,
-             static_cast<double>(gyro.chunks[i].stmpUs - t0) / 1e6 + mode.pictureLagSec});
-    }
-    track.hasOffset = true;
-    track.offsetSec = track.frameTimes.empty() ? 0.0 : track.frameTimes.front().trackSec;
-    track.captureScale = 1.0; // measured: the clocks agree to under 5 ppm
+    std::vector<int64_t> ptsUs;
+    parseSamples(packets, samples, ptsUs);
+    auto track = orbiscore::MakeGoproImuTrack(samples, ptsUs, mode, err);
+    if (!track)
+        logUnread(path, "motion", err);
     return track;
 }
 
 std::optional<orbiscore::ImuTrack> GoproReader::readImu(const ClipMetadata& clip,
                                                       const ReadProgress& progress) const {
-    const GoproMode& mode = FindGoproMode(clip.model, clip.lensWidth, clip.lensHeight);
+    const orbiscore::GoproMode& mode =
+        orbiscore::FindGoproMode(clip.model, clip.lensWidth, clip.lensHeight);
     bool stopped = false;
     if (clip.parts.size() <= 1)
         return imuOfFile(clip.path, mode, progress, stopped);

@@ -71,7 +71,7 @@ discussion in an issue first, not a pull request.
 
 | Folder | What it is | Depends on |
 |---|---|---|
-| `lib/orbis-core/` | orbis-core, the camera-file library: `.insv` trailer, calibration, IMU timing, the Insta360 per-model table, demux, Vulkan video decode, the fisheye model, gyro stabilization, seam measurement, audio filters | std C++, FFmpeg (demux / decode parts) -- no Qt |
+| `lib/orbis-core/` | orbis-core, the camera-file library: `.insv` trailer, calibration, IMU timing, the Insta360 and GoPro per-model tables, demux, Vulkan video decode, the fisheye model, gyro stabilization, seam measurement, audio filters | std C++, FFmpeg (demux / decode parts) -- no Qt |
 | `src/camera/` | The common clip description (`ClipMetadata`, read once per file and cached), a reader per camera family that fills it, the Media information probe, and the clip report (`ClipReport`, a file's structure and metadata as JSON; each family adds its own part) | `orbis-core`, FFmpeg, nlohmann-json -- no Qt, no Vulkan |
 | `src/core/` | The project model: media pool, timeline, clips, keyframe tracks, titles, gauges, transitions, the colour grade, the `.orp` file, undo, autosave | Qt Core, nlohmann-json, zlib (LUT zips) -- no widgets, no Vulkan |
 | `src/stitch/` | `IStitchSource` ("the frame at time T of clip X"), `NativeStitchSource` (dual fisheye, or the cubemap a camera stitched itself), clip probing, clip sync, per-clip seam | `camera`, `orbis-core`, `render` |

@@ -1,11 +1,11 @@
 # GoPro MAX / MAX2 — `.360`
 
 **Measured on a contributor's MAX clips (2026-11); the app opens them,
-experimentally** (`camera::GoproReader`, `orbiscore::EacCubeStitcher`, the
-stitch shader's `cubeSample`). Markers as in [`README.md`](README.md): ✅ is
-read by that code and checked on our clips (*Modes and sample clips*), all
-from one MAX on firmware `H19.03.02.02.00`; nothing about the MAX2 has met a
-real file yet. Every fact says where it came from; *Sources* lists them.
+experimentally** (`camera::GoproReader`, orbis-core's `gopro/`,
+`orbiscore::EacCubeStitcher`, the stitch shader's `cubeSample`). Markers as
+in [`README.md`](README.md): ✅ is read by that code and checked on our clips
+(*Modes and sample clips*), all from one MAX on firmware `H19.03.02.02.00`;
+nothing about the MAX2 has met a real file yet. Every fact says where it came from; *Sources* lists them.
 
 The short version: **the camera stitches.** A `.360` isn't two fisheye
 pictures like the other cameras here: the MAX turns each lens's picture into
@@ -211,7 +211,8 @@ edges through the scene; it is not used.
   0.571 / 0.627°/frame at 0 / +5 / +10 / +15 / +20 ms there, 0.587 → 0.562
   at 0 → +10 ms on `GS012268.360`. ⚠️ Most likely the sensor's middle row
   read that long after the frame's time (a rolling shutter).
-- Both are in the reader's table for the MAX's 5.6K (`camera::GoproMode`).
+- Both are in the GoPro table's row for the MAX's 5.6K
+  (`orbiscore::GoproMode`).
   A model or mode without a row opens with them, marked untested.
 
 ## 5. Chapters
@@ -237,7 +238,7 @@ edges through the scene; it is not used.
   frames, 481.52 s (4 000 596 104 bytes), though its bit rate is the same
   as its neighbours' (66.5 Mb/s) and the take goes on in `GS032270` with
   no gap. ❓ Why that chapter is short. ⚠️ Seen on one camera in one mode;
-  the reader's 5.6K row holds the full length (`GoproMode::chapterSec`) and
+  the table's 5.6K row holds the full length (`GoproMode::chapterSec`) and
   counts a chapter within 2 s of it as full.
 - The reader opens a take from its earliest chapter beside it as one clip
   of parts (`findChapters`): the later chapters by name, each checked to be
