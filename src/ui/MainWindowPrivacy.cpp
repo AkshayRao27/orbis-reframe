@@ -72,15 +72,15 @@ void MainWindow::connectPrivacy()
         m_showPlateRegions = on;
         pushBlur();
         if (!m_playing)
-            QMetaObject::invokeMethod(m_controller, "seek", Qt::QueuedConnection,
-                                      Q_ARG(qint64, m_lastTimelineMs));
+            QMetaObject::invokeMethod(m_controller, &PlaybackController::seekInPlace,
+                                      Qt::QueuedConnection);
     });
     connect(m_timeline, &Timeline::clipPrivacyChanged, this, [this](int, bool) {
         pushBlur();
         syncPrivacyPanel();
         if (!m_playing)
-            QMetaObject::invokeMethod(m_controller, "seek", Qt::QueuedConnection,
-                                      Q_ARG(qint64, m_lastTimelineMs));
+            QMetaObject::invokeMethod(m_controller, &PlaybackController::seekInPlace,
+                                      Qt::QueuedConnection);
     });
     connect(m_timeline, &Timeline::clipTrimChanged, this, [this] { syncPrivacyPanel(); });
 }
@@ -392,8 +392,8 @@ void MainWindow::finishPlateScan(const platescan::Result &r)
     pushBlur();
     syncPrivacyPanel();
     if (!m_playing)
-        QMetaObject::invokeMethod(m_controller, "seek", Qt::QueuedConnection,
-                                  Q_ARG(qint64, m_lastTimelineMs));
+        QMetaObject::invokeMethod(m_controller, &PlaybackController::seekInPlace,
+                                  Qt::QueuedConnection);
     if (!r.interrupted.empty()) {
         // A detector or decode error part-way: the frames before it are
         // scanned, the rest isn't (export says so until it is).

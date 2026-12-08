@@ -302,6 +302,13 @@ public slots:
     // seek() and scrub() move the timeline's playhead; while a source is
     // shown, only the position it comes back to (showSource).
     void seek(qint64 timelineMs);
+    // Seek to where the playhead is: the frame there is read again, for a
+    // change baked into stitched frames (the capture-time correction, the
+    // seam, the privacy blur). The position is this object's own, not one
+    // sent with the call: a seek still queued from the GUI would otherwise
+    // be undone by a request made before it arrived. Nothing while a source
+    // is shown.
+    void seekInPlace();
     // seek() / scrub() in the source shown (showSource); nothing otherwise.
     void seekSource(qint64 sourceMs);
     void scrubSource(qint64 sourceMs);

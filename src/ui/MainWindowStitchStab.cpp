@@ -259,8 +259,8 @@ void MainWindow::connectStitchAndStabilization()
                     updateSyncStatus();
                 }
                 if (rsToggled) {
-                    QMetaObject::invokeMethod(m_controller, "seek", Qt::QueuedConnection,
-                                              Q_ARG(qint64, m_lastTimelineMs));
+                    QMetaObject::invokeMethod(m_controller, &PlaybackController::seekInPlace,
+                                              Qt::QueuedConnection);
                     // The privacy blur was found in one of the two stitches.
                     syncPrivacyPanel();
                     qint64 from = 0, to = 0;
@@ -293,8 +293,8 @@ void MainWindow::connectMeasurements()
         ensureStabilizers();
         applyStabilization(m_lastPositionMs);
         updateSyncStatus();
-        QMetaObject::invokeMethod(m_controller, "seek", Qt::QueuedConnection,
-                                  Q_ARG(qint64, m_lastTimelineMs));
+        QMetaObject::invokeMethod(m_controller, &PlaybackController::seekInPlace,
+                                  Qt::QueuedConnection);
     });
     // A measured seam fine-tune or lens colour: hand it to the stitch and
     // re-stitch the frame on screen if it's this clip's source.
@@ -308,8 +308,8 @@ void MainWindow::connectMeasurements()
         const ClipItem *c = m_timeline->clipById(id);
         const ClipItem *cur = m_timeline->clipById(m_clipId);
         if (c && cur && c->sourcePath == cur->sourcePath)
-            QMetaObject::invokeMethod(m_controller, "seek", Qt::QueuedConnection,
-                                      Q_ARG(qint64, m_lastTimelineMs));
+            QMetaObject::invokeMethod(m_controller, &PlaybackController::seekInPlace,
+                                      Qt::QueuedConnection);
     });
 }
 

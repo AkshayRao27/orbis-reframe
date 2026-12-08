@@ -320,6 +320,12 @@ void PlaybackController::seek(qint64 timelineMs)
         seekShown(timelineMs);
 }
 
+void PlaybackController::seekInPlace()
+{
+    if (!m_sourceShown)
+        seekShown(m_positionMs);
+}
+
 void PlaybackController::scrub(qint64 timelineMs)
 {
     if (m_sourceShown)

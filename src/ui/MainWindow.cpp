@@ -277,8 +277,8 @@ void MainWindow::setupModel()
     connect(m_measurements, &ClipMeasurements::seamAnalysed, this, [this](const QString &path) {
         const ClipItem *cur = m_timeline->clipById(m_clipId);
         if (!m_playing && cur && cur->sourcePath == path)
-            QMetaObject::invokeMethod(m_controller, "seek", Qt::QueuedConnection,
-                                      Q_ARG(qint64, m_lastTimelineMs));
+            QMetaObject::invokeMethod(m_controller, &PlaybackController::seekInPlace,
+                                      Qt::QueuedConnection);
     });
     // An older project's clips have their sound put on the stream tracks.
     m_project->setAudioStreamCounter([this](const QString &path) { return audioStreamCount(path); });
@@ -600,8 +600,8 @@ void MainWindow::setupPlayback()
         const ClipItem *c = m_timeline->clipById(m_clipId);
         if (!m_playing && !previewing() && c && c->sourcePath == path &&
             StabilizerCache::captureTimingOn(*c))
-            QMetaObject::invokeMethod(m_controller, "seek", Qt::QueuedConnection,
-                                      Q_ARG(qint64, m_lastTimelineMs));
+            QMetaObject::invokeMethod(m_controller, &PlaybackController::seekInPlace,
+                                      Qt::QueuedConnection);
     });
     m_controller->setViewProvider(m_frameViews.provider());
     // The copy of every clip's reframe path and grade that presented frames
@@ -1506,8 +1506,8 @@ void MainWindow::connectController()
             ensureStabilizers();
             applyStabilization(m_lastPositionMs);
             updateSyncStatus();
-            QMetaObject::invokeMethod(m_controller, "seek", Qt::QueuedConnection,
-                                      Q_ARG(qint64, m_lastTimelineMs)); // re-stitch
+            QMetaObject::invokeMethod(m_controller, &PlaybackController::seekInPlace,
+                                      Qt::QueuedConnection); // re-stitch
         }
     });
     connect(m_timeline, &Timeline::clipInserted, m_measurements, &ClipMeasurements::schedule);
