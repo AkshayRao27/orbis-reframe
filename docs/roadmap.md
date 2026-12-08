@@ -135,8 +135,9 @@ each is in its document in [`formats/`](formats/README.md).
   θ-polynomial with a tangential pair, beside MEI on every path that
   projects a lens; `camera::DjiReader` -- the schema picked by product
   name, the master lens on track 0, the mount (the nose measured from the
-  sun) and usable field of view per product, the cover picture as the
-  preview, GPS from the metadata at 10 Hz, D-Log M named for DJI's own LUT
+  sun) and usable field of view per product (`orbiscore::DjiModel`), the
+  cover picture as the preview, GPS from the metadata at 10 Hz, D-Log M
+  named for DJI's own LUT
   in the Colour panel; where the drone's body shows in each lens, a mask
   per lens (`orbiscore::LensMask`) the stitch leaves out of the blend and its
   measurements. Chart calibration stays MEI-only and says so.

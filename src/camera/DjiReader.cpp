@@ -4,7 +4,9 @@
 #include "ReportUtil.h"
 
 #include <orbis-core/Log.h>
+#include <orbis-core/dji/DjiImu.h>
 #include <orbis-core/dji/DjiMeta.h>
+#include <orbis-core/dji/DjiModels.h>
 #include <orbis-core/stitch/FisheyeProjection.h> // orbiscore::Mat3, rotX / rotY / rotZ
 #include <orbis-core/media/StillPicture.h>
 
@@ -27,133 +29,6 @@ namespace fs = std::filesystem;
 using Bytes = std::vector<uint8_t>;
 
 constexpr double kDeg = std::numbers::pi / 180.0;
-
-// What differs between DJI's 360 products: the metadata schema, which track
-// holds the master lens, how the camera holds its lenses, and how far off
-// its axis each lens's picture is usable. Rows only for what our own clips
-// show (docs/formats/dji-360.md, *Modes and sample clips*).
-struct DjiModel {
-    struct Mode {
-        int lensWidth;
-        const char* name;
-    };
-
-    const char* productName; // as clip_meta_header names it
-    const char* name;        // as we show it
-    const orbiscore::DjiSchema& (*schema)();
-    int masterTrack; // the lens stream that holds the master lens
-    // ClipMetadata::mountYawDeg / mountPitchDeg / mountRollDeg.
-    double mountDeg[3];
-    // The usable field of view, degrees (orbiscore::StitchParams::fovDeg).
-    double fovDeg;
-    // Where the master lens's picture and the other's show the product's
-    // own body (orbiscore::LensMask::clearDeg, kMaskSamples each); null for none.
-    const double* mask[2];
-    // The fused attitude's IMU axes in the sphere's (orbiscore::ImuTrack::axisMap),
-    // measured against the picture's own rotation (docs/formats/dji-360.md §4).
-    const char* imuAxes;
-    // Lens stream sizes (square) our clips show to be the whole calibration
-    // frame scaled, though not by a whole factor; 0-terminated, null for none.
-    // Another size off a whole factor might be a crop, so it is logged.
-    const int* scaledSizes;
-    // The product's names for its 360 video modes by lens stream size
-    // (ClipMetadata::captureMode); 0-terminated, null for none.
-    const Mode* modes;
-};
-
-// The Avata 360's 3000 px modes: the whole 3840 px frame at 0.78125, by the
-// image circle's place in the frame and by the seam (docs/formats/dji-360.md
-// §3).
-const int kAvata360ScaledSizes[] = {3000, 0};
-
-// The Avata 360's 360 video modes as DJI names them (its spec page; 4K is
-// the 100 fps mode a firmware update added), by their lens stream sizes on
-// our clips (docs/formats/dji-360.md, *Modes and sample clips*). The file
-// names no mode itself.
-const DjiModel::Mode kAvata360Modes[] = {{3840, "8K"}, {3000, "6K"}, {1920, "4K"}, {0, nullptr}};
-
-constexpr int kMaskSamples = 180; // every 2 degrees round the picture
-
-// Where the Avata 360's body shows in each lens's picture (the rear duct and
-// its arms, up to ~91 deg off the axis -- inside the overlap behind the
-// drone), as orbiscore::LensMask::clearDeg every 2 degrees: measured from our six
-// clips, the body being what stays put in a lens's picture while the scene
-// moves past (docs/formats/dji-360.md §3.2), drawn half a degree in and over
-// the next 2 degrees either side. The file's own occlusion polygon
-// (occlusion_pt_x/y) is zero on the Avata 360.
-const double kAvata360MasterMask[kMaskSamples] = {
-    93.9, 95.1, 95.9, 96.1, 96.1, 96.4, 96.5, 96.6, 97.0, 97.4, 97.9, 98.4,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 97.2, 96.9, 96.6, 96.3, 96.3, 96.0, 95.9, 95.7,
-    95.6, 95.5, 95.4, 95.4, 95.4, 95.4, 95.4, 94.9, 94.3, 93.9, 93.5, 93.3,
-    93.1, 92.9, 92.5, 92.5, 92.6, 92.6, 92.7, 92.9, 93.1, 93.3, 93.6, 93.9,
-    94.2, 94.0, 93.9, 93.8, 93.8, 93.8, 93.8, 93.8, 93.8, 93.9, 93.9, 94.1,
-    94.1, 94.2, 94.4, 94.7, 95.2, 95.2, 95.8, 96.9, 97.3, 97.3, 97.2, 97.0,
-    96.9, 96.8, 96.6, 96.4, 96.3, 96.3, 95.7, 95.7, 93.3, 93.3, 93.0, 93.0,
-};
-const double kAvata360SlaveMask[kMaskSamples] = {
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 98.1, 97.8, 97.6, 97.4, 97.3, 97.2,
-    96.9, 96.3, 96.3, 96.3, 96.9, 97.1, 97.8, 98.2, 98.6, 99.0, 97.2, 97.2,
-    97.2, 97.2, 97.0, 97.0, 94.3, 94.3, 94.3, 94.3, 94.2, 93.5, 93.5, 93.5,
-    93.6, 93.6, 94.2, 94.6, 94.1, 93.8, 93.4, 93.0, 92.6, 92.5, 92.4, 92.0,
-    92.0, 92.1, 92.1, 91.9, 91.5, 91.2, 91.2, 92.3, 92.4, 92.8, 92.9, 93.3,
-    93.7, 93.7, 95.6, 95.4, 95.2, 94.4, 94.3, 94.3, 94.3, 94.3, 95.1, 95.2,
-    95.3, 95.4, 95.4, 95.4, 96.2, 98.3, 0, 0, 0, 0, 0, 0,
-    0, 98.8, 98.4, 98.1, 98.0, 98.0, 98.5, 98.8, 98.9, 0, 0, 0,
-};
-
-// The Avata 360 flies its camera with the lens axes vertical, the master
-// lens up, and the drone's nose a quarter turn from the master picture's
-// top: the mount turns the master's axis to the sphere's up and the nose to
-// its forward. The nose measured on our clip from the sun against the
-// drone's own attitude (docs/formats/dji-360.md §3); the picture reaches
-// ~100 deg off each lens's axis before the frame's edge and the housing.
-const DjiModel kModels[] = {
-    {"DJI Avata360", "DJI Avata 360", &orbiscore::DjiSchemaEagle4, 0, {90.0, -90.0, 90.0}, 200.0,
-     {kAvata360MasterMask, kAvata360SlaveMask}, "y,x,-z", kAvata360ScaledSizes, kAvata360Modes},
-};
-
-// For a product not in the table: the schema tried in turn, the master on
-// the first track, the lens axes as the Avata 360's.
-const DjiModel kUnknown = {"", "", &orbiscore::DjiSchemaEagle4, 0, {90.0, -90.0, 90.0}, 200.0,
-                           {nullptr, nullptr}, "y,x,-z", nullptr, nullptr};
-
-// Whether `size` is one of `model`'s measured whole-frame scales.
-bool knownScale(const DjiModel& model, int size) {
-    for (const int* s = model.scaledSizes; s && *s; ++s)
-        if (*s == size)
-            return true;
-    return false;
-}
-
-// `model`'s name for the mode filmed at `lensWidth`, or "" when it has none.
-const char* modeName(const DjiModel& model, int lensWidth) {
-    for (const DjiModel::Mode* m = model.modes; m && m->name; ++m)
-        if (m->lensWidth == lensWidth)
-            return m->name;
-    return "";
-}
-
-const DjiModel* findModel(const std::string& productName) {
-    for (const DjiModel& m : kModels)
-        if (productName == m.productName)
-            return &m;
-    return nullptr;
-}
 
 std::string lower(std::string s) {
     std::transform(s.begin(), s.end(), s.begin(),
@@ -296,24 +171,23 @@ Lens lens(const orbiscore::DjiDewarp& d, int index, const LensSource& source) {
 // The clip metadata of the first sample, parsed by the product's schema,
 // or -- for a product not in the table -- by the first schema that yields a
 // calibration.
-std::optional<orbiscore::DjiClipMeta> clipMeta(const Bytes& first, const DjiModel*& model,
+std::optional<orbiscore::DjiClipMeta> clipMeta(const Bytes& first,
+                                               const orbiscore::DjiModel*& model, bool& known,
                                                const std::string& path) {
     const std::string product = orbiscore::DjiProductName(first);
-    model = findModel(product);
-    if (model)
+    model = &orbiscore::FindDjiModel(product, &known);
+    if (known)
         return orbiscore::ParseDjiClipMeta(first, model->schema());
-    for (const auto schema : {&orbiscore::DjiSchemaEagle4, &orbiscore::DjiSchemaOq101}) {
+    for (const orbiscore::DjiSchemaFn schema : orbiscore::DjiSchemas()) {
         auto meta = orbiscore::ParseDjiClipMeta(first, schema());
         if (meta && meta->calibrated) {
             orbiscore::Warn("[camera] %s: \"%s\" isn't a DJI product we have measured; its "
                             "metadata read by %s, the lenses placed as the Avata 360's\n",
                             path.c_str(), product.c_str(), schema().name);
-            model = &kUnknown;
             return meta;
         }
     }
-    model = &kUnknown;
-    return orbiscore::ParseDjiClipMeta(first, orbiscore::DjiSchemaEagle4());
+    return orbiscore::ParseDjiClipMeta(first, model->schema());
 }
 
 // The clip's frame metadata, every sample, from the clip itself. Not from
@@ -366,124 +240,6 @@ orbiscore::GpsTrack gpsTrack(const std::vector<orbiscore::DjiFrameMeta>& f, uint
     return t;
 }
 
-// The first sample of the clip's djmd track, by which the clip is claimed.
-// The sensor's readout, seconds: DJI's line time over all its lines (the
-// stream is the whole frame scaled), 9.4 ms on the Avata 360 at 100 fps,
-// 16.2 ms in its 24-60 fps modes; 0 when the file doesn't say.
-double readoutSec(const orbiscore::DjiClipMeta& meta) {
-    return static_cast<double>(meta.lroNsPerLine) * 1e-9 * static_cast<double>(meta.sensorHeight);
-}
-
-// The camera's fused attitude as an orientation track: 4 kHz on the Avata
-// 360, the only motion its files record (no raw gyro, docs/formats/dji-360.md
-// §4). Each frame's batch is stamped with its first sample's time on a 32-bit
-// device clock, so it is put back on the frame's 64-bit one by their small
-// difference; the samples are timed by a straight line of stamp against
-// sample count over the neighbouring batches (a stamp alone sits on a 250 us
-// grid). Times stay on the frames' clock, device us. Each frame is taken at
-// the middle of its readout, half of `readoutSec` after its own stamp,
-// which is where the picture's rotation lines up with the attitude's
-// (measured 4.4-5.8 ms on seven 100 fps clips, against 4.7; 7.4-9.7 ms on
-// five at 30 and 60 fps, against 8.1). nullopt with fewer than two batches.
-std::optional<orbiscore::ImuTrack> attitudeTrack(const std::vector<orbiscore::DjiFrameMeta>& frames,
-                                                 const orbiscore::DjiClipMeta& meta,
-                                                 const DjiModel& model, double fps,
-                                                 double readoutSec) {
-    struct Batch {
-        double stampUs;  // first sample, on the frames' clock
-        double index;    // its count among all samples
-        const orbiscore::DjiFrameMeta* frame;
-    };
-    std::vector<Batch> batches;
-    size_t total = 0;
-    for (const orbiscore::DjiFrameMeta& m : frames) {
-        if (m.attitude.empty())
-            continue;
-        const auto behind = static_cast<int32_t>(static_cast<uint32_t>(m.timestampUs) -
-                                                 static_cast<uint32_t>(m.attitudeUs));
-        batches.push_back({static_cast<double>(m.timestampUs) - behind, static_cast<double>(total),
-                           &m});
-        total += m.attitude.size();
-    }
-    if (batches.size() < 2 || total < 2 || !(fps > 0.0))
-        return std::nullopt;
-
-    // The line over +-kHalf batches, by running sums; a slope far from the
-    // stated rate (a batch count out of step with its stamps) is replaced by it.
-    constexpr size_t kHalf = 50;
-    const double statedUs = meta.imuRateHz > 0 ? 1e6 / meta.imuRateHz : 0.0;
-    const size_t n = batches.size();
-    std::vector<double> sx(n + 1, 0.0), sy(n + 1, 0.0), sxx(n + 1, 0.0), sxy(n + 1, 0.0);
-    for (size_t k = 0; k < n; ++k) {
-        const double x = batches[k].index, y = batches[k].stampUs - batches[0].stampUs;
-        sx[k + 1] = sx[k] + x;
-        sy[k + 1] = sy[k] + y;
-        sxx[k + 1] = sxx[k] + x * x;
-        sxy[k + 1] = sxy[k] + x * y;
-    }
-    size_t offRate = 0;
-    const auto lineAt = [&](size_t k, double& a, double& b) {
-        const size_t lo = k > kHalf ? k - kHalf : 0, hi = std::min(n, k + kHalf + 1);
-        const double c = static_cast<double>(hi - lo);
-        const double mx = (sx[hi] - sx[lo]) / c, my = (sy[hi] - sy[lo]) / c;
-        const double vxx = (sxx[hi] - sxx[lo]) / c - mx * mx;
-        b = vxx > 0.0 ? ((sxy[hi] - sxy[lo]) / c - mx * my) / vxx : statedUs;
-        if (statedUs > 0.0 && std::abs(b - statedUs) > 0.05 * statedUs) {
-            b = statedUs;
-            ++offRate;
-        }
-        a = my - b * mx;
-    };
-
-    orbiscore::ImuTrack track;
-    track.axisMap = model.imuAxes;
-    track.orientation.reserve(total);
-    const double t0 = batches[0].stampUs;
-    for (size_t k = 0; k < n; ++k) {
-        double a = 0.0, b = 0.0;
-        lineAt(k, a, b);
-        const std::vector<std::array<float, 4>>& q = batches[k].frame->attitude;
-        for (size_t i = 0; i < q.size(); ++i) {
-            const double w = q[i][0], x = q[i][1], y = q[i][2], z = q[i][3];
-            const double norm = std::sqrt(w * w + x * x + y * y + z * z);
-            if (norm < 0.5)
-                continue;
-            // World <- IMU, the world NED: world up (-z) and north (+x) in the
-            // IMU's axes are the third row negated and the first row.
-            const double s2 = 2.0 / (norm * norm);
-            orbiscore::OrientationSample o;
-            const double tUs = t0 + a + b * (batches[k].index + static_cast<double>(i));
-            o.timestamp = static_cast<uint64_t>(std::llround(tUs));
-            o.up[0] = -(s2 * (x * z - w * y));
-            o.up[1] = -(s2 * (y * z + w * x));
-            o.up[2] = -(1.0 - s2 * (x * x + y * y));
-            o.north[0] = 1.0 - s2 * (y * y + z * z);
-            o.north[1] = s2 * (x * y - w * z);
-            o.north[2] = s2 * (x * z + w * y);
-            track.orientation.push_back(o);
-        }
-    }
-    if (offRate)
-        orbiscore::Warn("[camera] DJI attitude: %zu of %zu batches out of step with their "
-                        "stamps; timed at the stated %u Hz there\n",
-                        offRate, n, meta.imuRateHz);
-    if (track.orientation.size() < 2)
-        return std::nullopt;
-
-    // Video frame k is the djmd track's sample k, both at the stream's rate;
-    // track time counts from the earliest sample.
-    const auto firstUs = static_cast<double>(track.orientation.front().timestamp);
-    track.frameTimes.reserve(frames.size());
-    for (size_t k = 0; k < frames.size(); ++k)
-        track.frameTimes.push_back(
-            {static_cast<double>(k) / fps,
-             (static_cast<double>(frames[k].timestampUs) - firstUs) * 1e-6 + 0.5 * readoutSec});
-    track.hasOffset = true;
-    track.offsetSec = track.frameTimes.front().trackSec;
-    track.readoutSec = readoutSec;
-    return track;
-}
-
 // The djmd track's first sample; nullopt when there is none, with `err` set
 // when it couldn't be read.
 std::optional<Bytes> firstSample(const std::string& path, std::string& err,
@@ -522,8 +278,9 @@ CameraReader::Result DjiReader::read(const std::vector<orbiscore::InsvStreamInfo
         err = readErr.empty() ? "a DJI file without metadata in its djmd track" : readErr;
         return Result::Failed;
     }
-    const DjiModel* model = nullptr;
-    const auto meta = clipMeta(*first, model, out.path);
+    const orbiscore::DjiModel* model = nullptr;
+    bool known = false;
+    const auto meta = clipMeta(*first, model, known, out.path);
     if (!meta) {
         err = "the first sample of the DJI metadata has no clip metadata";
         return Result::Failed;
@@ -539,11 +296,11 @@ CameraReader::Result DjiReader::read(const std::vector<orbiscore::InsvStreamInfo
     out.serial = meta->productSerial;
     out.projection = Projection::DualFisheye;
     if (out.lensWidth == out.lensHeight)
-        out.captureMode = modeName(*model, out.lensWidth);
+        out.captureMode = model->captureMode(out.lensWidth);
     // A product we haven't measured opens on the Avata 360's values (clipMeta
     // logs which schema read it); a measured one at a lens size none of its
     // modes is, on the values of its other modes. Both said by the app.
-    out.untestedModel = model == &kUnknown;
+    out.untestedModel = !known;
     if (!out.untestedModel && out.captureMode.empty()) {
         out.untestedMode = LensSizeMode(out.lensWidth, out.lensHeight);
         orbiscore::Warn("[camera] %s: no %s mode at %s in the table; its values taken from "
@@ -557,8 +314,7 @@ CameraReader::Result DjiReader::read(const std::vector<orbiscore::InsvStreamInfo
         out.lenses = {lens(meta->master, 0, {out.path, master}),
                       lens(meta->slave, 1, {out.path, slave})};
         for (int i = 0; i < 2; ++i)
-            if (model->mask[i])
-                out.lenses[i].mask.clearDeg.assign(model->mask[i], model->mask[i] + kMaskSamples);
+            out.lenses[i].mask.clearDeg.assign(model->mask[i].begin(), model->mask[i].end());
         out.calibrated = true;
         if (meta->slot != orbiscore::DjiSlot::NativeRefineFar)
             orbiscore::Warn("[camera] %s: no %s calibration; stitching with the %s one\n",
@@ -568,8 +324,9 @@ CameraReader::Result DjiReader::read(const std::vector<orbiscore::InsvStreamInfo
         const bool wholeScale =
             std::abs(meta->master.width / out.lensWidth -
                      std::round(meta->master.width / out.lensWidth)) <= 1e-6;
-        if (meta->master.width != meta->master.height ||
-            (!wholeScale && !(out.lensWidth == out.lensHeight && knownScale(*model, out.lensWidth))))
+        const bool knownScale =
+            out.lensWidth == out.lensHeight && model->scaledFromFrame(out.lensWidth);
+        if (meta->master.width != meta->master.height || (!wholeScale && !knownScale))
             orbiscore::Warn("[camera] %s: the calibration's %gx%g frame isn't the %dx%d "
                             "stream's at a whole scale; taken as the whole frame scaled\n",
                             out.path.c_str(), meta->master.width, meta->master.height,
@@ -593,7 +350,7 @@ CameraReader::Result DjiReader::read(const std::vector<orbiscore::InsvStreamInfo
             out.colorProfile = "colour mode " + std::to_string(meta->colorMode);
         out.logProfile = orbiscore::DjiLogProfile(meta->colorMode);
     }
-    out.rollingShutterMs = readoutSec(*meta) * 1e3;
+    out.rollingShutterMs = orbiscore::DjiReadoutSec(*meta) * 1e3;
 
     const fs::path self(out.path);
     const std::optional<std::string> held = orbiscore::ReadDjiHeldName(out.path);
@@ -656,8 +413,9 @@ std::optional<orbiscore::ImuTrack> DjiReader::readImu(const ClipMetadata& clip,
         logUnread(clip.path, "motion", err);
         return std::nullopt;
     }
-    const DjiModel* model = nullptr;
-    const auto meta = clipMeta(*first, model, clip.path);
+    const orbiscore::DjiModel* model = nullptr;
+    bool known = false;
+    const auto meta = clipMeta(*first, model, known, clip.path);
     if (!meta)
         return std::nullopt;
     const auto all = frames(clip, err);
@@ -665,7 +423,7 @@ std::optional<orbiscore::ImuTrack> DjiReader::readImu(const ClipMetadata& clip,
         logUnread(clip.path, "motion", err);
         return std::nullopt;
     }
-    return attitudeTrack(*all, *meta, *model, clip.fps, readoutSec(*meta));
+    return orbiscore::MakeDjiAttitudeTrack(*all, *meta, *model, clip.fps);
 }
 
 std::optional<orbiscore::GpsTrack> DjiReader::readGps(const ClipMetadata& clip) const {
@@ -675,8 +433,9 @@ std::optional<orbiscore::GpsTrack> DjiReader::readGps(const ClipMetadata& clip) 
         logUnread(clip.path, "GPS", err);
         return std::nullopt;
     }
-    const DjiModel* model = nullptr;
-    const auto meta = clipMeta(*first, model, clip.path);
+    const orbiscore::DjiModel* model = nullptr;
+    bool known = false;
+    const auto meta = clipMeta(*first, model, known, clip.path);
     if (!meta)
         return std::nullopt;
     const auto all = frames(clip, err);

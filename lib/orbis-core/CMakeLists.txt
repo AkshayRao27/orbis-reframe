@@ -42,9 +42,14 @@ add_library(orbiscore_metadata STATIC
     # track are written in.
     orbis-core/Protobuf.h
     orbis-core/Protobuf.cpp
-    # DJI's djmd metadata samples (docs/formats/dji-360.md).
+    # DJI's djmd metadata samples (docs/formats/dji-360.md), the fused
+    # attitude as an IMU track, and what differs per product.
     orbis-core/dji/DjiMeta.h
     orbis-core/dji/DjiMeta.cpp
+    orbis-core/dji/DjiImu.h
+    orbis-core/dji/DjiImu.cpp
+    orbis-core/dji/DjiModels.h
+    orbis-core/dji/DjiModels.cpp
     # GoPro's GPMF telemetry (docs/formats/gopro-max.md), its motion as an
     # IMU track, and what differs per model and mode.
     orbis-core/gopro/Gpmf.h

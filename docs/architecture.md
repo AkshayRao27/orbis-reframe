@@ -22,7 +22,7 @@ discussion in an issue first, not a pull request.
   It is built through its own `CMakeLists.txt`, with its tests and tools
   beside it, and is included as `<orbis-core/...>`. Its core is
   camera-agnostic: each file format has its own folder (`insta360/`,
-  `dji/`) that fills the core's types (the lens model in
+  `dji/`, `gopro/`) that fills the core's types (the lens model in
   `stitch/LensModel.h`), and only that folder includes its headers. The
   `orbiscore_layering` test checks this, and that the library includes
   nothing of Qt or the app.
@@ -71,7 +71,7 @@ discussion in an issue first, not a pull request.
 
 | Folder | What it is | Depends on |
 |---|---|---|
-| `lib/orbis-core/` | orbis-core, the camera-file library: `.insv` trailer, calibration, IMU timing, the Insta360 and GoPro per-model tables, demux, Vulkan video decode, the fisheye model, gyro stabilization, seam measurement, audio filters | std C++, FFmpeg (demux / decode parts) -- no Qt |
+| `lib/orbis-core/` | orbis-core, the camera-file library: `.insv` trailer, calibration, IMU timing, each camera family's per-model table, demux, Vulkan video decode, the fisheye model, gyro stabilization, seam measurement, audio filters | std C++, FFmpeg (demux / decode parts) -- no Qt |
 | `src/camera/` | The common clip description (`ClipMetadata`, read once per file and cached), a reader per camera family that fills it, the Media information probe, and the clip report (`ClipReport`, a file's structure and metadata as JSON; each family adds its own part) | `orbis-core`, FFmpeg, nlohmann-json -- no Qt, no Vulkan |
 | `src/core/` | The project model: media pool, timeline, clips, keyframe tracks, titles, gauges, transitions, the colour grade, the `.orp` file, undo, autosave | Qt Core, nlohmann-json, zlib (LUT zips) -- no widgets, no Vulkan |
 | `src/stitch/` | `IStitchSource` ("the frame at time T of clip X"), `NativeStitchSource` (dual fisheye, or the cubemap a camera stitched itself), clip probing, clip sync, per-clip seam | `camera`, `orbis-core`, `render` |
@@ -335,7 +335,7 @@ The app reads clips only through one description, `camera::ClipMetadata`
 IMU (`ReadClipImu`), the GPS track and the motion the overlays read
 (`ReadClipTelemetry`) and the camera's preview picture (`ReadClipThumbnail`)
 read on demand. A reader per camera family fills it (`Insta360Reader`,
-`DjiReader`), picked by asking each in turn whether the file is its own:
+`DjiReader`, `GoproReader`), picked by asking each in turn whether the file is its own:
 what differs between cameras -- lens layout and which file and stream each
 lens comes from, the files a long recording is split into, calibration and
 its lens model (MEI, or DJI's theta-polynomial), where each lens sits in
@@ -343,8 +343,15 @@ the camera (`orbiscore::LensPose`; the stitch assumes none) and how the camera h
 where a lens's picture shows the camera itself (`orbiscore::LensMask`),
 IMU timing and axes, colour profile, lens-guard
 profiles, capture-mode names -- is data the reader fills in, not a code path
-per camera. Differences between models of one family are that reader's
-table (`orbiscore::InsvModel` for Insta360, `DjiReader`'s for DJI). A model
+per camera. Differences between models of one family are a table in that
+family's orbis-core folder, the same shape for every family
+(`orbiscore::InsvModel` in `insta360/`, `orbiscore::DjiModel` in `dji/`,
+`orbiscore::GoproMode` in `gopro/`): a row per model (per model and mode
+where the picture's layout changes with the mode), its fields named, each
+defaulting to "not known", and beside the table the code that applies a
+row to the core's types (the IMU track, the calibration), so orbis-core
+alone reads a clip right. The reader finds the files, looks the row up and
+fills `ClipMetadata`. A model
 of a known family without a row of its own opens on a general row -- what
 the measured rows agree on, never one model's own measurements -- and the
 clip is marked untested (`ClipMetadata::untestedModel`), which the app

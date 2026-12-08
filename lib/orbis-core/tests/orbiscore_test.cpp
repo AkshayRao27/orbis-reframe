@@ -8,7 +8,9 @@
 
 #include <orbis-core/stitch/BlurQuads.h>
 #include <orbis-core/insta360/Calibration.h>
+#include <orbis-core/dji/DjiImu.h>
 #include <orbis-core/dji/DjiMeta.h>
+#include <orbis-core/dji/DjiModels.h>
 #include <orbis-core/gopro/GoproImu.h>
 #include <orbis-core/gopro/GoproModels.h>
 #include <orbis-core/gopro/Gpmf.h>
@@ -786,6 +788,82 @@ void testLensMask()
                 own += strips.grey[0][at] == 200;
         }
     CHECK(copied > 0 && own > grid.rows * grid.cols / 2);
+}
+
+// The DJI table: the Avata 360 is a row, by the product name its files
+// carry; another product isn't, and gets the general row -- the Eagle4
+// schema first (the reader tries each in turn), the master on the first
+// track, the Avata 360's mount, field of view and axes, no body masks and
+// no mode names.
+void testDjiModels()
+{
+    bool known = false;
+    const orbiscore::DjiModel& avata = orbiscore::FindDjiModel("DJI Avata360", &known);
+    CHECK(known && std::string(avata.name) == "DJI Avata 360");
+    CHECK(&avata.schema() == &orbiscore::DjiSchemaEagle4() && avata.masterTrack == 0);
+    CHECK(std::string(avata.imuAxes) == "y,x,-z" && avata.fovDeg == 200.0);
+    CHECK(avata.mountDeg[0] == 90.0 && avata.mountDeg[1] == -90.0 && avata.mountDeg[2] == 90.0);
+    CHECK(avata.mask[0].size() == orbiscore::kDjiMaskSamples &&
+          avata.mask[1].size() == orbiscore::kDjiMaskSamples);
+    CHECK(std::string(avata.captureMode(3840)) == "8K" &&
+          std::string(avata.captureMode(3000)) == "6K" &&
+          std::string(avata.captureMode(1920)) == "4K" && !*avata.captureMode(2880));
+    CHECK(avata.scaledFromFrame(3000) && !avata.scaledFromFrame(3840));
+
+    const orbiscore::DjiModel& other = orbiscore::FindDjiModel("DJI Osmo 360", &known);
+    CHECK(!known && &other != &avata && !*other.name);
+    for (const orbiscore::DjiModel& row : orbiscore::DjiModels())
+        CHECK(&row != &other);
+    CHECK(&other.schema() == &orbiscore::DjiSchemaEagle4() && other.masterTrack == 0);
+    CHECK(std::string(other.imuAxes) == avata.imuAxes && other.fovDeg == avata.fovDeg);
+    CHECK(other.mask[0].empty() && other.mask[1].empty() && !*other.captureMode(1920) &&
+          !other.scaledFromFrame(3000));
+    CHECK(orbiscore::DjiSchemas().size() == 2 &&
+          &orbiscore::DjiSchemas()[0]() == &orbiscore::DjiSchemaEagle4() &&
+          &orbiscore::DjiSchemas()[1]() == &orbiscore::DjiSchemaOq101());
+}
+
+// The fused attitude as an orientation track: each frame's batch of 40 at
+// 4 kHz, the samples timed along the stamps, up and north from the
+// quaternion (identity: the IMU's -z up, +x north), the row's axes, and
+// each frame half the readout after its stamp.
+void testDjiAttitudeTrack()
+{
+    orbiscore::DjiClipMeta meta;
+    meta.imuRateHz = 4000;
+    meta.lroNsPerLine = 2443; // 9.38 ms over 3840 lines
+    meta.sensorHeight = 3840;
+    std::vector<orbiscore::DjiFrameMeta> frames(5);
+    for (size_t k = 0; k < frames.size(); ++k) {
+        frames[k].timestampUs = 5000000 + 10000 * k;
+        frames[k].attitudeUs = frames[k].timestampUs;
+        frames[k].attitude.assign(40, {1.0f, 0.0f, 0.0f, 0.0f});
+    }
+    const double readout = orbiscore::DjiReadoutSec(meta);
+    CHECK(std::abs(readout - 2443e-9 * 3840) < 1e-15);
+    const orbiscore::DjiModel& avata = orbiscore::FindDjiModel("DJI Avata360");
+    const auto track = orbiscore::MakeDjiAttitudeTrack(frames, meta, avata, 100.0);
+    CHECK(track && track->samples.empty() && track->axisMap == "y,x,-z");
+    if (!track)
+        return;
+    CHECK(track->orientation.size() == 200 && track->frameTimes.size() == 5);
+    if (track->orientation.size() == 200) {
+        CHECK(track->orientation[0].timestamp == 5000000 &&
+              track->orientation[199].timestamp == 5000000 + 199 * 250);
+        const orbiscore::OrientationSample& o = track->orientation[0];
+        CHECK(o.up[0] == 0.0 && o.up[1] == 0.0 && o.up[2] == -1.0);
+        CHECK(o.north[0] == 1.0 && o.north[1] == 0.0 && o.north[2] == 0.0);
+    }
+    if (track->frameTimes.size() == 5) {
+        CHECK(track->frameTimes[2].videoSec == 0.02 &&
+              std::abs(track->frameTimes[2].trackSec - (0.02 + 0.5 * readout)) < 1e-12);
+        CHECK(track->hasOffset && track->offsetSec == track->frameTimes[0].trackSec &&
+              track->readoutSec == readout);
+    }
+
+    // One batch can't be timed.
+    frames.resize(1);
+    CHECK(!orbiscore::MakeDjiAttitudeTrack(frames, meta, avata, 100.0));
 }
 
 void testDjiMeta()
@@ -4545,6 +4623,8 @@ int main()
     testThetaPolyProjection();
     testLensMask();
     testDjiMeta();
+    testDjiModels();
+    testDjiAttitudeTrack();
     testLensProfile();
     testLinearAlgebra();
     testSyntheticRender();
