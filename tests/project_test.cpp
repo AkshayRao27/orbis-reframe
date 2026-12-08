@@ -212,9 +212,12 @@ void testProjectJson()
         }
         CHECK(a.measured.syncAdjustMs > -3.11 && a.measured.syncAdjustMs < -3.09); // round-trips
         CHECK(std::isnan(b.measured.syncAdjustMs));                                // never measured
-        // A new clip cut from a measured source inherits its fine-tune.
+        // A new clip cut from a measured source inherits its fine-tune. The
+        // append can move the timeline's clips, so `a` and `b` aren't read
+        // after it.
+        const double aSyncAdjustMs = a.measured.syncAdjustMs;
         const int a2 = tl->appendClip(insideSrc, 10000, 29.97, 1920, 960);
-        CHECK(tl->clipById(a2)->measured.syncAdjustMs == a.measured.syncAdjustMs);
+        CHECK(tl->clipById(a2)->measured.syncAdjustMs == aSyncAdjustMs);
         CHECK(tl->clipById(a2)->measured.seamAdjustGuard == 2);
         CHECK(tl->clipById(a2)->measured.seamCorrection.lens1RotDeg[0] == -0.55);
         CHECK(tl->clipById(a2)->measured.seamCorrection.lens1Centre[0] == 0.0012 &&
