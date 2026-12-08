@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 #pragma once
 
+#include <algorithm>
 #include <utility>
 #include <vector>
 
@@ -63,13 +64,35 @@ struct LensCalibExt {
     // idx 22-23 as the string has them, which the X5's reading has no
     // term for; a model that reads them places them (InsvModels.h).
     double unread[2] = {0, 0};
-    double w = 0, h = 0;        // combined-frame dims the cx/cy live in
+    double w = 0, h = 0;        // combined-frame dims the cx/cy live in (VideoWindowOf)
     int type = 0;
     // Not in the string: the width of the sensor window fx/fy are given in
     // (on Insta360 files the trailer's field 27, InsvMakerNotes::crop_dst_w).
     // The file's reader sets it; 0 = unknown, and the stitch refuses it.
     double focalRefW = 0;
 };
+
+// The part of lens `lens`'s calibration frame its video picture shows: a
+// square window centred on the lens's own frame (its half of the
+// side-by-side frame), as large as that frame's shorter side, so the video's
+// pixels are the window's scaled by (stream width) / side. Where the lens's
+// frame is square the window is the whole of it; where it isn't (the
+// Insta360 X4: the whole 8000x6000 sensor, the video a square from its
+// middle; docs/formats/insta360-x4.md) the window's corner is off the
+// frame's. A frame without a height counts as square. x0 / y0 are the
+// window's top-left corner in the combined frame's pixels.
+struct LensVideoWindow {
+    double x0 = 0, y0 = 0;
+    double side = 0;
+};
+
+inline LensVideoWindow VideoWindowOf(const LensCalibExt& e, int lens)
+{
+    const double halfW = e.w * 0.5;
+    const double side = e.h > 0 ? std::min(halfW, e.h) : halfW;
+    return {(lens == 0 ? 0.0 : halfW) + 0.5 * (halfW - side), e.h > 0 ? 0.5 * (e.h - side) : 0.0,
+            side};
+}
 
 // How a lens maps an off-axis angle onto its sensor (LensProjection has the
 // formulas). The coefficients are LensCalibExt's either way: fx fy cx cy, the

@@ -29,6 +29,17 @@ without a guard are fine). If something looks
 wrong on your X6 clips, please
 [open an issue](https://github.com/Schabo/orbis-reframe/issues).
 
+The **Insta360 X4** is supported experimentally, from a contributor's
+camera: its 8K, 5.7K+, 5.7K and 4K clips open, stitch,
+[stabilize](stabilization.md) and export. Its files don't record whether
+lens guards were fitted, and there's no lens model for its guards yet, so
+X4 clips are always stitched as bare lenses (see
+[Stitching](stitching.md#lens-guards)): with guards fitted, things along
+the seam can show up slightly twice. If the seam on your X4 clips looks
+doubled without guards, please
+[open an issue](https://github.com/Schabo/orbis-reframe/issues) with a
+short clip.
+
 The **Insta360 X4 Air** is supported experimentally, from one camera of
 ours: its 8K, 6K and 4K clips open, stitch, play from the camera's preview
 file (`LRV_…`), [stabilize](stabilization.md) and export. Its lens
@@ -92,7 +103,7 @@ playback. Other
 GoPro 360 cameras and modes, such as the MAX2, open like the untested
 Insta360 models below: with the MAX's 5.6K values, and a notice saying so.
 
-Other Insta360 models, such as the X4 and X3, aren't supported
+Other Insta360 models, such as the X3, aren't supported
 yet, and orbis-reframe hasn't been tested with them. Their clips may open,
 with general values for Insta360's cameras instead of ones measured on that
 model, so the stitch seam, the horizon and stabilization may not look right.

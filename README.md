@@ -4,7 +4,7 @@ A native Linux video editor for **360° camera footage**: stitching,
 gyro stabilization and, above all, **reframing**. Reframing means steering a
 virtual camera through the sphere over time to get a normal flat video out of a
 360° recording. It opens Insta360 `.insv` clips directly: the **X5** is
-fully supported, the **X6**, **X4 Air**, **ONE X2** and **Antigravity A1**
+fully supported, the **X6**, **X4**, **X4 Air**, **ONE X2** and **Antigravity A1**
 (a 360 drone) experimentally, and the **DJI Avata 360** drone's `.OSV` clips and
 the **GoPro MAX**'s `.360` clips experimentally too.
 
@@ -57,6 +57,12 @@ contributors have tried real X6 files so far. Stabilization works (a clip
 with deliberate turns confirmed the motion axes); how the HLG LUT handles
 highlights on real Dolby Vision footage, real-time playback of 8K 50, and
 lens guards (the clips so far carry no lens-guard profiles) are unchecked.
+
+**Insta360 X4:** experimental -- clips in every 360 mode (8K, 5.7K+, 5.7K,
+4K up to 100 fps) open, stitch, stabilize and export, from a contributor's
+camera. Its files don't record lens guards and carry no lens-guard models,
+so clips are stitched as bare lenses: with guards fitted the seam is
+slightly off. Playing from the camera's preview file is unchecked.
 
 **Insta360 X4 Air:** experimental -- 8K, 6K and 4K clips open, stitch,
 play from the camera's preview file, stabilize and export, from one camera
@@ -151,7 +157,7 @@ no closed-source dependencies.
 **Import and playback**
 - Opens X5 `.insv` files directly, including every capture mode tested so far
   (8K, 5.7K/5.7K+, 5.7K 60, 4K 120); X6 (including its 10-bit I-Log and
-  Dolby Vision modes), X4 Air, ONE X2, Antigravity A1, DJI Avata 360 and GoPro MAX
+  Dolby Vision modes), X4, X4 Air, ONE X2, Antigravity A1, DJI Avata 360 and GoPro MAX
   clips experimentally.
 - A recording the camera split over several files opens as one clip, its
   sound playing across the joins; if a file of it is missing, the rest
@@ -311,7 +317,7 @@ no closed-source dependencies.
   what the app made of it and its telemetry, with optional measurements and
   pictures.
 
-Planned: more 360° cameras as sample clips come in (Insta360 X4 and X3, DJI
+Planned: more 360° cameras as sample clips come in (Insta360 X3, DJI
 Osmo 360, GoPro MAX2), a second 360° clip as an inset, more effects, HDR
 export and video noise removal. Further out: face and object blur. The
 [roadmap](docs/roadmap.md) has the details.

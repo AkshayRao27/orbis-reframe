@@ -81,16 +81,17 @@ each is in its document in [`formats/`](formats/README.md).
   the clips we have carry no lens-guard profiles, so X6 clips are stitched
   as bare lenses until a clip filmed with each guard shows what the file
   records ([`formats/insta360-x6.md`](formats/insta360-x6.md)).
-- **Insta360 X4**: measured on a contributor's clips in every 360 mode
-  (one camera); opens on the general row, but the stitch is wrong. Needs:
-  the lens centres mapped through a square window centred on a calibration
-  frame that isn't square (the X4's is 8000×6000 per lens; every other
-  camera's is square, so their output stays the same); its own row (the
-  calibration blocks reversed as the X4 Air's, the X5's IMU axes and
-  capture timing, measured; the focal reference from field 27). Its files
-  don't record a lens guard and carry no profiles; the guards need about
-  1 % of image radius, less than half the X5's profile, so an X4 guard
-  profile waits for a chart clip with each guard
+- **Insta360 X4**: built, experimental, from a contributor's clips in
+  every 360 mode (one camera): its row in the Insta360 reader's table (the
+  X5's IMU axes and capture timing, measured on a clip turned about every
+  axis; the focal reference from field 27; the calibration blocks reversed
+  as the X4 Air's), and the stitch reading a calibration frame that isn't
+  square (the X4's 8000×6000 per lens) as the centred square the video
+  shows, which leaves every other camera's output as it was; the seam
+  0.13-0.20°. Left: lens guards -- its files don't record them and carry
+  no profiles, so clips stitch bare; the guards need about 1 % of image
+  radius, less than half the X5's profile, so an X4 guard profile waits for
+  a chart clip with each guard; the `.lrv` proxy and a second camera
   ([`formats/insta360-x4.md`](formats/insta360-x4.md)).
 - **Insta360 X4 Air**: built, experimental, from one owner's log and
   three clips of our own (8K, 6K, 4K 50, one camera): its row in the

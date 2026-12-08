@@ -186,9 +186,32 @@ void testExtendedCalibration()
         CHECK(!orbiscore::FindInsvFocalReference(0, m, orbiscore::CameraCalibration{}).from);
     }
 
+    // The X4 has a row of its own: the X5's axes and timing, the focal
+    // reference from each file's field 27 alone, its blocks reversed as the
+    // X4 Air's but its 40-token string read as written, no guard profiles,
+    // none of the X5's own corrections.
+    {
+        bool known = false;
+        const orbiscore::InsvModel& x4 = orbiscore::FindInsvModel("Insta360 X4", &known);
+        const orbiscore::InsvModel& x5 = orbiscore::FindInsvModel("Insta360 X5");
+        CHECK(known && std::string(x4.name) == "Insta360 X4");
+        CHECK(std::string(x4.imuAxes) == x5.imuAxes && x4.midExposure &&
+              x4.captureLagMs == x5.captureLagMs && x4.telemetryTickUs == 1.0 &&
+              x4.mountDeg[0] == 180.0);
+        CHECK(std::string(x4.captureMode(3840)) == "8K" &&
+              std::string(x4.captureMode(2880)) == "5.7K" &&
+              std::string(x4.captureMode(1920)) == "4K" && !*x4.captureMode(3008));
+        CHECK(x4.focalRefW == 0.0 && !x4.standardGuard && !x4.premiumGuard &&
+              x4.lensProfiles.empty());
+        CHECK(!x4.radialModelsExchanged && x4.lensCorrection == orbiscore::SeamCorrection{} &&
+              !x4.photoGravityAxes && !x4.timelapseQuatAxes && !x4.photoLensCorrection &&
+              x4.fileLimitSec == 0.0);
+        CHECK(x4.calibrationBlocksReversed &&
+              x4.distortionReading == orbiscore::InsvDistortionReading::ThinPrism);
+    }
+
     // The X4 Air has a row of its own: the X5's axes and timing, the X6's
-    // 6K, its own focal reference, and none of the X5's own corrections. The
-    // X4, unmeasured, stays on the general row.
+    // 6K, its own focal reference, and none of the X5's own corrections.
     {
         bool known = false;
         const orbiscore::InsvModel& air = orbiscore::FindInsvModel("Insta360 X4 Air", &known);
@@ -205,8 +228,6 @@ void testExtendedCalibration()
               air.fileLimitSec == 0.0);
         CHECK(air.calibrationBlocksReversed &&
               air.distortionReading == orbiscore::InsvDistortionReading::GrowingTangential);
-        orbiscore::FindInsvModel("Insta360 X4", &known);
-        CHECK(!known);
     }
 
     // Tolerates the string embedded in a longer buffer (as it sits in a
@@ -354,6 +375,64 @@ void testCalibrationV3()
         e.focalRefW = 2880.0;
     orbiscore::FisheyeStitcher st;
     CHECK(st.configure(c, 2880, 2880, insta360Params()));
+}
+
+// The X4's 40-token offset_v3 (field 54) from its sample clip
+// sample_X4_8K_30fps (all 23 X4 sample clips carry the same): an
+// 8000x6000 frame per lens, its blocks the lenses the other way round
+// (docs/formats/insta360-x4.md).
+const char* kX4V3 =
+    "2_1.948170_4608.840_4607.510_3994.960_3021.870_-0.427_0.656_89.819_"
+    "0.000000_0.000000_0.000000_0.38217175_1.35711718_-4.04738426_"
+    "-0.00041762_0.00005786_16000_6000_71_"
+    "1.948170_4599.240_4597.920_12008.280_3010.430_0.249_0.602_89.399_"
+    "-0.001355_-0.000200_-0.031408_0.38551643_1.30710852_-3.96573710_"
+    "0.00053776_-0.00013640_16000_6000_71_197632";
+
+// The video shows a square window centred on each lens's calibration
+// frame: the whole frame where it is square, as on every camera but the
+// X4, whose 8000x6000 frame shows its middle 6000x6000.
+void testVideoWindow()
+{
+    std::printf("  lens video window\n");
+    orbiscore::LensCalibExt sq;
+    sq.w = 10752, sq.h = 5376;
+    for (int i = 0; i < 2; ++i) {
+        const orbiscore::LensVideoWindow w = orbiscore::VideoWindowOf(sq, i);
+        CHECK(w.x0 == (i == 0 ? 0.0 : 5376.0) && w.y0 == 0.0 && w.side == 5376.0);
+    }
+    orbiscore::LensCalibExt noH;
+    noH.w = 10752;
+    const orbiscore::LensVideoWindow nw = orbiscore::VideoWindowOf(noH, 1);
+    CHECK(nw.x0 == 5376.0 && nw.y0 == 0.0 && nw.side == 5376.0);
+
+    orbiscore::CameraCalibration raw;
+    CHECK(orbiscore::ParseCalibrationV3String(kX4V3, raw));
+    if (raw.lensesExt.size() != 2)
+        return;
+    for (int i = 0; i < 2; ++i) {
+        const orbiscore::LensVideoWindow w = orbiscore::VideoWindowOf(raw.lensesExt[i], i);
+        CHECK(w.x0 == (i == 0 ? 1000.0 : 9000.0) && w.y0 == 0.0 && w.side == 6000.0);
+    }
+    for (orbiscore::LensCalibExt& e : raw.lensesExt)
+        e.focalRefW = 5632; // field 27 at 8K
+    orbiscore::CameraCalibration c = raw;
+    orbiscore::ApplyInsvModelCalibration(orbiscore::FindInsvModel("Insta360 X4"), c);
+    orbiscore::FisheyeStitcher st;
+    CHECK(st.configure(c, 3840, 3840, insta360Params()));
+    for (int t = 0; t < 2; ++t) {
+        // Lens t's block is the string's block 1 - t, its centre in that
+        // block's own 8000-wide half.
+        const orbiscore::LensCalibExt& b = raw.lensesExt[1 - t];
+        const double cxOwn = b.cx - (1 - t) * 8000.0;
+        const orbiscore::LensProjection& L = st.lensProjection(t);
+        CHECK(near(L.cx, (cxOwn - 1000.0) * 3840.0 / 6000.0, 1e-9));
+        CHECK(near(L.cy, b.cy * 3840.0 / 6000.0, 1e-9));
+        CHECK(near(L.fx, b.fx * 3840.0 / 5632.0, 1e-9));
+        // Near the picture's middle, where the read from the frame's corner
+        // put it ~485 px above.
+        CHECK(std::abs(L.cx - 1920.0) < 20 && std::abs(L.cy - 1920.0) < 20);
+    }
 }
 
 // The extrinsics compose pitch, then yaw, then roll. With the Antigravity
@@ -4373,6 +4452,7 @@ int main()
 {
     testExtendedCalibration();
     testX4AirCalibration();
+    testVideoWindow();
     testCalibrationV3();
     testExtrinsicsOrder();
     testMeiProjection();

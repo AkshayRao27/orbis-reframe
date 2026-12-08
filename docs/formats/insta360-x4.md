@@ -65,13 +65,16 @@ cameras are in this document; where they differ, it says which.
   the blocks reversed and the 13 terms as Gyroflow reads them (the seam,
   below). It opens as experimental, not
   untested.
-- The X4, without a row, opens on the general one
-  (`orbiscore::FindInsvModel`), marked untested: only what the measured
-  rows agree on (the IMU axes, Insta360's mount, the X line's file names,
-  the mode names), and none of one model's own corrections. Without field
-  27 the focal reference is half the calibration's frame. ⚠️ It opens,
-  but it doesn't stitch right: the lens centres land up to ~485 px off and
-  the lenses don't meet at the seam (*Trailer*, the calibration frame).
+- ✅ The X4 has its own row (2026-12-08), from a contributor's 23 clips:
+  the X5's IMU axes, capture timing, file names and mode names (8K, 5.7K
+  for 5.7K and 5.7K+ alike, 4K), the focal reference from each file's
+  field 27 (it differs by mode, so the row has none), the calibration
+  blocks reversed as the X4 Air's, its 40-token string read as written,
+  no guard profiles (every lens stitches bare), none of the X5's own
+  corrections. It opens as experimental. Before it, on the general row,
+  it opened untested and stitched wrongly: the lens centres ~485 px off
+  and the lenses not meeting at the seam (*Trailer*, the calibration
+  frame).
 
 ### Hardware
 
@@ -132,15 +135,19 @@ same chip powers the X4; the X5 adds two imaging chips).
   at 3995, 3022, lens 1's at 12008, 3010), and field 27 says so: src
   8000×6000, dst **5632²** at 8K and 5.7K+, **5760²** at 5.7K and 4K. The
   video is a square window **centred** on each lens's frame. Our mapping
-  scales cx and cy by the stream width over half the frame's width from
-  the frame's top-left corner, right for the square frames of the X5,
-  X4 Air, X6, ONE X2 and A1, but on the X4 it puts each lens centre about
-  485 px too high at 8K (cy 3022 → 1450 where the centred window gives
-  ~1935). Measured with copies of the clips whose `offset_v3` is rewritten
-  so that today's mapping sees a centred square frame: the seam
-  (`orbis_stitch --seam-offset`, 8 frames over 9.5 s, parallax taken out)
+  used to scale cx and cy by the stream width over half the frame's width
+  from the frame's top-left corner, right for the square frames of the
+  X5, X4 Air, X6, ONE X2 and A1, but on the X4 it put each lens centre
+  about 485 px too high at 8K (cy 3022 → 1450 where the centred window
+  gives ~1935). Since 2026-12-08 the stitch takes the window centred, its
+  side the lens frame's shorter side (`orbiscore::VideoWindowOf`; 6000 on
+  the X4, the whole frame on every other camera, whose output stays byte
+  for byte the same). Measured first with copies of the clips whose
+  `offset_v3` is rewritten so that the old mapping sees a centred square
+  frame: the seam (`orbis_stitch --seam-offset`, 8 frames over 9.5 s,
+  parallax taken out)
 
-  | Clip | as read today | centred window | + blocks reversed |
+  | Clip | as read then | centred window | + blocks reversed |
   |---|---:|---:|---:|
   | 8K 30 | no seam found | 0.63-0.67° | **0.133-0.136°** |
   | 5.7K 30 | 2.71° | 0.50-0.51° | **0.164-0.166°** |
@@ -348,9 +355,11 @@ and four more at 5.7K 50, Vivid colour: bare, with the Standard lens
 guard, with the Premium lens guard, with the Thermal Cover. All Standard
 colour otherwise, H.265 8-bit.
 
-- ✅ Each opens (the general row, untested) and the CPU stitch runs, but
-  wrongly: the lens centres and the block order (*Trailer*). Measured so
-  far with edited copies only; not yet in the app.
+- ✅ Each opens on the X4's row and stitches on the GPU (Vulkan decode,
+  the app's stitch) and the CPU. The seam on the unedited files, as the
+  app now reads them (`orbis_stitch --seam-offset`, 2-11.5 s): 8K 30
+  0.133°, 5.7K+ 30 0.188°, 5.7K 30 0.164°, 5.7K 50 0.162°, 4K 100 0.198°,
+  as the edited copies measured.
 
 ## Modes and sample clips
 
@@ -363,10 +372,10 @@ X4 Air files (*The X4 Air files we have*). The status words are the X5's
 
 | Mode | Spec | Files | Our clips | Status |
 |---|---|---|---|---|
-| 360 Video 8K | 7680×3840, 30 / 25 / 24 | `VID_…_00_` `.insv` + `.lrv` | each rate, `.insv` only | **broken**: opens, but the stitch places the lenses wrongly (above); IMU axes and timing hold; the `.lrv` wanted |
-| 360 Video 5.7K+ | 5760×2880, 30 / 25 / 24 | as above | each rate | **broken**: as 8K |
-| 360 Video 5.7K | 5760×2880, 60 / 50 / 48 / 30 / 25 / 24 | as above | each rate | **broken**: as 8K |
-| 360 Video 4K | 3840×1920, 100 / 60 / 50 / 48 / 30 / 25 / 24 | as above | each rate | **broken**: as 8K |
+| 360 Video 8K | 7680×3840, 30 / 25 / 24 | `VID_…_00_` `.insv` + `.lrv` | each rate, `.insv` only | **partial**: opens, stitches (the seam 0.13-0.20°), stabilizes (IMU axes and timing measured); one camera; the `.lrv` proxy wanted |
+| 360 Video 5.7K+ | 5760×2880, 30 / 25 / 24 | as above | each rate | **partial**: as 8K |
+| 360 Video 5.7K | 5760×2880, 60 / 50 / 48 / 30 / 25 / 24 | as above | each rate | **partial**: as 8K |
+| 360 Video 4K | 3840×1920, 100 / 60 / 50 / 48 / 30 / 25 / 24 | as above | each rate | **partial**: as 8K |
 | Active HDR | ❓ which resolutions | as above | none | wanted |
 | Filters Vivid / Flat | | as above | Vivid at 5.7K 50 | Vivid: the same streams and strings, field 22 `vivid`, baked into the picture; Flat wanted, low |
 | H.264 encoding | | as above | none | **wanted**: one clip in each codec |

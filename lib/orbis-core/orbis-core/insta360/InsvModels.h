@@ -192,8 +192,9 @@ struct InsvModel {
     // Air: its lenses meet ~1.4 deg apart at the seam in every mode with the
     // blocks in order, 0.07-0.15 deg (with GrowingTangential) reversed,
     // nothing fitted, and the camera's own stitched thumbnail agrees
-    // (docs/formats/insta360-x4.md). Its trailer says nothing the X5's
-    // doesn't (field 80, `TRACK0_STREAM10`, on both), and on the X5
+    // (docs/formats/insta360-x4.md). True on the X4 too: 0.13-0.17 deg
+    // reversed, 0.5-0.67 in order. Their trailers say nothing the X5's
+    // doesn't (field 80, `TRACK0_STREAM10`, on all three), and on the X5
     // reversed blocks double the seam error: a model's fact, not the file's.
     bool calibrationBlocksReversed;
 

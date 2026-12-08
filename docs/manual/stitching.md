@@ -61,8 +61,8 @@ with the standard ones, change this first; when the whole project was
 filmed the same way, **Apply to all clips** gives every 360° video in the
 project the settings shown, on the timeline or not.
 
-Some cameras, the ONE X2, the X6 and the DJI Avata 360 among them, record
-no lens-guard models. Their clips are always stitched with bare lenses: **Lens guards**
+Some cameras, the ONE X2, the X4, the X6 and the DJI Avata 360 among
+them, record no lens-guard models. Their clips are always stitched with bare lenses: **Lens guards**
 shows **None**, greyed out, with a line saying why. A clip from such a
 camera always comes in with **None**, and **Apply
 to all clips** leaves its lens guards alone; applied from one of its clips,

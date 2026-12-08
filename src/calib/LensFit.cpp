@@ -981,14 +981,15 @@ LensFitResult FitLensCalibration(const camera::ClipMetadata& clip, const ChartOb
     orbiscore::CameraCalibration fitCal = fileCal;
     for (int l = 0; l < 2; ++l) {
         orbiscore::LensCalibExt& e = fitCal.lensesExt[l];
-        const double halfW = e.w * 0.5;
+        // The stitch's mapping turned round (orbiscore::VideoWindowOf).
+        const orbiscore::LensVideoWindow win = orbiscore::VideoWindowOf(e, l);
         const double sCrop = double(clip.lensWidth) / e.focalRefW;
-        const double sSensor = double(clip.lensWidth) / halfW;
+        const double sSensor = double(clip.lensWidth) / win.side;
         const double* p = g.m[l].p;
         e.fx = p[0] / sCrop;
         e.fy = p[1] / sCrop;
-        e.cx = p[2] / sSensor + (l == 1 ? halfW : 0);
-        e.cy = p[3] / sSensor;
+        e.cx = p[2] / sSensor + win.x0;
+        e.cy = p[3] / sSensor + win.y0;
         for (int k = 0; k < 4; ++k) {
             e.k[k] = p[4 + k];
             e.s[k] = p[10 + k];

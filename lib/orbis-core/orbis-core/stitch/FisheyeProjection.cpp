@@ -114,7 +114,8 @@ bool FisheyeStitcher::configure(const CameraCalibration& cal, int streamW, int s
 
     // sensor -> video scaling for the MEI intrinsics (insv-stitch
     // x5_pipeline.py `_sensor_to_video`): fx/fy divide by the focal
-    // reference window's width, cx/cy by the full single-lens sensor width.
+    // reference window's width, cx/cy by the side of the square the video
+    // shows of the lens's frame (the whole frame where it is square).
     for (const LensCalibExt& e : cal.lensesExt)
         if (!(e.focalRefW > 0))
             return false;
@@ -152,9 +153,11 @@ bool FisheyeStitcher::configure(const CameraCalibration& cal, int streamW, int s
                 mount.m[r][c] = params.lensPose[i].mount[r * 3 + c];
         m_lens[i].worldToLens = transpose(mul(mount, corr));
 
-        const double halfW = e.w * 0.5; // side-by-side combined frame
-        const double cxLocal = e.cx - (i == 0 ? 0.0 : halfW);
-        const double sVideoPerSensor = static_cast<double>(streamW) / halfW;
+        // The video shows a square window of the lens's frame (VideoWindowOf).
+        const LensVideoWindow win = VideoWindowOf(e, i);
+        const double cxLocal = e.cx - win.x0;
+        const double cyLocal = e.cy - win.y0;
+        const double sVideoPerSensor = static_cast<double>(streamW) / win.side;
         const double sVideoPerCrop = static_cast<double>(streamW) / e.focalRefW;
         m_lens[i].model = params.lensModel;
         m_lens[i].xi = e.xi;
@@ -163,7 +166,7 @@ bool FisheyeStitcher::configure(const CameraCalibration& cal, int streamW, int s
         m_lens[i].fx = e.fx * sVideoPerCrop * radialScale;
         m_lens[i].fy = e.fy * sVideoPerCrop * radialScale;
         m_lens[i].cx = cxLocal * sVideoPerSensor;
-        m_lens[i].cy = e.cy * sVideoPerSensor;
+        m_lens[i].cy = cyLocal * sVideoPerSensor;
         if (i == 1) {
             m_lens[i].cx += (params.modelCorrection.lens1Centre[0] + params.seam.lens1Centre[0]) *
                             streamW;

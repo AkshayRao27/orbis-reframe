@@ -87,6 +87,28 @@ const InsvModel kModels[] = {
      {180.0, 0.0, 0.0}, 1.0, "_00_", nullptr, "LRV", "_01_", ".lrv", false,
      {1.0, 0.0, 0.0, 0.0}, 0.0, {}, nullptr, true, -0.5, 0.0, nullptr, {}, false, true,
      InsvDistortionReading::GrowingTangential, nullptr},
+    // Measured on 23 clips from one camera, every 360 video mode (8K, 5.7K+,
+    // 5.7K, 4K up to 100 fps), hand-held (docs/formats/insta360-x4.md). IMU
+    // axes: the X5's "z,-x,-y", on a clip turned about every axis under
+    // Direction lock: any one sign flipped, or two axes swapped, leaves 3-13
+    // times the pan. Capture time: the X5's, the per-clip sync fine-tune
+    // finding +0.2 ms. Lens sizes: 3840² 8K, 2880² 5.7K and 5.7K+ alike,
+    // 1920² 4K. Focal reference: field 27, which every clip carries and
+    // which differs by mode (5632 at 8K and 5.7K+, 5760 at 5.7K and 4K), so
+    // no model value. Calibration: the 40-token string only, in an
+    // 8000x6000 frame per lens the video is a centred square of
+    // (VideoWindowOf), its blocks reversed as the X4 Air's: the lenses
+    // 0.13-0.17 deg apart at the seam, 0.5-0.67 in order, and the camera's
+    // thumbnail agrees; radial models as written, exchanged no better.
+    // Guards: the files record none (field 68 is 6 bare and guarded alike,
+    // no profile table), and the X5's profile overshoots the X4's guards,
+    // so every lens stitches bare. Proxy, timelapses, photos and the file
+    // length: none seen yet.
+    {"Insta360 X4", "Insta360", "z,-x,-y", nullptr, nullptr, 0.0,
+     {{3840, "8K"}, {2880, "5.7K"}, {1920, "4K"}, {0, nullptr}},
+     {180.0, 0.0, 0.0}, 1.0, "_00_", nullptr, "LRV", "_01_", ".lrv", false,
+     {1.0, 0.0, 0.0, 0.0}, 0.0, {}, nullptr, true, -0.5, 0.0, nullptr, {}, false, true,
+     InsvDistortionReading::ThinPrism, nullptr},
     // A lens per file at 5.7K, proxy LRV_…_11_….insv, telemetry in ms, no
     // lens-guard profiles (docs/formats/insta360-one-x2.md §1, §6, §8). IMU
     // axes: "z,x,y", the X5's turned 180° about sphere X -- measured on both
