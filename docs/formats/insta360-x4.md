@@ -1,13 +1,14 @@
 # Insta360 X4 and X4 Air file format
 
-**Desk research (X4 2026-10-15, X4 Air 2026-11-24), and three X4 Air files
-(2026-11-27 and 28): no X4 file examined.** From public specs, Insta360's
-manuals, launch coverage and Gyroflow's telemetry-parser, set against what
-our code assumes, plus the log of one X4 Air owner who opened a clip with
-orbis-reframe 0.10.1, and X4 Air clips of our own at 8K 30, 6K 30 and 4K 50
-(*The X4 Air files we have*, below). Written as differences from the X5
-([`insta360-x5.md`](insta360-x5.md), "X5 §n" below). Markers as in
-[`README.md`](README.md).
+**Desk research (X4 2026-10-15, X4 Air 2026-11-24), three X4 Air files
+(2026-11-27 and 28) and 23 X4 files (2026-12-08).** From public specs,
+Insta360's manuals, launch coverage and Gyroflow's telemetry-parser, set
+against what our code assumes, plus the log of one X4 Air owner who opened
+a clip with orbis-reframe 0.10.1, X4 Air clips of our own at 8K 30, 6K 30
+and 4K 50 (*The X4 Air files we have*, below) and a contributor's X4 clips
+in every 360 video mode (*The X4 files we have*). Written as differences
+from the X5 ([`insta360-x5.md`](insta360-x5.md), "X5 §n" below). Markers
+as in [`README.md`](README.md).
 
 The X4 Air (October 2025) is a lighter, cheaper body of the X4's family, not
 an X4 with a new name: other sensors, other modes, replaceable lenses. Its
@@ -36,18 +37,22 @@ cameras are in this document; where they differ, it says which.
   results") and the X4 Air's video as 8-bit.
 - ✅ X4 Air: our clips (8K, 6K, 4K 50) are H.265 Main, **8-bit**, full
   range, BT.709 (ffprobe), as Insta360 says.
-- ❓ Bit depth of the X4. Insta360 doesn't say; one third-party listing
-  claims 10-bit. The app's GPU stitch takes 8-bit and 10-bit (see
-  [`insta360-x6.md`](insta360-x6.md)).
+- ✅ X4: all 23 of our clips are H.265 Main, **8-bit**, full range,
+  BT.709, Standard and Vivid alike (ffprobe; one third-party listing
+  claimed 10-bit). No H.264 clip yet.
 - 📖 Audio 48 kHz 16-bit AAC on both. Modes: X4 Auto Wind Noise Reduction,
   Active Wind Reduction, Stereo, 360 Direction Focus; X4 Air Auto Wind
   Noise Reduction, Voice Focus, Stereo, 360 Audio.
 - ⚠️ Per lens: 3840² at 8K, 2880² at 5.7K, 1920² at 4K (the X5's sizes),
   and on the X4 Air **3008² at 6K** (6016×3008, the X6's 6K). ✅ X4 Air:
-  two 3840² streams at 8K, 3008² at 6K, 1920² at 4K in our clips. The app
+  two 3840² streams at 8K, 3008² at 6K, 1920² at 4K in our clips. ✅ X4:
+  3840² at 8K, 2880² at 5.7K and 5.7K+ alike, 1920² at 4K, each with one
+  stereo 48 kHz AAC track. The app
   names a clip's mode by its lens size, from the model's row in
   `orbiscore::InsvModel`: the X4 Air's names 3008² 6K as the X6's does;
   the X4, without a row, gets the general one, which names it alike.
+- ✅ The X4's trailer names the model `Insta360 X4` (firmware
+  `v1.9.21_build5` on our clips).
 - ✅ The X4 Air's trailer names the model `Insta360 X4 Air` (read by our
   code on the owner's machine: "no table entry for "Insta360 X4 Air";
   using the Insta360 X5's", as the app said then).
@@ -64,7 +69,9 @@ cameras are in this document; where they differ, it says which.
   (`orbiscore::FindInsvModel`), marked untested: only what the measured
   rows agree on (the IMU axes, Insta360's mount, the X line's file names,
   the mode names), and none of one model's own corrections. Without field
-  27 the focal reference is half the calibration's frame.
+  27 the focal reference is half the calibration's frame. ⚠️ It opens,
+  but it doesn't stitch right: the lens centres land up to ~485 px off and
+  the lenses don't meet at the seam (*Trailer*, the calibration frame).
 
 ### Hardware
 
@@ -110,25 +117,79 @@ same chip powers the X4; the X5 adds two imaging chips).
   (X5 §5.3, and the seam below), and its two blocks are the lenses the
   other way round. The same strings and the same field 27 in our 8K,
   6K and 4K clips: every mode is described against one 7424² window.
-- ❓ X4: which calibration string it carries. The X5 has the 56-token MEI
-  string (`offset_v3`, X5 §5.3, field 111/112), which the native stitch
-  needs; without it the clip won't open. telemetry-parser also knows
-  `offset_v6` (a 13-term lens model, the X6's) and `offset_v8` (a lens that
-  focuses, one calibration per AF code); it doesn't say which the X4 Air
-  writes. The replaceable lenses make it worth checking.
+- ✅ **X4: no 56-token string.** Fields 111 / 112 are there but empty; the
+  MEI calibration is `offset_v3` alone (field 54, and 56 the same; 19
+  tokens per lens:
+  `xi fx fy cx cy yaw pitch roll tx ty tz k1 k2 k3 p1 p2 w h type`, X5
+  §5.3), as on the ONE X2, which the app falls back to, so the clip opens.
+  So the 13 terms and how to read them (the X4 Air's question) don't
+  arise. Lens type **71**, xi 1.948, fx ~4609 / 4599, lens 1 31 mm behind
+  lens 0 (tz −0.0314). Field 53 (`offset_v2`) and the short string (field
+  5, trailing token 1095) are there too. Every one of the 23 clips carries
+  the same strings, byte for byte.
+- ✅ **X4: the calibration frame isn't square.** It is 16000×6000, two
+  **8000×6000** frames side by side (the whole 4:3 sensor; lens 0's centre
+  at 3995, 3022, lens 1's at 12008, 3010), and field 27 says so: src
+  8000×6000, dst **5632²** at 8K and 5.7K+, **5760²** at 5.7K and 4K. The
+  video is a square window **centred** on each lens's frame. Our mapping
+  scales cx and cy by the stream width over half the frame's width from
+  the frame's top-left corner, right for the square frames of the X5,
+  X4 Air, X6, ONE X2 and A1, but on the X4 it puts each lens centre about
+  485 px too high at 8K (cy 3022 → 1450 where the centred window gives
+  ~1935). Measured with copies of the clips whose `offset_v3` is rewritten
+  so that today's mapping sees a centred square frame: the seam
+  (`orbis_stitch --seam-offset`, 8 frames over 9.5 s, parallax taken out)
+
+  | Clip | as read today | centred window | + blocks reversed |
+  |---|---:|---:|---:|
+  | 8K 30 | no seam found | 0.63-0.67° | **0.133-0.136°** |
+  | 5.7K 30 | 2.71° | 0.50-0.51° | **0.164-0.166°** |
+  | 5.7K 50, 5.7K 50 Vivid | | | **0.167°, 0.223°** |
+
+  The window's side (field 27's dst, or the frame's 6000 height) moves the
+  centres by under 1 px and the seam by 0.003°: the data can't tell them
+  apart. Against the camera's own thumbnail (record 2: a 40-byte header,
+  then a 1280×640 NV12 equirect), with the centred window, lens 1 turned
+  against lens 0 by 0.91-0.94° with the blocks in order and 0.11-0.18°
+  reversed (8K, 5.7K, 4K 30). The radial scales it suggests
+  (camera / ours) with the radial models as written: lens 0 +0.52 / −0.01
+  / −0.01 %, lens 1 −0.17 / +0.21 / +0.16 %; exchanged as on the X5:
+  +0.72 / +0.23 / +0.22 % and −0.42 / +0.01 / −0.07 %, no better, so the
+  X4 keeps its radial models as written. The readout time (field 25)
+  tells the two windows apart: 30.76 ms at 8K and 5.7K+, 8.96 ms at 5.7K
+  and 4K (presumably the whole sensor read, against a binned read).
 - ✅ X4 Air lens profiles (X5 §5.4, field 145): our clip carries a table
   in the X5's layout -- `bare` 200°, `ProtectorA`, `ProtectorS`,
   `ProtectorAS` 195° (one polynomial for all three), `InvisibleDiveWater`
   and `InvisibleDiveAir` 190° -- and field 68 = 0 (bare). ❓ Whether a
   swapped lens changes the table or the calibration.
-- ❓ X4 lens profiles: the X4 has lens guards; whether its clips carry the
-  X5's table is open.
+- ✅ **X4: no lens profiles, and nothing says a guard is fitted.** No
+  field 145 in any clip; field 68 is **6** (the X5 writes 0 bare, 5
+  guarded) and field 104 3 on every clip -- bare, with the Standard or
+  the Premium lens guard, and with the Thermal Cover -- and the
+  calibration strings are the same in all of them. So a guarded X4 clip
+  can't be told from a bare one by its file; whether the camera's own
+  guard setting (if the contributor's camera had one set) would change
+  field 68 isn't known. Measured on the 5.7K 50 clips, with the window
+  centred and the blocks reversed (above), seam stitched bare / with the
+  X5's `ProtectorA` profile copied in: bare lens 0.167 / 1.073°, Thermal
+  Cover 0.186 / 1.475°, Standard guard 0.787 / 1.266°, Premium guard
+  0.749 / 0.779°. So the Thermal Cover leaves the picture as bare, and
+  both guards do move it, but by **less than half of the X5's guards**:
+  a constant radial scale of +0.75 to +1.25 % (both lenses) takes both
+  guards to 0.21°, where the X5's profile, ~2.4 % near 90°, overshoots
+  (and on the bare clip +0.5 % already takes the seam from 0.17 to
+  0.47°). Two clips of one camera; the guards' own curve needs a chart
+  clip with each guard.
 - ✅ X4 Air IMU: ~1007 Hz, read with the X5's layouts; at rest the
   accelerometer reads 1.00 g on raw x, so the scaling is right whichever
   layout field 62 picks. Exposure (one sample per frame) and GPS records
   are there too.
-- ❓ X4: whether the IMU is raw counts (`is_raw_gyro`, field 62) with the
-  X5's full-scale ranges (X5 §6.1).
+- ✅ X4 IMU: raw counts (`is_raw_gyro`, field 62 = 1) with the X5's
+  full-scale ranges (field 65: ±32 g, ±2000 °/s; X5 §6.1), ~994 Hz, read
+  with the X5's layouts; at rest the accelerometer reads 0.98 g, on raw x.
+  The stabilizer's correction matches the gyro's rotation (ratio 1.02, the
+  axes below), so the scaling is right.
 - 📖 Track order: telemetry-parser lists the X4, X5, X4 Air, X6 and A1 as
   bodies whose lens-to-track order is stated by
   `pano_record_multi_track_order` (field 80: `TRACK0_STREAM10` reversed,
@@ -142,14 +203,25 @@ same chip powers the X4; the X5 adds two imaging chips).
   in the same order. ⚠️ Its *calibration* blocks aren't: on the X4 Air
   block 0 belongs to track 1 (*The X4 Air files we have*), on the X5
   block 0 to track 0, under the same field 80. Field 80 doesn't say which;
-  it is a fact of the model (`InsvModel::calibrationBlocksReversed`). ❓
-  The X4.
+  it is a fact of the model (`InsvModel::calibrationBlocksReversed`). ✅
+  The X4 writes field 79 2 and field 80 1 and, as telemetry-parser says,
+  no field 131, on all 23 clips; its calibration blocks are reversed as
+  the X4 Air's are (the seam and the thumbnail, above).
 
 ## IMU axes
 
-- 📖 Gyroflow maps the X4's IMU with `yzX`, the same as the X5 (X5 §6.3). So
-  our measured X5 mapping `z,-x,-y` may hold; it must be measured again on
-  an X4 clip, the same way.
+- 📖 Gyroflow maps the X4's IMU with `yzX`, the same as the X5 (X5 §6.3).
+- ✅ X4: the X5's `z,-x,-y` holds, about every axis. On the 5.7K 50
+  Thermal Cover clip (1-47 s, hand-held, turned through −76..+12° of roll
+  and −48..+26° of pitch under Direction lock), with the corrected
+  calibration (*Trailer*), the forward view keeps 0.108 / 0.034 °/frame of
+  yaw / pitch pan; with one axis's sign flipped 0.29-0.48 / 0.21-0.44
+  (`-z,-x,-y`, `z,x,-y`, `z,-x,y`), with two axes swapped (`y,-x,-z`)
+  0.34 / 0.30. Gravity is on raw x at rest, as on the X5. The clips turn
+  mostly about the vertical; that one turns most about the other two.
+- ✅ X4 capture timing: the X5's (field 28 + the model's −0.5 ms) holds:
+  the per-clip sync fine-tune (`residual_stab --auto-sync`) finds +0.2 ms
+  on the same stretch, at a 1.3 ms exposure.
 - ✅ X4 Air: the X5's `z,-x,-y` holds, about every axis
   (`residual_stab --diagnose`). telemetry-parser's orientation table has
   no X4 Air entry (that library's default `Xyz` is an omission, not a
@@ -259,22 +331,44 @@ needed.
   lenses are replaceable, so a clip from a second X4 Air, or one after a
   lens swap, would tell.
 
+## The X4 files we have
+
+One camera, firmware v1.9.21, a contributor's: 23 takes of 19-55 s,
+hand-held, in every 360 video mode, `.insv` only (no `.lrv` proxies, no
+`MISC` folder):
+
+| Mode | Frame rates | Window (field 27 dst) | Readout (field 25) |
+|---|---|---|---|
+| 8K (3840²) | 24, 25, 30 | 5632² | 30.76 ms |
+| 5.7K+ (2880²) | 24, 25, 30 | 5632² | 30.76 ms |
+| 5.7K (2880²) | 24, 25, 30, 48, 50, 60 | 5760² | 8.96 ms |
+| 4K (1920²) | 24, 25, 30, 48, 50, 60, 100 | 5760² | 8.96 ms |
+
+and four more at 5.7K 50, Vivid colour: bare, with the Standard lens
+guard, with the Premium lens guard, with the Thermal Cover. All Standard
+colour otherwise, H.265 8-bit.
+
+- ✅ Each opens (the general row, untested) and the CPU stitch runs, but
+  wrongly: the lens centres and the block order (*Trailer*). Measured so
+  far with edited copies only; not yet in the app.
+
 ## Modes and sample clips
 
 All the modes 📖 from Insta360's shooting specs, product pages and launch
-coverage (Sources). We have no X4 file and three X4 Air files (*The X4 Air
-files we have*). The status words are the X5's (X5 §3.4).
+coverage (Sources). We have 23 X4 files (*The X4 files we have*) and three
+X4 Air files (*The X4 Air files we have*). The status words are the X5's
+(X5 §3.4).
 
 ### X4
 
 | Mode | Spec | Files | Our clips | Status |
 |---|---|---|---|---|
-| 360 Video 8K | 7680×3840, 30 / 25 / 24 | `VID_…_00_` `.insv` + `.lrv` | none | **wanted first**: 3840² lenses, the calibration string, the IMU |
-| 360 Video 5.7K+ | 5760×2880, 30 / 25 / 24 | as above | none | wanted |
-| 360 Video 5.7K | 5760×2880, 60 / 50 / 30 / 25 / 24 | as above | none | **wanted**: at 60 |
-| 360 Video 4K | 3840×1920, 100 / 60 / 50 / 30 / 25 / 24 (third-party spec sheet) | as above | none | **wanted**: at 100 |
+| 360 Video 8K | 7680×3840, 30 / 25 / 24 | `VID_…_00_` `.insv` + `.lrv` | each rate, `.insv` only | **broken**: opens, but the stitch places the lenses wrongly (above); IMU axes and timing hold; the `.lrv` wanted |
+| 360 Video 5.7K+ | 5760×2880, 30 / 25 / 24 | as above | each rate | **broken**: as 8K |
+| 360 Video 5.7K | 5760×2880, 60 / 50 / 48 / 30 / 25 / 24 | as above | each rate | **broken**: as 8K |
+| 360 Video 4K | 3840×1920, 100 / 60 / 50 / 48 / 30 / 25 / 24 | as above | each rate | **broken**: as 8K |
 | Active HDR | ❓ which resolutions | as above | none | wanted |
-| Filters Vivid / Flat | | as above | none | wanted, low: probably baked into the picture |
+| Filters Vivid / Flat | | as above | Vivid at 5.7K 50 | Vivid: the same streams and strings, field 22 `vivid`, baked into the picture; Flat wanted, low |
 | H.264 encoding | | as above | none | **wanted**: one clip in each codec |
 | Timelapse, TimeShift | ❓ | ❓ | none | wanted |
 | Bullet Time | ❓ | ❓ | none | wanted |
@@ -284,8 +378,8 @@ files we have*). The status words are the X5's (X5 §3.4).
 | Single-lens FreeFrame | ❓ | `PRO_VID_….mp4` | none | wanted, low |
 | Me Mode | 4K 3840×2160 30 / 25 / 24; 2.7K and 1080p at higher rates | `.insv` | none | wanted |
 | 360 Photo | 72 MP 11904×5952, 18 MP 5888×2944 | `.insp`, `.dng` | none | wanted, low |
-| Lens guards (standard, premium) | | | none | **one clip with each guard, and the same scene bare** |
-| IMU axes | | | none | **a moving clip with deliberate turns about each axis** |
+| Lens guards (standard, premium), Thermal Cover | | | one clip each at 5.7K 50, and one bare | **partial**: the file doesn't record the guard; the guards need ~1 % radius, the X5's profile overshoots (above); a chart clip with each guard wanted |
+| IMU axes | | | every clip; the Thermal Cover clip turns about every axis | **enough**: the X5's map and timing hold (above) |
 
 ### X4 Air
 
@@ -313,12 +407,13 @@ The most useful first set, 10–30 s each, straight from the card with the
 whole folder (`DCIM` and `MISC`), as in "Sample clips wanted"
 ([`README.md`](README.md#sample-clips-wanted)):
 
-1. X4: 8K 30, Standard, hand-held or on a stick, with slow deliberate
-   turns left-right, up-down and a roll. (X4 Air: we have it.)
-2. X4 Air: any clip from a second camera, with something within a metre
-   or two near the seam (the seam, above).
-3. One clip in each other 360 resolution (X4: 5.7K 60, 4K 100; X4 Air: 6K
-   50).
+1. X4 Air: any clip from a second camera, with something within a metre
+   or two near the seam (the seam, above). X4: the same from a second
+   camera, to tell whether every X4 writes its blocks reversed.
+2. X4: a clip of a checkerboard chart bare, then with each lens guard,
+   and the `.lrv` proxy of any take (we have every 360 mode, `.insv`
+   only).
+3. X4 Air: 6K 50.
 4. A take just over 30 minutes, both parts (any resolution; 4K fills the
    card least).
 
