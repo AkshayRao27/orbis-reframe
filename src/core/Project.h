@@ -271,6 +271,12 @@ public:
     // "settled" user action).
     bool canUndo() const { return m_pendingDirty || !m_undoStack.isEmpty(); }
     bool canRedo() const { return !m_redoStack.isEmpty(); }
+    // Flush a pending burst into m_undoStack (a real undo point) if the live
+    // state actually differs from m_lastSettledSnapshot. Called by the
+    // coalescing timer and at the top of undo()/redo() so an in-flight edit
+    // is never lost to an immediate Ctrl+Z; a caller that knows an action is
+    // over can end its step now instead of waiting out kUndoCoalesceMs.
+    void commitPendingUndoPoint();
 
     // The plate scans (ClipItem::plateScan) the clips name, now and in every
     // undo / redo step: the ones a project's cache must keep.
@@ -488,11 +494,6 @@ private:
     // first edit of a new burst, snapshots canUndo/canRedo state (redo
     // history dies the moment a new edit happens).
     void onUndoableEdited();
-    // Flush a pending burst into m_undoStack (a real undo point) if the live
-    // state actually differs from m_lastSettledSnapshot. Called by the
-    // coalescing timer and at the top of undo()/redo() so an in-flight edit
-    // is never lost to an immediate Ctrl+Z.
-    void commitPendingUndoPoint();
     // Current live state, serialised the same way save() does but with
     // absolute paths (no project-directory-relative rewriting -- there may
     // be no saved file yet, and it's irrelevant for an in-memory snapshot).

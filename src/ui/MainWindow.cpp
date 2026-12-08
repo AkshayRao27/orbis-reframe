@@ -615,6 +615,7 @@ void MainWindow::setupPlayback()
     connect(m_timeline, &Timeline::clipsReordered, this, views);
     views();
     m_playbackThread = new QThread(this);
+    m_playbackThread->setObjectName(QStringLiteral("playbackThread"));
     m_controller->moveToThread(m_playbackThread);
     connect(m_playbackThread, &QThread::finished, m_controller, &QObject::deleteLater);
     // A lens frame the viewport had no room to import: the paused frame read

@@ -51,6 +51,7 @@
 #include "../render/EquirectViewportWindow.h"
 
 #include <QAbstractButton>
+#include <QAbstractEventDispatcher>
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
@@ -539,9 +540,20 @@ bool seekTo(const Ctx &c, qint64 ms)
     return waitFor([&] { return c.timelineWidget->playhead() == ms; });
 }
 
-// Edits closer together than this are one undo step (Project's
-// kUndoCoalesceMs); waited out between edits meant to be undone one by one.
-void settle() { QTest::qWait(700); }
+// Ends the edits so far as one undo step, between edits meant to be undone
+// one by one: what the app does once kUndoCoalesceMs has passed without an
+// edit, without waiting for it. First the playback thread handles what the
+// window sent it, and the window what came back -- the playhead's clip and
+// source position, which the next edit (a split) starts from.
+void settle(const Ctx &c)
+{
+    QCoreApplication::processEvents();
+    if (auto *playback = c.w->findChild<QThread *>(QStringLiteral("playbackThread")))
+        QMetaObject::invokeMethod(QAbstractEventDispatcher::instance(playback), [] {},
+                                  Qt::BlockingQueuedConnection);
+    QCoreApplication::processEvents();
+    c.project->commitPendingUndoPoint();
+}
 
 int trackIdWhere(const Ctx &c, const std::function<bool(const Track &)> &pred)
 {
@@ -1261,7 +1273,7 @@ void testRemoveFromFileSystem(const Ctx &c)
 void testTimelineFileRemoval(const Ctx &c)
 {
     std::printf("  timeline file removal\n");
-    settle();
+    settle(c);
     while (c.timeline->count() > 0)
         c.timeline->removeClip(c.timeline->clipAt(0).id);
     writeFile(c.clipA);
@@ -1269,7 +1281,7 @@ void testTimelineFileRemoval(const Ctx &c)
     const int a = c.timeline->appendClip(c.clipA, kClipMs, kFps);
     const int b = c.timeline->appendClip(c.clipB, kClipMs, kFps);
     const int duplicate = c.timeline->appendClip(c.clipA, kClipMs, kFps);
-    settle();
+    settle(c);
     c.w->activateWindow();
     CHECK(QTest::qWaitForWindowActive(c.w));
     c.timelineWidget->setFocus();
@@ -1292,7 +1304,7 @@ void testTimelineFileRemoval(const Ctx &c)
     CHECK(noticeTitle == QStringLiteral("Files on the timeline"));
     CHECK(noticeText.contains(QFileInfo(c.clipA).fileName()));
     c.timeline->removeClip(duplicate);
-    settle();
+    settle(c);
 
     // Both clips selected: both takes go to the trash.
     c.timelineWidget->setSelectedClips({a, b}, {});
@@ -1311,7 +1323,7 @@ void testTimelineFileRemoval(const Ctx &c)
     writeFile(c.clipB);
     const int a2 = c.timeline->appendClip(c.clipA, kClipMs, kFps);
     const int b2 = c.timeline->appendClip(c.clipB, kClipMs, kFps);
-    settle();
+    settle(c);
     c.w->activateWindow();
     CHECK(QTest::qWaitForWindowActive(c.w));
     c.timelineWidget->setFocus();
@@ -1335,7 +1347,7 @@ void testTimelineFileRemoval(const Ctx &c)
 void testShiftRangeAfterReorder(const Ctx &c)
 {
     std::printf("  shift range after reorder\n");
-    settle();
+    settle(c);
     while (c.timeline->count() > 0)
         c.timeline->removeClip(c.timeline->clipAt(0).id);
     writeFile(c.clipA);
@@ -1343,7 +1355,7 @@ void testShiftRangeAfterReorder(const Ctx &c)
     const int a = c.timeline->appendClip(c.clipA, kClipMs, kFps);
     const int b = c.timeline->appendClip(c.clipB, kClipMs, kFps);
     const int cc = c.timeline->appendClip(c.clipA, kClipMs, kFps);
-    settle();
+    settle(c);
     c.w->activateWindow();
     CHECK(QTest::qWaitForWindowActive(c.w));
     TimelineWidget *w = c.timelineWidget;
@@ -1359,7 +1371,7 @@ void testShiftRangeAfterReorder(const Ctx &c)
     for (int i = 1; i <= 8; ++i)
         QTest::mouseMove(w, QPoint(x(2000 + 9000 * i / 8), y));
     QTest::mouseRelease(w, Qt::LeftButton, Qt::NoModifier, QPoint(x(11000), y));
-    settle();
+    settle(c);
     CHECK(c.timeline->count() == 3 && c.timeline->clipAt(0).id == b &&
           c.timeline->clipAt(1).id == cc && c.timeline->clipAt(2).id == a);
     QTest::mouseClick(w, Qt::LeftButton, Qt::ShiftModifier, QPoint(x(6000), y));
@@ -1386,9 +1398,9 @@ void testShiftRangeAfterReorder(const Ctx &c)
 void testEscapeOrder(const Ctx &c)
 {
     std::printf("  escape order\n");
-    settle();
+    settle(c);
     const int a = c.timeline->appendClip(c.clipA, kClipMs, kFps);
-    settle();
+    settle(c);
     c.w->activateWindow();
     CHECK(QTest::qWaitForWindowActive(c.w));
     emit c.timelineWidget->clipSelected(a);
@@ -1518,13 +1530,13 @@ void testKeyOnTrimOut(const Ctx &c)
     CHECK(seekTo(c, 500));
     key(c, Qt::Key_Down, Qt::ShiftModifier);
     CHECK(waitFor([&] { return c.timelineWidget->playhead() == kClipMs - 1; }));
-    settle();
+    settle(c);
     key(c, Qt::Key_K);
     CHECK(c.timeline->clipAt(0).reframe.keyTimes() == QList<qint64>{out});
     CHECK(c.timeline->clipAt(1).reframe.isEmpty());
     key(c, Qt::Key_K, Qt::ShiftModifier);
     CHECK(c.timeline->clipAt(0).reframe.isEmpty());
-    settle();
+    settle(c);
 }
 
 // A number field keeps the keys it edits with, but a letter types nothing
@@ -1544,7 +1556,7 @@ void testNumberFieldLetters(const Ctx &c)
     if (!fov || !fov->isVisibleTo(c.w))
         return;
     CHECK(seekTo(c, 1500));
-    settle();
+    settle(c);
     const qint64 at = c.timeline->clipAt(0).sourceAtLocalMs(1500);
     CHECK(!c.timeline->clipById(a)->reframe.keyTimes().contains(at));
     fov->setFocus();
@@ -1566,7 +1578,7 @@ void testNumberFieldLetters(const Ctx &c)
     key(c, Qt::Key_K, Qt::ShiftModifier); // and off again
     CHECK(!c.timeline->clipById(a)->reframe.keyTimes().contains(at));
     fov->clearFocus();
-    settle();
+    settle(c);
 }
 
 // Keys swept in a clip's key lane: Delete removes those (not the selected
@@ -1577,11 +1589,11 @@ void testKeyLaneDelete(const Ctx &c)
     QAction *undo = action(c, "undoAction");
     if (!undo || c.timeline->count() < 2)
         return;
-    settle();
+    settle(c);
     const int a = c.timeline->clipAt(0).id;
     for (qint64 t : {500, 1500, 2500, 3500})
         c.timeline->upsertClipReframeKey(a, t, {});
-    settle();
+    settle(c);
     // Where the widget draws a time: the content starts after the headers
     // and its margin; the lane is the main row's bottom (rows unscrolled).
     TimelineWidget *w = c.timelineWidget;
@@ -1607,7 +1619,7 @@ void testKeyLaneDelete(const Ctx &c)
     undo->trigger();
     CHECK(c.timeline->clipAt(0).reframe.keyTimes() == (QList<qint64>{500, 1500, 2500, 3500}));
 
-    settle();
+    settle(c);
     QTest::mousePress(w, Qt::LeftButton, Qt::NoModifier, lane(1000));
     for (int i = 1; i <= 8; ++i)
         QTest::mouseMove(w, lane(1000 + 2000 * i / 8));
@@ -1616,7 +1628,7 @@ void testKeyLaneDelete(const Ctx &c)
     key(c, Qt::Key_Escape);
     CHECK(!w->hasKeySelection());
     c.timeline->clearClipReframe(c.timeline->clipAt(0).id);
-    settle();
+    settle(c);
 }
 
 // Copy keyframe / Paste keyframe in the Reframe section: the key at the
@@ -1634,20 +1646,20 @@ void testReframeKeyCopyPaste(const Ctx &c)
     if (!copy || !paste)
         return;
     const int a = c.timeline->clipAt(0).id;
-    settle();
+    settle(c);
     CHECK(seekTo(c, 1000));
-    settle();
+    settle(c);
     const qint64 at = c.timeline->clipAt(0).sourceAtLocalMs(1000);
     c.timeline->upsertClipReframeKey(a, at, {0.5f, 0.0f, 0.0f, 1.2});
     c.timeline->upsertClipReframeKey(a, c.timeline->clipAt(0).sourceAtLocalMs(3000), {});
-    settle();
+    settle(c);
     c.timeline->setClipReframeEase(a, at, keytrack::Ease::Out);
     CHECK(copy->isEnabled());
     copy->click();
     CHECK(paste->isEnabled());
     CHECK(paste->text() == "Paste keyframe");
     CHECK(seekTo(c, 2000));
-    settle();
+    settle(c);
     CHECK(!copy->isEnabled()); // no key there yet
     paste->click();
     const ClipItem *clip = c.timeline->clipById(a);
@@ -1659,7 +1671,7 @@ void testReframeKeyCopyPaste(const Ctx &c)
               std::abs(clip->reframe.keys()[i].pose.fov - 1.2) < 1e-4 &&
               clip->reframe.keys()[i].ease == keytrack::Ease::Out);
     c.timeline->clearClipReframe(a);
-    settle();
+    settle(c);
 }
 
 // A keyframe copied on clip 1 pastes onto clip 2 at the playhead, with the
@@ -1676,13 +1688,13 @@ void testReframeKeyPasteOnOtherClip(const Ctx &c)
     if (!copy || !paste)
         return;
     const int a = c.timeline->clipAt(0).id;
-    settle();
+    settle(c);
     CHECK(seekTo(c, 1000));
-    settle();
+    settle(c);
     const qint64 atA = c.timeline->clipAt(0).sourceAtLocalMs(1000);
     c.timeline->upsertClipReframeKey(a, atA, {0.7f, -0.1f, 0.0f, 1.05});
     c.timeline->upsertClipReframeKey(a, c.timeline->clipAt(0).sourceAtLocalMs(3000), {});
-    settle();
+    settle(c);
     c.timeline->setClipReframeEase(a, atA, keytrack::Ease::Out);
     CHECK(copy->isEnabled());
     copy->click();
@@ -1691,7 +1703,7 @@ void testReframeKeyPasteOnOtherClip(const Ctx &c)
     const int b = c.timeline->clipAt(1).id;
     emit c.timelineWidget->clipSelected(b);
     CHECK(seekTo(c, kClipMs + 1500));
-    settle();
+    settle(c);
     paste->click();
     const ClipItem *clip = c.timeline->clipById(b);
     CHECK(clip && clip->reframe.count() == 1);
@@ -1709,7 +1721,7 @@ void testReframeKeyPasteOnOtherClip(const Ctx &c)
     c.timeline->clearClipReframe(c.timeline->clipAt(0).id);
     c.timeline->clearClipReframe(c.timeline->clipAt(1).id);
     key(c, Qt::Key_Escape);
-    settle();
+    settle(c);
 }
 
 // Paste within 0.15 s of a key removes that key and writes the copy at the
@@ -1727,13 +1739,13 @@ void testReframeKeyPasteReplacesNearKey(const Ctx &c)
     if (!copy || !paste)
         return;
     const int a = c.timeline->clipAt(0).id;
-    settle();
+    settle(c);
     CHECK(seekTo(c, 1000));
-    settle();
+    settle(c);
     const qint64 atA = c.timeline->clipAt(0).sourceAtLocalMs(1000);
     c.timeline->upsertClipReframeKey(a, atA, {0.3f, 0.1f, 0.0f, 1.1});
     c.timeline->upsertClipReframeKey(a, c.timeline->clipAt(0).sourceAtLocalMs(3000), {});
-    settle();
+    settle(c);
     c.timeline->setClipReframeEase(a, atA, keytrack::Ease::Out);
     CHECK(copy->isEnabled());
     copy->click();
@@ -1743,10 +1755,10 @@ void testReframeKeyPasteReplacesNearKey(const Ctx &c)
     c.timeline->upsertClipReframeKey(b, t, {-0.4f, 0.0f, 0.0f, 0.9});
     c.timeline->upsertClipReframeKey(b, 3000, {});
     c.timeline->setClipReframeEase(b, t, keytrack::Ease::In);
-    settle();
+    settle(c);
     emit c.timelineWidget->clipSelected(b);
     CHECK(seekTo(c, kClipMs + t + 100));
-    settle();
+    settle(c);
     CHECK(c.timeline->clipAt(1).reframe.count() == 2);
     paste->click();
     const ClipItem *clip = &c.timeline->clipAt(1);
@@ -1760,7 +1772,7 @@ void testReframeKeyPasteReplacesNearKey(const Ctx &c)
               clip->reframe.keys()[i].ease == keytrack::Ease::Out);
 
     CHECK(seekTo(c, kClipMs + t + 200));
-    settle();
+    settle(c);
     paste->click();
     clip = &c.timeline->clipAt(1);
     CHECK(clip->reframe.count() == 2);
@@ -1774,7 +1786,7 @@ void testReframeKeyPasteReplacesNearKey(const Ctx &c)
     c.timeline->clearClipReframe(c.timeline->clipAt(0).id);
     c.timeline->clearClipReframe(c.timeline->clipAt(1).id);
     key(c, Qt::Key_Escape);
-    settle();
+    settle(c);
 }
 
 // Paste keyframe is one undo step: undo removes the pasted key and keeps the
@@ -1794,13 +1806,13 @@ void testReframeKeyPasteUndo(const Ctx &c)
     if (!copy || !paste)
         return;
     const int a = c.timeline->clipAt(0).id;
-    settle();
+    settle(c);
     CHECK(seekTo(c, 1000));
-    settle();
+    settle(c);
     const qint64 atA = c.timeline->clipAt(0).sourceAtLocalMs(1000);
     c.timeline->upsertClipReframeKey(a, atA, {0.2f, -0.2f, 0.0f, 1.15});
     c.timeline->upsertClipReframeKey(a, c.timeline->clipAt(0).sourceAtLocalMs(3000), {});
-    settle();
+    settle(c);
     c.timeline->setClipReframeEase(a, atA, keytrack::Ease::In);
     CHECK(copy->isEnabled());
     copy->click();
@@ -1809,10 +1821,10 @@ void testReframeKeyPasteUndo(const Ctx &c)
     c.timeline->upsertClipReframeKey(b, 1000, {-0.2f, 0.0f, 0.0f, 0.8});
     c.timeline->upsertClipReframeKey(b, 3000, {});
     c.timeline->setClipReframeEase(b, 1000, keytrack::Ease::In);
-    settle(); // clip 2's own keys are a step of their own
+    settle(c); // clip 2's own keys are a step of their own
     emit c.timelineWidget->clipSelected(b);
     CHECK(seekTo(c, kClipMs + 2000));
-    settle();
+    settle(c);
     CHECK(c.timeline->clipAt(1).reframe.count() == 2);
     CHECK(undo->isEnabled());
     paste->click();
@@ -1843,7 +1855,7 @@ void testReframeKeyPasteUndo(const Ctx &c)
     c.timeline->clearClipReframe(c.timeline->clipAt(0).id);
     c.timeline->clearClipReframe(c.timeline->clipAt(1).id);
     key(c, Qt::Key_Escape);
-    settle();
+    settle(c);
 }
 
 // A selected block of keyframes copies and pastes onto another clip with its
@@ -1860,18 +1872,18 @@ void testReframeKeyBlockCopyPaste(const Ctx &c)
     if (!paste)
         return;
     const int a = c.timeline->clipAt(0).id;
-    settle();
+    settle(c);
     CHECK(seekTo(c, 1000));
-    settle();
+    settle(c);
     const qint64 first = c.timeline->clipAt(0).sourceAtLocalMs(1000);
     const qint64 second = c.timeline->clipAt(0).sourceAtLocalMs(2000);
     c.timeline->upsertClipReframeKey(a, first, {0.6f, 0.0f, 0.0f, 1.2});
     c.timeline->upsertClipReframeKey(a, second, {-0.4f, 0.2f, 0.0f, 0.9});
     c.timeline->upsertClipReframeKey(a, c.timeline->clipAt(0).sourceAtLocalMs(3000), {});
-    settle();
+    settle(c);
     c.timeline->setClipReframeEase(a, first, keytrack::Ease::Out);
     c.timeline->setClipReframeEase(a, second, keytrack::Ease::In);
-    settle();
+    settle(c);
     emit c.timelineWidget->keysCopyRequested(a, QVector<qint64>{first, second});
     CHECK(paste->isEnabled());
     CHECK(paste->text() == "Paste keyframes (2)");
@@ -1879,7 +1891,7 @@ void testReframeKeyBlockCopyPaste(const Ctx &c)
     const int b = c.timeline->clipAt(1).id;
     emit c.timelineWidget->clipSelected(b);
     CHECK(seekTo(c, kClipMs + 2500));
-    settle();
+    settle(c);
     paste->click();
     const ClipItem *clip = c.timeline->clipById(b);
     CHECK(clip && clip->reframe.keyTimes() == (QList<qint64>{2500, 3500}));
@@ -1904,7 +1916,7 @@ void testReframeKeyBlockCopyPaste(const Ctx &c)
     c.timeline->clearClipReframe(c.timeline->clipAt(0).id);
     c.timeline->clearClipReframe(c.timeline->clipAt(1).id);
     key(c, Qt::Key_Escape);
-    settle();
+    settle(c);
 }
 
 // Paste keyframes from the clip menu uses the request's clip and source time,
@@ -1916,18 +1928,18 @@ void testReframeKeyMenuPaste(const Ctx &c)
     if (!undo || c.timeline->count() < 2)
         return;
     const int a = c.timeline->clipAt(0).id;
-    settle();
+    settle(c);
     CHECK(seekTo(c, 1500));
-    settle();
+    settle(c);
     const qint64 first = c.timeline->clipAt(0).sourceAtLocalMs(1000);
     const qint64 second = c.timeline->clipAt(0).sourceAtLocalMs(2000);
     c.timeline->upsertClipReframeKey(a, first, {0.5f, -0.1f, 0.0f, 1.15});
     c.timeline->upsertClipReframeKey(a, second, {-0.5f, 0.1f, 0.0f, 0.85});
     c.timeline->upsertClipReframeKey(a, c.timeline->clipAt(0).sourceAtLocalMs(3000), {});
-    settle();
+    settle(c);
     c.timeline->setClipReframeEase(a, first, keytrack::Ease::Out);
     c.timeline->setClipReframeEase(a, second, keytrack::Ease::In);
-    settle();
+    settle(c);
     emit c.timelineWidget->keysCopyRequested(a, QVector<qint64>{first, second});
 
     const int b = c.timeline->clipAt(1).id;
@@ -1958,7 +1970,7 @@ void testReframeKeyMenuPaste(const Ctx &c)
     c.timeline->clearClipReframe(c.timeline->clipAt(0).id);
     c.timeline->clearClipReframe(c.timeline->clipAt(1).id);
     key(c, Qt::Key_Escape);
-    settle();
+    settle(c);
 }
 
 // A block that runs past the clip's end keeps the keys inside the trim and
@@ -1975,27 +1987,27 @@ void testReframeKeyPasteTrimNotice(const Ctx &c)
     if (!paste)
         return;
     const int a = c.timeline->clipAt(0).id;
-    settle();
+    settle(c);
     CHECK(seekTo(c, 1000));
-    settle();
+    settle(c);
     const qint64 first = c.timeline->clipAt(0).sourceAtLocalMs(1000);
     const qint64 second = c.timeline->clipAt(0).sourceAtLocalMs(2000);
     c.timeline->upsertClipReframeKey(a, first, {0.1f, 0.0f, 0.0f, 1.2});
     c.timeline->upsertClipReframeKey(a, second, {-0.1f, 0.0f, 0.0f, 0.9});
     c.timeline->upsertClipReframeKey(a, c.timeline->clipAt(0).sourceAtLocalMs(3000), {});
-    settle();
+    settle(c);
     c.timeline->setClipReframeEase(a, first, keytrack::Ease::Out);
     c.timeline->setClipReframeEase(a, second, keytrack::Ease::In);
-    settle();
+    settle(c);
     emit c.timelineWidget->keysCopyRequested(a, QVector<qint64>{first, second});
     CHECK(paste->text() == "Paste keyframes (2)");
 
     const int b = c.timeline->clipAt(1).id;
     c.timeline->setClipTrimOut(b, 3000);
-    settle();
+    settle(c);
     emit c.timelineWidget->clipSelected(b);
     CHECK(seekTo(c, kClipMs + 2500));
-    settle();
+    settle(c);
     paste->click();
     const ClipItem *clip = c.timeline->clipById(b);
     CHECK(clip && clip->reframe.keyTimes() == QList<qint64>{2500});
@@ -2008,7 +2020,7 @@ void testReframeKeyPasteTrimNotice(const Ctx &c)
     c.timeline->clearClipReframe(c.timeline->clipAt(0).id);
     c.timeline->clearClipReframe(c.timeline->clipAt(1).id);
     key(c, Qt::Key_Escape);
-    settle();
+    settle(c);
 }
 
 // M sets a highlight mark at the playhead, on the clip under it, Shift+M
@@ -2021,7 +2033,7 @@ void testMarkKeys(const Ctx &c)
     CHECK(action(c, "addMarkAction") && action(c, "deleteMarkAction"));
     if (!undo || !redo || c.timeline->count() < 2)
         return;
-    settle();
+    settle(c);
     const qint64 at = kClipMs + 1000; // clip 2, 1 s in
     CHECK(seekTo(c, at));
     key(c, Qt::Key_M);
@@ -2033,7 +2045,7 @@ void testMarkKeys(const Ctx &c)
     CHECK(std::abs(mark - c.timeline->clipAt(1).sourceAtLocalMs(1000)) <= 40);
     key(c, Qt::Key_M); // there already
     CHECK(marks().size() == 1);
-    settle();
+    settle(c);
     key(c, Qt::Key_Home);
     CHECK(waitFor([&] { return c.timelineWidget->playhead() == 0; }));
     key(c, Qt::Key_Down, Qt::ControlModifier);
@@ -2049,7 +2061,7 @@ void testMarkKeys(const Ctx &c)
     CHECK(marks() == QList<qint64>{mark});
     redo->trigger();
     CHECK(marks().isEmpty());
-    settle();
+    settle(c);
 }
 
 // One frame step onto a cut shows the next clip's first frame, though it
@@ -2080,9 +2092,9 @@ void testStepOntoCut(const Ctx &c)
     key(c, Qt::Key_Right); // and on again
     CHECK(waitFor([&] { return c.timelineWidget->playhead() == cut; }));
     CHECK(shownGrey(200)); // the second clip's first
-    settle();
+    settle(c);
     c.timeline->setClipTrimIn(b, 0);
-    settle();
+    settle(c);
 }
 
 // Split, trim, restore, delete and speed on the video track, each undone.
@@ -2097,7 +2109,7 @@ void testVideoEdits(const Ctx &c)
         return index < c.timeline->count() ? &c.timeline->clipAt(index) : nullptr;
     };
 
-    settle(); // the clip added before is its own undo step
+    settle(c); // the clip added before is its own undo step
     CHECK(seekTo(c, 1000));
     key(c, Qt::Key_S);
     CHECK(c.timeline->count() == 3);
@@ -2105,7 +2117,7 @@ void testVideoEdits(const Ctx &c)
     undo->trigger();
     CHECK(c.timeline->count() == 2);
     // The edit toolbar's scissors do the same.
-    settle();
+    settle(c);
     if (auto *split = find<QToolButton>(c.w, "splitButton")) {
         split->click();
         CHECK(c.timeline->count() == 3);
@@ -2113,12 +2125,12 @@ void testVideoEdits(const Ctx &c)
         CHECK(c.timeline->count() == 2);
     }
 
-    settle();
+    settle(c);
     CHECK(seekTo(c, 1000));
     key(c, Qt::Key_BracketLeft); // trim in at the playhead
     CHECK(clip(0) && clip(0)->trimInMs == 1000);
     CHECK(c.timeline->totalDurationMs() == 2 * kClipMs - 1000);
-    settle();
+    settle(c);
     CHECK(seekTo(c, 500));
     key(c, Qt::Key_R); // restore the clip under the playhead
     CHECK(clip(0) && clip(0)->trimInMs == 0 && clip(0)->trimOutMs == kClipMs);
@@ -2129,7 +2141,7 @@ void testVideoEdits(const Ctx &c)
     CHECK(c.timeline->totalDurationMs() == 2 * kClipMs);
 
     // A clicked clip is the one Delete removes.
-    settle();
+    settle(c);
     emit c.timelineWidget->clipSelected(c.timeline->clipAt(1).id);
     key(c, Qt::Key_Delete);
     CHECK(c.timeline->count() == 1 && clip(0)->sourcePath == c.clipA);
@@ -2137,7 +2149,7 @@ void testVideoEdits(const Ctx &c)
     CHECK(c.timeline->count() == 2 && clip(1) && clip(1)->sourcePath == c.clipB);
     key(c, Qt::Key_Escape); // clears the selection
 
-    settle();
+    settle(c);
     emit c.timelineWidget->clipSpeedRequested(c.timeline->clipAt(0).id, 2.0);
     CHECK(c.timeline->totalDurationMs() == kClipMs / 2 + kClipMs);
     undo->trigger();
@@ -2153,7 +2165,7 @@ void testColour(const Ctx &c)
     QAction *undo = action(c, "undoAction");
     if (!exposure || !copy || !paste || !undo)
         return;
-    settle();
+    settle(c);
     CHECK(seekTo(c, 500));
     exposure->setValue(10); // +1.0 EV
     CHECK(std::abs(c.timeline->clipAt(0).color.exposureEv - 1.0f) < 1e-4f);
@@ -2161,7 +2173,7 @@ void testColour(const Ctx &c)
     CHECK(paste->isEnabled());
     CHECK(seekTo(c, kClipMs + 500));
     CHECK(waitFor([&] { return exposure->value() == 0; })); // shows the second clip's grade
-    settle();
+    settle(c);
     paste->click();
     CHECK(std::abs(c.timeline->clipAt(1).color.exposureEv - 1.0f) < 1e-4f);
     undo->trigger();
@@ -2207,7 +2219,7 @@ void testHlgClip(const Ctx &c)
         CHECK(waitFor([&] { return lut->findText(QStringLiteral("HLG to Rec.709")) > 0; }));
     const int hlg = lut->findText(QStringLiteral("HLG to Rec.709"));
     if (hlg > 0) {
-        settle();
+        settle(c);
         lut->setCurrentIndex(hlg);
         emit lut->activated(hlg);
         CHECK(clipLut() == QStringLiteral("HLG to Rec.709.cube"));
@@ -2217,7 +2229,7 @@ void testHlgClip(const Ctx &c)
     }
     if (c.timeline->count() > before)
         c.timeline->removeClip(c.timeline->clipAt(before).id);
-    settle();
+    settle(c);
 }
 
 // Stitching is per clip's file: the panel edits the clip under the playhead,
@@ -2232,7 +2244,7 @@ void testStitching(const Ctx &c)
     QAction *undo = action(c, "undoAction");
     if (!guard || !method || !all || !undo)
         return;
-    settle();
+    settle(c);
     CHECK(seekTo(c, 500));
     // New clips: the new stitcher.
     CHECK(guard->currentIndex() == int(G::Premium) && method->currentIndex() == int(M::New));
@@ -2240,7 +2252,7 @@ void testStitching(const Ctx &c)
     CHECK(c.timeline->clipAt(0).sourceStitch.lensGuard == G::None);
     CHECK(c.timeline->clipAt(1).sourceStitch.lensGuard == G::Premium); // another file
     CHECK(waitFor([&] { return lastOpenedWith(c.clipA, G::None, M::New); }));
-    settle();
+    settle(c);
     CHECK(seekTo(c, kClipMs + 500));
     CHECK(waitFor([&] { return guard->currentIndex() == int(G::Premium); })); // the second clip's
     CHECK(waitFor([&] { return lastOpenedWith(c.clipB, G::Premium, M::New); }));
@@ -2248,11 +2260,11 @@ void testStitching(const Ctx &c)
     CHECK(c.timeline->clipAt(1).sourceStitch.stitchMethod == M::FixedSeam &&
           c.timeline->clipAt(0).sourceStitch.lensGuard == G::None);
     CHECK(waitFor([&] { return lastOpenedWith(c.clipB, G::Premium, M::FixedSeam); }));
-    settle();
+    settle(c);
     method->setCurrentIndex(int(M::DepthSeam));
     CHECK(c.timeline->clipAt(1).sourceStitch.stitchMethod == M::DepthSeam);
     CHECK(waitFor([&] { return lastOpenedWith(c.clipB, G::Premium, M::DepthSeam); }));
-    settle();
+    settle(c);
     all->click();
     CHECK(c.timeline->clipAt(0).sourceStitch.lensGuard == G::Premium &&
           c.timeline->clipAt(0).sourceStitch.stitchMethod == M::DepthSeam);
@@ -2285,7 +2297,7 @@ void testStitchingWithoutGuards(const Ctx &c)
     QAction *undo = action(c, "undoAction");
     if (!guard || !method || !note || !all || !undo)
         return;
-    settle();
+    settle(c);
     const QString dir = QDir(c.dir).filePath(QStringLiteral("x2guards"));
     QDir().mkpath(dir);
     const QString lead = dir + QStringLiteral("/VID_20250816_110155_00_004.insv");
@@ -2309,7 +2321,7 @@ void testStitchingWithoutGuards(const Ctx &c)
     qint64 start = 0;
     for (int i = 0; i < n; ++i)
         start += c.timeline->clipAt(i).timelineDurationMs();
-    settle();
+    settle(c);
     CHECK(seekTo(c, start + 500));
     CHECK(waitFor([&] { return guard->currentIndex() == int(G::None) && !guard->isEnabled(); }));
     CHECK(!note->isHidden());
@@ -2321,11 +2333,11 @@ void testStitchingWithoutGuards(const Ctx &c)
     all->click();
     CHECK(c.timeline->clipAt(n).sourceStitch.lensGuard == G::None);
     // ... and from the take: only its stitcher goes onto the X5 clips.
-    settle();
+    settle(c);
     CHECK(seekTo(c, start + 500));
     CHECK(waitFor([&] { return !guard->isEnabled(); }));
     method->setCurrentIndex(int(M::FixedSeam));
-    settle();
+    settle(c);
     all->click();
     CHECK(c.timeline->clipAt(0).sourceStitch.lensGuard == G::Premium &&
           c.timeline->clipAt(0).sourceStitch.stitchMethod == M::FixedSeam);
@@ -2364,7 +2376,7 @@ void testPreviewLensGuard(const Ctx &c)
     }
     emit panel->previewRequested(lead); // pause
     key(c, Qt::Key_Escape);             // the timeline again
-    settle();
+    settle(c);
 }
 
 // The Stitching section edits the file previewed from the Media tab: its own
@@ -2387,7 +2399,7 @@ void testPreviewStitching(const Ctx &c)
     emit panel->filesDropped({clipD});
     MediaPool *pool = c.project->mediaPool();
     CHECK(waitFor([&] { return pool->contains(clipD); }));
-    settle();
+    settle(c);
     const SourceStitch timelineA = c.timeline->clipAt(0).sourceStitch;
     CHECK(seekTo(c, 500));
     CHECK(waitFor([&] { return method->currentIndex() == int(timelineA.stitchMethod); }));
@@ -2401,7 +2413,7 @@ void testPreviewStitching(const Ctx &c)
         return guard->currentIndex() == int(c.project->fileStitch(clipD).lensGuard) &&
                method->currentIndex() == int(M::New);
     }));
-    settle();
+    settle(c);
     method->setCurrentIndex(int(M::FixedSeam));
     CHECK(pool->item(clipD)->stitch && pool->item(clipD)->stitch->stitchMethod == M::FixedSeam);
     CHECK(c.timeline->clipAt(0).sourceStitch == timelineA); // not the timeline's clip
@@ -2409,15 +2421,15 @@ void testPreviewStitching(const Ctx &c)
     CHECK(waitFor([&] {
         return lastOpenedWith(clipD, c.project->fileStitch(clipD).lensGuard, M::FixedSeam);
     }));
-    settle();
+    settle(c);
     undo->trigger();
     CHECK(!pool->item(clipD)->stitch && row->isVisibleTo(c.w));
     CHECK(waitFor([&] { return method->currentIndex() == int(M::New); }));
 
     // Apply to all, from the file previewed: onto the timeline's files.
-    settle();
+    settle(c);
     method->setCurrentIndex(int(M::DepthSeam));
-    settle();
+    settle(c);
     all->click();
     CHECK(c.timeline->clipAt(0).sourceStitch.stitchMethod == M::DepthSeam &&
           c.timeline->clipAt(1).sourceStitch.stitchMethod == M::DepthSeam);
@@ -2433,7 +2445,7 @@ void testPreviewStitching(const Ctx &c)
         return guard->currentIndex() == int(timelineA.lensGuard) &&
                method->currentIndex() == int(timelineA.stitchMethod);
     }));
-    settle();
+    settle(c);
 }
 
 // A 360 file previewed from the Media tab has its own stabilization and
@@ -2455,7 +2467,7 @@ void testPreviewSettings(const Ctx &c)
     emit panel->filesDropped({clipE});
     MediaPool *pool = c.project->mediaPool();
     CHECK(waitFor([&] { return pool->contains(clipE); }));
-    settle();
+    settle(c);
     CHECK(seekTo(c, 500));
     const ClipItem timelineA = c.timeline->clipAt(0);
     // The grade the frames presented bring (taken as the renderer would).
@@ -2480,7 +2492,7 @@ void testPreviewSettings(const Ctx &c)
 
     // An edit is the file's, and the picture shows it at once, paused (no
     // new frame comes); the timeline's clip is left alone.
-    settle();
+    settle(c);
     viewport->TakePendingFrame(width, height, rgba, lens); // on screen by now
     exposure->setValue(10); // +1.0 EV
     const MediaItem *item = pool->item(clipE);
@@ -2488,7 +2500,7 @@ void testPreviewSettings(const Ctx &c)
     CHECK(c.timeline->clipAt(0).color == timelineA.color);
     CHECK(row->isVisibleTo(c.w)); // still previewed
     CHECK(showsGrade(pool->item(clipE)->settings->color));
-    settle();
+    settle(c);
     mode->setCurrentIndex(mode->findData(int(StabilizationPanel::Mode::HorizonLock)));
     item = pool->item(clipE);
     CHECK(item->settings->stabilization.mode == orbiscore::StabMode::HorizonLock);
@@ -2496,7 +2508,7 @@ void testPreviewSettings(const Ctx &c)
     CHECK(c.timeline->clipAt(0).stabilization == timelineA.stabilization);
 
     // Undone, still previewed: back to none of its own.
-    settle();
+    settle(c);
     undo->trigger();
     CHECK(pool->item(clipE)->settings &&
           pool->item(clipE)->settings->stabilization.mode != orbiscore::StabMode::HorizonLock);
@@ -2520,11 +2532,11 @@ void testPreviewSettings(const Ctx &c)
     // timeline clip's, showing its grade, and an edit keeps the rest of it.
     emit panel->filesDropped({c.mp4});
     CHECK(waitFor([&] { return pool->contains(c.mp4); }));
-    settle();
+    settle(c);
     ColorGrade graded = timelineA.color;
     graded.contrast = 20.0f;
     c.timeline->setClipColor(c.timeline->clipAt(0).id, graded); // an undo gave it a new id
-    settle();
+    settle(c);
     auto *contrast = find<QSlider>(c.w, "colourContrast");
     emit panel->previewRequested(c.mp4);
     CHECK(waitFor([&] { return row->isVisibleTo(c.w); }));
@@ -2534,7 +2546,7 @@ void testPreviewSettings(const Ctx &c)
     CHECK(c.timeline->clipAt(0).color.contrast == 20.0f);
     key(c, Qt::Key_Escape);
     CHECK(!row->isVisibleTo(c.w));
-    settle();
+    settle(c);
     undo->trigger();
     undo->trigger();
     CHECK(c.timeline->clipAt(0).color == timelineA.color);
@@ -2548,11 +2560,11 @@ void testPreviewSettings(const Ctx &c)
         CHECK(added.sourcePath == clipE);
         CHECK(added.stabilization == pool->item(clipE)->settings->stabilization);
         CHECK(added.color == pool->item(clipE)->settings->color);
-        settle();
+        settle(c);
         undo->trigger();
         CHECK(c.timeline->count() == before);
     }
-    settle();
+    settle(c);
 }
 
 // Direction lock: picking it holds the direction under the playhead, the
@@ -2570,23 +2582,23 @@ void testDirectionLock(const Ctx &c)
     const int b = c.timeline->clipAt(1).id;
     const orbiscore::StabConfig beforeA = c.timeline->clipAt(0).stabilization;
     const orbiscore::StabConfig beforeB = c.timeline->clipAt(1).stabilization;
-    settle();
+    settle(c);
     CHECK(seekTo(c, 1500));
-    settle();
+    settle(c);
     mode->setCurrentIndex(mode->findData(int(StabilizationPanel::Mode::DirectionLock)));
     const orbiscore::StabConfig *s = &c.timeline->clipById(a)->stabilization;
     CHECK(s->mode == orbiscore::StabMode::DirectionLock && s->lockDirection);
     CHECK(std::fabs(s->directionSec - 1.5f) < 0.01f);
     CHECK(waitFor([&] { return where->text().contains(QLatin1String("00:00:01")); }));
 
-    settle();
+    settle(c);
     CHECK(seekTo(c, 3000));
-    settle();
+    settle(c);
     lock->click();
     s = &c.timeline->clipById(a)->stabilization;
     CHECK(std::fabs(s->directionSec - 3.0f) < 0.01f);
 
-    settle();
+    settle(c);
     emit c.timelineWidget->stabilizationCopyRequested(a);
     emit c.timelineWidget->stabilizationPasteRequested(b);
     const ClipItem *cb = c.timeline->clipById(b);
@@ -2606,9 +2618,9 @@ void testDirectionLock(const Ctx &c)
         return;
     QWidget *body = mode->parentWidget();
     // Undo rebuilt the timeline, ids included: the first clip by position.
-    settle();
+    settle(c);
     CHECK(seekTo(c, 2000));
-    settle();
+    settle(c);
     mode->setCurrentIndex(mode->findData(int(StabilizationPanel::Mode::Custom)));
     s = &c.timeline->clipAt(0).stabilization;
     CHECK(s->mode == orbiscore::StabMode::Custom && !s->lockDirection);
@@ -2642,9 +2654,9 @@ void testSplitScreen(const Ctx &c)
     EquirectViewportWindow *v = c.w->viewport();
     const int a = c.timeline->clipAt(0).id;
     const ClipItem before = c.timeline->clipAt(0);
-    settle();
+    settle(c);
     CHECK(seekTo(c, 1000));
-    settle();
+    settle(c);
     CHECK(!paneCombo->isVisibleTo(c.w) && !gap->isVisibleTo(c.w));
     v->SetPose({0.5f, 0.0f, 0.0f, 1.2f}); // pane 1 looks this way
     const int grid = layout->findData(int(pane::Layout::Grid));
@@ -2677,7 +2689,7 @@ void testSplitScreen(const Ctx &c)
     CHECK(std::fabs(v->ViewAspect() - 16.0f / 9.0f) < 0.05f); // a quarter of 16:9 is 16:9
 
     // Pane 3 (bottom left) picked: the view shows it, keys go to it.
-    settle();
+    settle(c);
     emit paneCombo->activated(2);
     CHECK(v->ActivePane() == 2);
     CHECK(std::fabs(v->Yaw() - (0.5f + pane::fillYawOffset(pane::Layout::Grid, 2))) < 1e-4f);
@@ -2689,20 +2701,20 @@ void testSplitScreen(const Ctx &c)
     CHECK(c.timeline->clipById(a)->paneTrack(2).count() == 1);
 
     // Fill panes: a key in every pane at the playhead.
-    settle();
+    settle(c);
     fill->click();
     clip = c.timeline->clipById(a);
     for (int i = 0; i < 4; ++i)
         CHECK(clip->paneTrack(i).keyTimes().contains(clip->sourceAtLocalMs(2000)));
 
     // The divider.
-    settle();
+    settle(c);
     gap->setValue(1.0);
     CHECK(std::fabs(c.timeline->clipById(a)->split.gap - 0.01f) < 1e-6f);
 
     // Side by side: the panes are named by where they are; pane 3 isn't
     // there, so the view steers pane 1.
-    settle();
+    settle(c);
     const int side = layout->findData(int(pane::Layout::SideBySide));
     layout->setCurrentIndex(side);
     emit layout->activated(side);
@@ -2711,7 +2723,7 @@ void testSplitScreen(const Ctx &c)
     CHECK(v->EffectiveActivePane() == 0);
 
     // Undo back to before the split (undo rebuilds the clips: new ids).
-    settle();
+    settle(c);
     const auto unsplit = [&] {
         const ClipItem &first = c.timeline->clipAt(0);
         return first.split == before.split && first.panes[0].isEmpty() &&
@@ -2723,7 +2735,7 @@ void testSplitScreen(const Ctx &c)
     CHECK(c.timeline->clipAt(0).reframe.keyTimes() == before.reframe.keyTimes());
     c.w->viewport()->SetActivePane(0);
     emit paneCombo->activated(0);
-    settle();
+    settle(c);
 }
 
 // On a split clip, copy and paste act on the picked pane's camera: a
@@ -2741,9 +2753,9 @@ void testSplitPaneKeyCopyPaste(const Ctx &c)
         sidebar->setCurrentIndex(SettingsSidebar::VideoTab);
     const int a = c.timeline->clipAt(0).id;
     const ClipItem before = c.timeline->clipAt(0);
-    settle();
+    settle(c);
     CHECK(seekTo(c, 500));
-    settle();
+    settle(c);
     pane::Split split;
     split.layout = pane::Layout::SideBySide;
     c.timeline->setClipSplit(a, split);
@@ -2756,7 +2768,7 @@ void testSplitPaneKeyCopyPaste(const Ctx &c)
     c.timeline->upsertClipReframeKey(a, first, {0.6f, 0.0f, 0.0f, 1.2}, 1);
     c.timeline->upsertClipReframeKey(a, second, {-0.4f, 0.2f, 0.0f, 0.9}, 1);
     c.timeline->setClipReframeEase(a, first, keytrack::Ease::Out, 1);
-    settle();
+    settle(c);
     emit paneCombo->activated(1);
     CHECK(c.w->viewport()->ActivePane() == 1);
     const QList<qint64> ownKeys = c.timeline->clipById(a)->reframe.keyTimes();
@@ -2764,7 +2776,7 @@ void testSplitPaneKeyCopyPaste(const Ctx &c)
     emit c.timelineWidget->keysCopyRequested(a, QVector<qint64>{first, second});
     CHECK(paste->isEnabled() && paste->text() == "Paste keyframes (2)");
     CHECK(seekTo(c, 2500));
-    settle();
+    settle(c);
     paste->click();
     clip = c.timeline->clipById(a);
     const qint64 at = clip->sourceAtLocalMs(2500);
@@ -2787,7 +2799,7 @@ void testSplitPaneKeyCopyPaste(const Ctx &c)
     CHECK(clip->reframe.keyTimes() == ownKeys);
 
     // Back to before the split.
-    settle();
+    settle(c);
     const auto unsplit = [&] {
         const ClipItem &now = c.timeline->clipAt(0);
         return now.split == before.split && now.panes[0].isEmpty();
@@ -2798,7 +2810,7 @@ void testSplitPaneKeyCopyPaste(const Ctx &c)
     c.w->viewport()->SetActivePane(0);
     emit paneCombo->activated(0);
     key(c, Qt::Key_Escape);
-    settle();
+    settle(c);
 }
 
 // Effects: the Effects tab's Add puts a vignette on the clip at the
@@ -2817,9 +2829,9 @@ void testEffects(const Ctx &c)
     CHECK(find<QWidget>(c.w, "effectsPanel") && find<QWidget>(c.w, "clipEffectsPanel"));
     if (!undo || !amount || !on || !remove || !none || !sidebar || c.timeline->count() < 2)
         return;
-    settle();
+    settle(c);
     CHECK(seekTo(c, 1000));
-    settle();
+    settle(c);
     const int a = c.timeline->clipAt(0).id;
     CHECK(c.timeline->clipById(a)->effects.isEmpty() && none->isVisibleTo(c.w));
     // The library's first tile is the sharpen's (they're in the order they
@@ -2839,30 +2851,30 @@ void testEffects(const Ctx &c)
     CHECK(!none->isVisibleTo(c.w) && amount->isVisibleTo(c.w) && amount->value() == -30);
     CHECK(c.w->viewport()->CurrentColorGrade().effects == clip->effects.render());
 
-    settle();
+    settle(c);
     amount->setValue(-70);
     CHECK(c.timeline->clipById(a)->effects.vignette->amount == -70.0f);
-    settle();
+    settle(c);
     on->setChecked(false);
     CHECK(!c.timeline->clipById(a)->effects.vignette->on && !amount->isEnabled());
     CHECK(!c.w->viewport()->CurrentColorGrade().hasEffects());
-    settle();
+    settle(c);
     on->setChecked(true);
     CHECK(c.w->viewport()->CurrentColorGrade().hasEffects());
 
     // Dropped on the second clip: there too, that clip selected.
-    settle();
+    settle(c);
     const int b = c.timeline->clipAt(1).id;
     emit c.timelineWidget->effectDropped(b, QString::fromLatin1(fx::kVignette));
     CHECK(c.timeline->clipById(b)->effects.vignette.has_value());
     CHECK(amount->value() == -30); // the section shows b's
-    settle();
+    settle(c);
     remove->click();
     CHECK(c.timeline->clipById(b)->effects.isEmpty() && none->isVisibleTo(c.w));
     CHECK(c.timeline->clipById(a)->effects.vignette.has_value());
 
     // Grain beside the vignette: its own rows, edited on their own.
-    settle();
+    settle(c);
     emit c.timelineWidget->effectDropped(a, QString::fromLatin1(fx::kGrain));
     auto *grainAmount = find<QSlider>(c.w, "grainAmount");
     auto *grainColour = find<QSlider>(c.w, "grainColour");
@@ -2874,19 +2886,19 @@ void testEffects(const Ctx &c)
     CHECK(clip->effects.grain && *clip->effects.grain == fx::Grain{} && clip->effects.vignette);
     CHECK(grainAmount->isVisibleTo(c.w) && grainAmount->value() == 25 &&
           amount->isVisibleTo(c.w) && amount->value() == -70);
-    settle();
+    settle(c);
     grainColour->setValue(40);
     CHECK(c.timeline->clipById(a)->effects.grain->colour == 40.0f &&
           c.timeline->clipById(a)->effects.vignette->amount == -70.0f);
     CHECK(c.w->viewport()->CurrentColorGrade().effects == c.timeline->clipById(a)->effects.render());
-    settle();
+    settle(c);
     grainRemove->click();
     CHECK(!c.timeline->clipById(a)->effects.grain && c.timeline->clipById(a)->effects.vignette &&
           !grainAmount->isVisibleTo(c.w));
 
     // Sharpen: its rows above the vignette's (it runs first), its defaults,
     // edited on their own, off and on.
-    settle();
+    settle(c);
     emit c.timelineWidget->effectDropped(a, QString::fromLatin1(fx::kSharpen));
     auto *sharpenAmount = find<QSlider>(c.w, "sharpenAmount");
     auto *sharpenRadius = find<QSlider>(c.w, "sharpenRadius");
@@ -2903,23 +2915,23 @@ void testEffects(const Ctx &c)
           sharpenRadius->value() == 100 && sharpenThreshold->value() == 2 &&
           sharpenAmount->maximum() == 200 && sharpenThreshold->maximum() == 20);
     CHECK(sharpenAmount->mapTo(c.w, QPoint()).y() < amount->mapTo(c.w, QPoint()).y());
-    settle();
+    settle(c);
     sharpenRadius->setValue(180);
     CHECK(c.timeline->clipById(a)->effects.sharpen->radius == 180.0f &&
           c.timeline->clipById(a)->effects.vignette->amount == -70.0f);
     CHECK(c.w->viewport()->CurrentColorGrade().effects == c.timeline->clipById(a)->effects.render());
     CHECK(c.w->viewport()->CurrentColorGrade().effects.sharpens());
-    settle();
+    settle(c);
     sharpenOn->setChecked(false);
     CHECK(!c.timeline->clipById(a)->effects.sharpen->on && !sharpenRadius->isEnabled() &&
           !c.w->viewport()->CurrentColorGrade().effects.sharpens());
-    settle();
+    settle(c);
     sharpenRemove->click();
     CHECK(!c.timeline->clipById(a)->effects.sharpen && c.timeline->clipById(a)->effects.vignette &&
           !sharpenAmount->isVisibleTo(c.w));
 
     // Undo back to none (undo rebuilds the clips: new ids).
-    settle();
+    settle(c);
     const auto clean = [&] {
         return c.timeline->clipAt(0).effects.isEmpty() && c.timeline->clipAt(1).effects.isEmpty();
     };
@@ -2927,7 +2939,7 @@ void testEffects(const Ctx &c)
         undo->trigger();
     CHECK(clean());
     emit c.timelineWidget->clipSelected(0);
-    settle();
+    settle(c);
 }
 
 // Colour looks: the Effects tab's Black & White on the clip at the playhead,
@@ -2952,9 +2964,9 @@ void testLooks(const Ctx &c)
           looks->item(2)->text() == QStringLiteral("Teal & orange") &&
           looks->item(3)->text() == QStringLiteral("Faded film") &&
           looks->item(4)->text() == QStringLiteral("Custom LUT"));
-    settle();
+    settle(c);
     CHECK(seekTo(c, 1000));
-    settle();
+    settle(c);
     const int a = c.timeline->clipAt(0).id;
     const int b = c.timeline->clipAt(1).id;
     CHECK(!choice->isVisibleTo(c.w));
@@ -2966,7 +2978,7 @@ void testLooks(const Ctx &c)
           strength->value() == 100 && !problem->isVisibleTo(c.w));
     color::Grade g = c.w->viewport()->CurrentColorGrade();
     CHECK(g.hasLook() && g.look == color::look::presetLut(color::look::kBlackWhite));
-    settle();
+    settle(c);
     strength->setValue(40);
     CHECK(c.timeline->clipById(a)->effects.look->strength == 40.0f);
     CHECK(std::abs(c.w->viewport()->CurrentColorGrade().lookMix - 0.4f) < 1e-6f);
@@ -2983,7 +2995,7 @@ void testLooks(const Ctx &c)
         CHECK(f.open(QIODevice::WriteOnly));
         f.write(cube.data(), qint64(cube.size()));
     }
-    settle();
+    settle(c);
     whenDialog([&](QWidget *w) {
         auto *files = qobject_cast<QFileDialog *>(w);
         CHECK(files);
@@ -3005,15 +3017,15 @@ void testLooks(const Ctx &c)
     if (auto *lut = find<QComboBox>(c.w, "colourLut"))
         CHECK(lut->findText(QStringLiteral("Warm look")) < 0);
     // Cancelling Custom LUT changes nothing.
-    settle();
+    settle(c);
     whenDialog([](QWidget *w) { static_cast<QDialog *>(w)->reject(); });
     emit c.timelineWidget->effectDropped(a, QString::fromLatin1(EffectsPanel::kCustomLook));
     CHECK(c.timeline->clipById(a)->effects.look->preset == "bw");
 
     // The look list on clip a offers b's file; picking it gives a that look.
-    settle();
+    settle(c);
     emit c.timelineWidget->clipSelected(a);
-    settle();
+    settle(c);
     const int warm = choice->findText(QStringLiteral("Warm look"));
     CHECK(warm >= 0 && choice->currentText() == QStringLiteral("Black & White"));
     choice->setCurrentIndex(warm);
@@ -3022,25 +3034,25 @@ void testLooks(const Ctx &c)
           c.timeline->clipById(a)->effects.look->strength == 40.0f);
 
     // Black & White dropped on b replaces its file, at full strength.
-    settle();
+    settle(c);
     emit c.timelineWidget->effectDropped(b, EffectsPanel::lookTile(QStringLiteral("bw")));
     clip = c.timeline->clipById(b);
     CHECK(clip->effects.look && clip->effects.look->preset == "bw" && clip->effects.look->lut.empty());
 
     // A look file that's gone: said in the section, nothing applied.
-    settle();
+    settle(c);
     fx::ClipEffects gone = c.timeline->clipById(b)->effects;
     gone.look->preset.clear();
     gone.look->lut = QDir(c.dir).filePath(QStringLiteral("nowhere.cube")).toStdString();
     c.timeline->setClipEffects(b, gone);
     CHECK(problem->isVisibleTo(c.w) && problem->text().contains(QStringLiteral("isn't applied")));
     CHECK(!c.timeline->clipById(b)->renderGrade().hasLook());
-    settle();
+    settle(c);
     remove->click();
     CHECK(!c.timeline->clipById(b)->effects.look && !choice->isVisibleTo(c.w) &&
           !problem->isVisibleTo(c.w));
 
-    settle();
+    settle(c);
     const auto clean = [&] {
         return c.timeline->clipAt(0).effects.isEmpty() && c.timeline->clipAt(1).effects.isEmpty();
     };
@@ -3048,7 +3060,7 @@ void testLooks(const Ctx &c)
         undo->trigger();
     CHECK(clean());
     emit c.timelineWidget->clipSelected(0);
-    settle();
+    settle(c);
 }
 
 // Duplicate (the clip menu): the copy lands after the clip and is selected,
@@ -3059,7 +3071,7 @@ void testDuplicateClip(const Ctx &c)
     QAction *undo = action(c, "undoAction");
     if (!exposure || !undo)
         return;
-    settle();
+    settle(c);
     const int before = c.timeline->count();
     const int a = c.timeline->clipAt(0).id;
     emit c.timelineWidget->clipDuplicateRequested(a);
@@ -3069,7 +3081,7 @@ void testDuplicateClip(const Ctx &c)
     const int copy = c.timeline->clipAt(1).id;
     CHECK(copy != a && c.timeline->clipAt(1).sourcePath == c.timeline->clipAt(0).sourcePath);
     CHECK(c.timeline->totalDurationMs() == (before + 1) * kClipMs);
-    settle();
+    settle(c);
     exposure->setValue(-10); // the selected clip: the copy
     CHECK(std::abs(c.timeline->clipById(copy)->color.exposureEv + 1.0f) < 1e-4f);
     CHECK(c.timeline->clipById(a)->color.exposureEv == 0.0f);
@@ -3100,7 +3112,7 @@ void testMediaPool(const Ctx &c)
 
     CHECK(seekTo(c, 1000));
     const int tracks = c.timeline->trackCount();
-    settle();
+    settle(c);
     emit panel->addToTimelineRequested({c.wav});
     const int audioTrack = trackIdWhere(c, [&](const Track &t) {
         return t.group() == Track::Group::Audio && !t.clips.isEmpty();
@@ -3194,7 +3206,7 @@ void testDeleteKeyFollowsFocus(const Ctx &c)
     CHECK(waitFor([&] { return pool->contains(trashFile) && pool->contains(wipeFile); }));
     if (clips > 0)
         emit c.timelineWidget->clipSelected(c.timeline->clipAt(0).id);
-    settle();
+    settle(c);
     focusOn(list, MediaPoolPanel::ViewMode::List, trashFile);
     QString trashTitle;
     answerMessageBox(QStringLiteral("Move to trash"), {}, nullptr, nullptr, &trashTitle);
@@ -3217,10 +3229,10 @@ void testDeleteKeyFollowsFocus(const Ctx &c)
     c.timelineWidget->clearKeySelection();
     emit c.timelineWidget->trackClipSelected(-1);
     emit c.timelineWidget->clipSelected(used);
-    settle();
+    settle(c);
     focusOn(list, MediaPoolPanel::ViewMode::List, files[3]);
     CHECK(pressWatched(Qt::Key_Delete));
-    settle();
+    settle(c);
     CHECK(pool->contains(files[3]));
     CHECK(c.timeline->clipById(used) != nullptr);
 
@@ -3304,7 +3316,7 @@ void testAudioTrack(const Ctx &c)
     QAction *undo = action(c, "undoAction");
     if (!undo)
         return;
-    settle();
+    settle(c);
     const int tracks = c.timeline->trackCount();
     trigger(c, "addAudioTrackAction");
     CHECK(c.timeline->trackCount() == tracks + 1);
@@ -3320,11 +3332,11 @@ void testAudioTrack(const Ctx &c)
     const int clipId = t->clips.first().id;
     emit c.timelineWidget->trackClipSelected(clipId);
     CHECK(seekTo(c, 2000));
-    settle();
+    settle(c);
     key(c, Qt::Key_S); // splits the selected audio clip, selects the right half
     t = track(c, id);
     CHECK(t && t->clips.size() == 2);
-    settle();
+    settle(c);
     key(c, Qt::Key_Delete);
     t = track(c, id);
     CHECK(t && t->clips.size() == 1 && t->clips.first().id == clipId);
@@ -3470,7 +3482,7 @@ void testFlatMainClip(const Ctx &c)
     CHECK(stab && stab->isApplicable() && fit && !fit->isVisibleTo(c.w));
     CHECK(stitching && stitching->isApplicable());
     c.timeline->removeClip(id);
-    settle();
+    settle(c);
 }
 
 // The Media tab's preview: a file plays in the viewport in the timeline's
@@ -3495,7 +3507,7 @@ void testMediaPreview(const Ctx &c)
     MediaPool *pool = c.project->mediaPool();
     CHECK(waitFor([&] { return pool->contains(clipC); }));
     CHECK(seekTo(c, 1500));
-    settle();
+    settle(c);
     const int clips = c.timeline->count();
     const auto shows = [&](qint64 ms, qint64 durationMs, double fps) {
         return time->text() == PlayerBar::formatTime(ms, fps) + QStringLiteral(" / ") +
@@ -3617,34 +3629,34 @@ void testMediaPreview(const Ctx &c)
         key(c, Qt::Key_Home);
         key(c, Qt::Key_Down, Qt::ControlModifier); // back to it
         CHECK(waitFor([&] { return shows(mark, kClipMs, kFps); }));
-        settle();
+        settle(c);
         key(c, Qt::Key_M, Qt::ShiftModifier);
         CHECK(fileMarks().isEmpty() && row->isVisibleTo(c.w));
-        settle();
+        settle(c);
         undo->trigger();
         CHECK(fileMarks() == QList<qint64>{mark});
         CHECK(row->isVisibleTo(c.w) && label->text().contains(QFileInfo(clipC).fileName()));
         CHECK(waitFor([&] { return shows(mark, kClipMs, kFps); }));
-        settle();
+        settle(c);
         emit panel->addToTimelineRequested({clipC});
         CHECK(c.timeline->count() == clips + 1);
         if (c.timeline->count() == clips + 1) {
             CHECK(c.timeline->clipAt(clips).marks == QList<qint64>{mark});
-            settle();
+            settle(c);
             pool->removeMark(clipC, mark);
             CHECK(fileMarks().isEmpty() && c.timeline->clipAt(clips).marks == QList<qint64>{mark});
-            settle();
+            settle(c);
             undo->trigger(); // the mark
             undo->trigger(); // the clip
         }
-        settle();
+        settle(c);
         undo->trigger(); // the file's mark
         CHECK(fileMarks().isEmpty());
-        settle();
+        settle(c);
     }
     CHECK(c.timeline->count() == clips);
     pool->remove({clipC});
-    settle();
+    settle(c);
 }
 
 // The Transitions tab's "Add at the nearest cut": a crossfade at the cut
@@ -3657,7 +3669,7 @@ void testTransition(const Ctx &c)
     CHECK(find<QWidget>(c.w, "transitionsPanel") && c.timeline->count() == 2);
     if (!undo || c.timeline->count() != 2)
         return;
-    settle();
+    settle(c);
     CHECK(seekTo(c, kClipMs - 300));
     trigger(c, "transitionAddAction");
     const int left = c.timeline->clipAt(0).id;
@@ -3671,11 +3683,11 @@ void testTransition(const Ctx &c)
     // Untrimmed clips: no footage past the cut, so it doesn't play.
     CHECK(note && note->isVisibleTo(c.w) && note->text().startsWith(QStringLiteral("Doesn't play")));
     // With room past the trims, it plays in full.
-    settle();
+    settle(c);
     c.timeline->setClipTrimOut(left, kClipMs - 1000);
     c.timeline->setClipTrimIn(c.timeline->clipAt(1).id, 1000);
     CHECK(note && !note->isVisibleTo(c.w));
-    settle();
+    settle(c);
     if (duration)
         duration->setValue(1.5);
     t = c.timeline->transitionAfter(left);
@@ -3687,7 +3699,7 @@ void testTransition(const Ctx &c)
     CHECK(t && t->type == Transition::Type::DipToBlack && t->durationMs == 1500);
     CHECK(c.timeline->transitions().size() == 1);
 
-    settle();
+    settle(c);
     key(c, Qt::Key_Delete); // the selected transition, not a clip or key
     CHECK(c.timeline->transitions().isEmpty() && c.timeline->count() == 2);
     CHECK(duration && !duration->isEnabled());
@@ -3702,11 +3714,11 @@ void testTransition(const Ctx &c)
     key(c, Qt::Key_Escape);
 
     // Back as it was: no transition, the clips untrimmed.
-    settle();
+    settle(c);
     c.timeline->removeTransition(leftNow);
     c.timeline->clearClipTrim(c.timeline->clipAt(0).id);
     c.timeline->clearClipTrim(c.timeline->clipAt(1).id);
-    settle();
+    settle(c);
 }
 
 // The Overlays tab's "Add to timeline": a title at the playhead, selected, the
@@ -3758,7 +3770,7 @@ void testTitle(const Ctx &c)
     auto *left = find<QPushButton>(c.w, "titleAlignLeft");
     QAction *undo = action(c, "undoAction");
     if (clip && left && undo) {
-        settle();
+        settle(c);
         const float x0 = clip->look.centerX;
         left->click();
         clip = c.timeline->trackClipById(clipId);
@@ -3777,7 +3789,7 @@ void testTitle(const Ctx &c)
     auto *motionIn = find<QComboBox>(c.w, "titleMotionIn");
     if (clip && motionIn && undo) {
         emit c.w->viewport()->insetPressed(clipId); // the undo let go of the selection
-        settle();
+        settle(c);
         motionIn->setCurrentIndex(1); // slide in from the left
         clip = c.timeline->trackClipById(clipId);
         CHECK(clip && clip->motion.in.kind == inset::Motion::Kind::Slide &&
@@ -3796,7 +3808,7 @@ void testTitle(const Ctx &c)
     auto *overlayX = find<QDoubleSpinBox>(c.w, "overlayDuration");
     CHECK(overlayX && !overlayX->isEnabled());
     c.timeline->removeTrackClip(clipId);
-    settle();
+    settle(c);
 }
 
 // The Overlays tab's ready-made titles: a tile per preset, dragged out as its
@@ -3849,7 +3861,7 @@ void testTitlePresets(const Ctx &c)
             sources->setOpen(true);
             sources->setCurrentIndex(1); // Media, Titles, Transitions
         }
-        settle();
+        settle(c);
         CHECK(list->isVisible());
         const int sliding = int(titlepresets::find(QStringLiteral("lower-third-slide")) -
                                 presets.data());
@@ -3937,7 +3949,7 @@ void testTitlePresets(const Ctx &c)
     CHECK(clip && clip->title->text == QStringLiteral("Title"));
     if (clip)
         c.timeline->removeTrackClip(clip->id);
-    settle();
+    settle(c);
 }
 
 // The Overlays tab's gauges: a tile per preset, dragged out as its id;
@@ -3971,7 +3983,7 @@ void testGaugePresets(const Ctx &c)
     if (!bar)
         return;
     emit c.timelineWidget->titleDropped(0, 900, bar->id);
-    settle();
+    settle(c);
     const QList<const TrackClip *> added = gauges();
     const TrackClip *clip = added.size() == 1 ? added.front() : nullptr;
     CHECK(clip && clip->startMs == 900 && clip->look == bar->look.clamped());
@@ -3996,7 +4008,7 @@ void testGaugePresets(const Ctx &c)
     const auto pick = [&](gauge::Kind k) {
         kind->setCurrentIndex(int(k));
         emit kind->activated(int(k));
-        settle();
+        settle(c);
         return c.timeline->trackClipById(clip->id)->gauge;
     };
     if (kind && maxBox && reads && clip) {
@@ -4025,7 +4037,7 @@ void testGaugePresets(const Ctx &c)
             CHECK(c.timeline->trackClipById(clip->id)->gauge->aheadS == 120.0);
             view->setCurrentIndex(int(gauge::RouteView::Trip));
             emit view->activated(int(gauge::RouteView::Trip));
-            settle();
+            settle(c);
             CHECK(c.timeline->trackClipById(clip->id)->gauge->routeView ==
                   gauge::RouteView::Trip);
             CHECK(ahead->isHidden());
@@ -4040,7 +4052,7 @@ void testGaugePresets(const Ctx &c)
     }
     // A title: Text and Look back.
     emit c.timelineWidget->titleDropped(0, 900 + title::kDefaultSpanMs, QStringLiteral("plain"));
-    settle();
+    settle(c);
     CHECK(gaugePanel && textPanel && gaugePanel->isHidden() && !textPanel->isHidden());
     for (const TrackClip *g : gauges())
         c.timeline->removeTrackClip(g->id);
@@ -4050,7 +4062,7 @@ void testGaugePresets(const Ctx &c)
                 c.timeline->removeTrackClip(tc.id);
                 break;
             }
-    settle();
+    settle(c);
 }
 
 // A second overlay track: the selected overlay's Bring forward puts its
@@ -4064,7 +4076,7 @@ void testOverlayLayers(const Ctx &c)
                 ids << c.timeline->trackAt(i).id;
         return ids;
     };
-    settle();
+    settle(c);
     trigger(c, "addOverlayTrackAction");
     const QList<int> before = overlayTracks();
     CHECK(before.size() == 2);
@@ -4087,7 +4099,7 @@ void testOverlayLayers(const Ctx &c)
     // A folded overlay track stays folded through an undo, which rebuilds
     // the tracks.
     c.timelineWidget->setSoundCollapsed(before.first(), true);
-    settle();
+    settle(c);
     backward->click();
     CHECK(overlayTracks() == before);
     QAction *undo = action(c, "undoAction");
@@ -4140,7 +4152,7 @@ void testTrackSubjectMode(const Ctx &c)
 // The Media menu's entries that ask for files, and File ▸ Open project….
 void testMenuFileDialogs(const Ctx &c)
 {
-    settle();
+    settle(c);
     CHECK(seekTo(c, 1500));
     const int tracks = c.timeline->trackCount();
     answerFileDialog(c.wav);
@@ -4152,7 +4164,7 @@ void testMenuFileDialogs(const Ctx &c)
     });
     CHECK(audioTrack != 0);
 
-    settle();
+    settle(c);
     answerFileDialog(c.mp4);
     trigger(c, "addVideoAction");
     CHECK(trackIdWhere(c, [&c](const Track &t) {
@@ -4197,7 +4209,7 @@ void testViewMenu(const Ctx &c)
     for (QAction *a : sizes)
         if (!a->isChecked()) {
             const int before = c.project->previewStitch().width;
-            settle();
+            settle(c);
             a->trigger();
             CHECK(a->isChecked());
             CHECK(c.project->previewStitch().width != before);
@@ -4804,7 +4816,7 @@ void testPasteGradeFromElsewhere(const Ctx &c)
     CHECK(seekTo(c, 500));
     copy->click();
     CHECK(seekTo(c, c.timeline->clipToTimeline(1, 0) + 500));
-    settle();
+    settle(c);
     paste->click();
     const QString pasted = c.timeline->clipAt(1).color.lut;
     CHECK(pasted == QDir(c.dir).filePath(QStringLiteral("Ride/luts/Look.cube")));
@@ -4814,7 +4826,7 @@ void testPasteGradeFromElsewhere(const Ctx &c)
         none.lut.clear();
         c.timeline->setClipColor(c.timeline->clipAt(i).id, none);
     }
-    settle();
+    settle(c);
 }
 
 // Load LUT... takes a camera maker's zip as downloaded: with several .cube
@@ -4842,7 +4854,7 @@ void testLoadLutFromZip(const Ctx &c)
         f.write(zip.data(), qint64(zip.size()));
     }
     CHECK(seekTo(c, 500));
-    settle();
+    settle(c);
     QStringList offered;
     QString first;
     whenDialog([&](QWidget *w) {
@@ -4878,7 +4890,7 @@ void testLoadLutFromZip(const Ctx &c)
     CHECK(lut->currentText() == QStringLiteral("Cam_to_Rec709_s33"));
     undo->trigger();
     CHECK(c.timeline->clipAt(0).color.lut.isEmpty());
-    settle();
+    settle(c);
 }
 
 // KDE's "single-click to open files and folders", as Qt's item views see it.
@@ -5316,7 +5328,7 @@ void testNewProjectResets(const Ctx &c)
         return;
     c.w->openProject(c.orp);
     CHECK(c.timeline->count() > 0);
-    settle();
+    settle(c);
     CHECK(seekTo(c, 500));
     const int clipId = c.timeline->clipAt(0).id;
     c.timeline->setClipStabilization(
@@ -5345,7 +5357,7 @@ void testNaturalReachesViewport(const Ctx &c)
 {
     c.w->openProject(c.orp);
     CHECK(c.timeline->count() > 0);
-    settle();
+    settle(c);
     CHECK(seekTo(c, 500));
     auto *natural = find<QSlider>(c.w, "reframeNatural");
     if (!natural)
