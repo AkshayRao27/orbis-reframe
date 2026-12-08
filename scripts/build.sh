@@ -1,47 +1,10 @@
 #!/usr/bin/env bash
-# Build (and optionally run/clean) orbis-reframe. Keep in sync with
-# CMakeLists.txt and docs/dev-environment.md whenever the build changes
-# (new build types, targets, generator flags, etc).
-#
-# orbis-reframe / stitch gate on FFmpeg (+ Vulkan) only; CMake
-# prints a STATUS line and skips them if the FFmpeg dev packages are absent.
-# libavfilter-dev is among them (atempo time-stretch for clip speed).
-# OpenCV (libopencv-dev) -> orbiscore_seam_flow (the CPU stitch's seam flow),
-# orbiscore_optical (the sync fine-tune) + tools/residual_stab, optional; the
-# app builds without it. Its objdetect module ->
-# lens calibration (src/calib/, "Calibrate lenses" in the Stitching panel,
-# tools/lens_calib). Subject tracking (src/track/ -> "Track subject" in the
-# Reframe panel, tools/track_subject) also needs the contrib tracking + dnn
-# modules (libopencv-contrib-dev); without them the button is hidden.
-# ncnn -> the privacy blur's plate scan ("Scan clip" in the Privacy panel,
-# src/privacy/PlateScanner, tools/plate_scan; ncnn isn't in Debian):
-# scripts/fetch_ncnn.sh unpacks the pinned release into third_party/ncnn/,
-# found automatically, or NCNN_ROOT=<unpacked ncnn release> scripts/build.sh.
-# Optional: without it the app applies existing scans but can't make one.
-# Shaders are compiled into the binary; models are found next to it once
-# installed (cmake --install) or in the source tree here. Release
-# packages (tarball + .deb) come from scripts/package.sh, not this script.
-# tools/audio_filter_bench (audio noise-filter harness) needs only FFmpeg; its
-# run_all.sh optionally uses the prebuilt DeepFilterNet CLI (not built here).
-# ONNX Runtime (libonnxruntime-dev, headers only at build time; the library is
-# dlopen()ed) -> the "Voice only" / "Voice + ambience" noise modes, optional.
-# An unpacked copy instead: ONNXRUNTIME_ROOT=<dir>/usr scripts/build.sh.
-# Audio playback is always built: miniaudio is in the repository
-# (external/miniaudio) and loads libpulse / ALSA / JACK at run time, so it
-# needs no dev package.
-#
-# Clips are read through `camera` (src/camera/: the common clip description,
-# a reader per camera family). Stitching is stitch::NativeStitchSource: the
-# clip's description -> the lib/orbis-core/ cleanroom core (orbiscore + orbiscore_media, the
-# latter carrying the Vulkan-video decoder) + render_gpu_stitch (the Vulkan
-# compute stitch: src/render/VulkanFisheyeStitcher +
-# shaders/fisheye_stitch{,_nv12}.comp). The all-GPU path (Vulkan video decode +
-# compute stitch) runs real-time; ORBIS_NO_GPU_DECODE=1 forces CPU decode,
-# ORBIS_NO_GPU_STITCH=1 forces the CPU stitch, ORBIS_FLAT_VIA_EQUIRECT=1 sends
-# flat export back through an equirect, ORBIS_PLAYBACK_EQUIRECT=1 keeps the
-# viewport on the stitched equirect instead of the lenses. `stitch_source_smoke` exercises
-# the source directly; `playback_bench` times it per capture mode and
-# `view_compare` checks the fused fisheye -> view pass against it.
+# Configure, build and test (ctest) orbis-reframe; -r starts it after.
+# What it needs -- the dependencies, which are optional and what each turns
+# on, NCNN_ROOT / ONNXRUNTIME_ROOT -- and the environment switches are in
+# docs/dev-environment.md; release packages come from scripts/package.sh.
+# Keep this script and that file's "Build & run" in step with CMakeLists.txt
+# when the build changes.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
