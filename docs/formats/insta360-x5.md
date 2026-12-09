@@ -654,8 +654,8 @@ Our `ParseMakerNotes()` reads the first four length-delimited fields
 | **62** | **`is_raw_gyro`** | **true** | **type 3 holds raw integer IMU counts** (§6.1) 📖 |
 | 64 | `pts_type` | **2 = `VideoPtsEexposureFile`** | the video PTS derive from the exposure record, which confirms §7.1 📖 |
 | **65** | **`gyro_cfg_info`** | **{acc_range: 32, gyro_range: 2000}** | **±32 g, ±2000 °/s**: the scale for raw counts (§6.1) 📖 |
-| **68** | — | **5** (0 on bare lenses) | **the camera's lens-guard setting**: 0 bare, 5 a guard fitted (§5.4) ✅ |
-| 104 | — | 2 (3 on bare lenses) | changes with field 68 on every sample; meaning unknown ❓ |
+| **68** | `offset_states` | **5** (0 on bare lenses) | **the camera's lens-guard setting**: 0 bare, 5 a guard fitted (§5.4) ✅. Values per telemetry-parser's `OffsetState`: 0 `Common`, 4 `ProtectA`, 5 `ProtectS`, 6 `ProtectAuto`, others dive cases and ND filters 📖; the X5 writes 5 with either guard |
+| 104 | `guard_detected_type` | 2 (3 on bare lenses) | changes with field 68 on every sample; per telemetry-parser's `GuardDetectedType` the camera's guard detection: 1 `A`, 2 `S`, 3 `Off`, 4 `AS`, 5-8 ND filters 📖 |
 | 93 | — | 42776 | duration, ms |
 | 98 | — | {2468081984, 2510815317, 1757003465870, 1757003508603, 1282, 0, 20} | **first/last frame device µs, first/last frame Unix ms, frame count** (= ffprobe `nb_frames`). Absent in the rewritten `-trim` clips ✅ |
 | 111 / 112 | — | 56-token calibration | full MEI with 13 distortion terms (§5.3). Probably "offset_v4 / original_offset_v4" |
@@ -905,7 +905,8 @@ user-replaceable. Always read calibration per file; never hardcode it.
   (image radius within 0.3 %, against +2.3 / +3.3 % from our
   guarded render) and our guarded render on the guarded ones. The camera
   recognises Insta360's own guards, so a guard it doesn't recognise can
-  read as bare. Field 104 changes with it (3 bare, 2 guarded). The ONE X2
+  read as bare. Field 104 changes with it (3 bare, 2 guarded: `Off` and
+  `S`, the camera's guard detection, in telemetry-parser's names). The ONE X2
   and the Antigravity A1 don't write field 68. The calibration strings
   (fields 5/17, 53/55, 54/56, 111/112, the "may be adjusted for
   accessories" pairs) are identical either way, and

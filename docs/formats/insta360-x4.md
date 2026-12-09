@@ -178,10 +178,21 @@ same chip powers the X4; the X5 adds two imaging chips).
   guarded) and field 104 3 on every clip -- bare, with the Standard or
   the Premium lens guard, and with the Thermal Cover -- and the
   calibration strings are the same in all of them. So a guarded X4 clip
-  can't be told from a bare one by its file; whether the camera's own
-  guard setting (if the contributor's camera had one set) would change
-  field 68 isn't known. Measured on the 5.7K 50 clips, with the window
-  centred and the blocks reversed (above), seam stitched bare / with the
+  can't be told from a bare one by its file.
+- 📖 In telemetry-parser's names for these fields (`extra_info.rs`, X5
+  §5.1), field 68 = 6 is `ProtectAuto` among `Common` (0), `ProtectA`
+  (4) and `ProtectS` (5), and field 104 = 3 is `Off` in the camera's
+  guard detection (`A` 1, `S` 2, `AS` 4). ⚠️ So the contributor's camera
+  was presumably set to detect the guard itself, and its detection found
+  none on any clip, guards fitted or not; that would also be why its
+  thumbnail is stitched bare (below). ❓ Whether the X4 lets the guard be
+  set by hand, and whether a clip filmed so writes 4 or 5 in field 68 --
+  a clip report of one would tell, no pictures needed. If it does, the
+  file says which clips are guarded; how much to correct still needs
+  pictures (below).
+- ✅ **X4: what the guards do to the picture.** Measured on the 5.7K 50
+  clips, with the window centred and the blocks reversed (above), seam
+  stitched bare / with the
   X5's `ProtectorA` profile copied in: bare lens 0.167 / 1.073°, Thermal
   Cover 0.186 / 1.475°, Standard guard 0.787 / 1.266°, Premium guard
   0.749 / 0.779°. So the Thermal Cover leaves the picture as bare, and
@@ -205,9 +216,7 @@ same chip powers the X4; the X5 adds two imaging chips).
   fisheye frames, X5 §4.5, the same 8 306 836 bytes), and in them the
   Standard and Premium guards show as a rainbow-coloured ring just inside
   the image circle, which the bare clips don't have: a guard could be
-  recognised from the picture there, as planned for the X5. ❓ Whether the
-  X4's menu has a lens-guard setting, and whether setting it changes
-  field 68 from 6.
+  recognised from the picture there, as planned for the X5.
 - ✅ X4 Air IMU: ~1007 Hz, read with the X5's layouts; at rest the
   accelerometer reads 1.00 g on raw x, so the scaling is right whichever
   layout field 62 picks. Exposure (one sample per frame) and GPS records
@@ -453,7 +462,9 @@ whole folder (`DCIM` and `MISC`), as in "Sample clips wanted"
 1. X4 Air: any clip from a second camera, with something within a metre
    or two near the seam (the seam, above). X4: the same from a second
    camera, to tell whether every X4 writes its blocks reversed.
-2. X4: a clip of a checkerboard chart bare, then with each lens guard.
+2. X4: a clip of a checkerboard chart bare, then with each lens guard;
+   and, if the camera lets the guard be set by hand instead of
+   detected, a clip report of a few seconds filmed with each setting.
 3. X4 Air: 6K 50.
 4. A take just over 30 minutes, both parts (any resolution; 4K fills the
    card least).
@@ -470,7 +481,7 @@ stays experimental until all five hold.
 | Stitch measured | ✅ the seam 0.13-0.20° in every 360 mode, the camera's thumbnail agreeing | ✅ the seam 0.07-0.15°, the camera's thumbnail agreeing |
 | Motion axes | ✅ the X5's map, on the Thermal Cover clip turned about every axis | ✅ the X5's map, on the 8K and 4K clips turned about every axis |
 | Modes | ✅ every 360 mode opens, plays in real time, plays from its `.lrv` proxy and exports | **open**: a recording the camera split into two files doesn't play past the first (one owner's take, *Split recordings*) |
-| Lens guards | **open**: the file doesn't record a guard, and the guards need ~1 % more radius than a bare lens; an X4 guard profile needs a chart clip bare and with each guard (*Trailer*) | **open**: no clip with a lens guard yet |
+| Lens guards | **open**: the file doesn't record a guard (the camera's own detection found none, guards fitted or not), and the guards need ~1 % more radius than a bare lens; an X4 guard profile needs a chart clip bare and with each guard (*Trailer*) | **open**: no clip with a lens guard yet |
 
 The modes without a clip are in *Modes and sample clips* above.
 
@@ -506,5 +517,7 @@ The modes without a clip are in *Modes and sample clips* above.
   (the 13-term lens model of the 56-token string):
   <https://github.com/gyroflow/gyroflow>
 - Gyroflow telemetry-parser, `src/insta360/mod.rs` (trailer layouts, IMU
-  orientation table) and `src/insta360/rig.rs` (track order, file groups):
+  orientation table), `src/insta360/rig.rs` (track order, file groups)
+  and `src/insta360/extra_info.rs` (the names of fields 68 and 104 and
+  their values):
   <https://github.com/AdrianEddy/telemetry-parser>
