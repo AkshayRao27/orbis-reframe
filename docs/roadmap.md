@@ -16,47 +16,8 @@ The rules every change keeps are in [`architecture.md`](architecture.md).
 
 ## Next, in order
 
-1. **Clip report** (*maintainer*): a file a camera's owner makes in the
-   app and attaches to an issue, carrying what we otherwise learn from
-   their clips, so support for a camera can start before any footage
-   changes hands. Built ([the manual](manual/media-information.md#clip-reports)):
-   - **File ▸ Clip report…** for any file, also one the app refuses;
-     **Save clip report…** on a clip's menu in the timeline and the Media
-     tab; a button in the message when a clip won't open or be added; and
-     `orbis-reframe --clip-report FILE… [--measure] [--pictures] [-o
-     report.json]`, answered before Qt starts. The dialog shows the report
-     as sections before it is saved. Nothing is sent anywhere.
-   - One pretty-printed JSON file (`camera::MakeClipReport`, format 1),
-     50-400 KB on our clips: the app's diagnostics; the take's files; each
-     file's container (box tree, streams, codec headers, index statistics);
-     the camera family's own metadata decoded without its schema
-     (`CameraReader::report`: Insta360's trailer records and metadata,
-     DJI's djmd samples, GoPro's GPMF); what the reader made of the clip
-     and every warning it gave while reading (defaults taken, parts left
-     out, a refusal); IMU and GPS statistics; and for a split recording
-     how each part is coded against the first and whether frames and
-     motion data carry on across each join. A file no reader claims gets
-     its container, the bytes after its boxes and its data streams' first
-     packets.
-   - Opt-in: our measurements as numbers -- the seam fit, the lens colour,
-     the sync fine-tune and the IMU axis map measured from the picture
-     (`orbiscore::FitImuAxisMap`: the camera's turn between frames tracked
-     in low-res unstabilized frames, fitted against the integrated gyro
-     for the lag, the nearest signed axis permutation and the gyro's
-     scale) -- and pictures: the camera's preview, both lenses and the
-     stitched sphere at three times, shown before saving and saved beside
-     the report.
-   - Privacy: no folder names, no GPS positions or altitudes (also doubles
-     in unknown fields that look like a position), the serial replaced by
-     its length and a SHA-256 prefix; the report says so at its top.
-   - When the app refuses a split recording's later part, the message
-     names what differs with both values (`orbiscore::CompareLensStreams`).
-   - Left: the axis fit needs a clip with deliberate turns (a ride with
-     the rider in view gives no clear answer); the spectra of
-     `residual_stab --diagnose` stay in the tool; reports from real
-     owners will show what the sections miss.
-
-Everything else planned is under *Planned, not scheduled* below.
+Nothing is scheduled right now. The last item, the clip report, is built;
+it and everything else planned are under *Planned, not scheduled* below.
 
 ## Other cameras -- ongoing
 
@@ -88,11 +49,15 @@ each is in its document in [`formats/`](formats/README.md).
   as the X4 Air's), and the stitch reading a calibration frame that isn't
   square (the X4's 8000×6000 per lens) as the centred square the video
   shows, which leaves every other camera's output as it was; the seam
-  0.13-0.20°; it plays from its `.lrv` proxy in every mode. Left: lens
-  guards -- its files don't record them and carry
-  no profiles, so clips stitch bare; the guards need about 1 % of image
-  radius, less than half the X5's profile, so an X4 guard profile waits for
-  a chart clip with each guard; a second camera
+  0.13-0.20°; it plays from its `.lrv` proxy in every mode; its HDR video
+  opens as 5.7K. Lens guards: its files carry no profiles, so the row has
+  its own, measured on the seam and on a chart clip with each guard (the
+  picture +1.4 % larger with the Standard guard, +1.6 % with the Premium),
+  and a new clip starts with the guard the file names -- set by hand in
+  the camera's menu, or found by the camera's own detection, which often
+  misses one. Left: a second camera, for the guards and the reversed
+  blocks; the chart calibration (*Calibrate lenses*), which doesn't pass
+  on the chart clips we have, for reasons not found yet
   ([`formats/insta360-x4.md`](formats/insta360-x4.md)).
 - **Insta360 X4 Air**: built, experimental, from one owner's log and
   a contributor's three clips (8K, 6K, 4K 50, one camera): its row in the
@@ -107,7 +72,9 @@ each is in its document in [`formats/`](formats/README.md).
   ([`formats/insta360-x4.md`](formats/insta360-x4.md), with the X4).
 - **Insta360 ONE X2**: built, experimental (step 2 of the common camera
   model). Left: the stitch checked against Insta360 Studio's on the same
-  frame, and the IMU axis map confirmed on a clip with deliberate turns.
+  frame, the IMU axis map confirmed on a clip with deliberate turns, and
+  a clip with a lens guard and one without, to see whether the file tells
+  them apart ([`formats/insta360-one-x2.md`](formats/insta360-one-x2.md)).
 - **Insta360 X3**: two files per take like the ONE X2, so its own row in the
   Insta360 reader's table; see what calibration it carries.
 - **Antigravity A1**: built and supported, from a contributor's 8K clips:
@@ -146,6 +113,8 @@ each is in its document in [`formats/`](formats/README.md).
   gyro): DJI's 4 kHz quaternions as an orientation-only track, read from
   the `.OSV` (the `.LRF` keeps a quarter of them), the IMU's axes and the
   timing measured against the picture's own rotation on six clips.
+  Left: the stitch checked against DJI's own; whether the IMU sits turned
+  1-2° about the forward axis (a second drone would settle it).
   The Osmo 360, 360 II and Air follow when their clips can be measured.
 - **GoPro MAX / MAX2**: stitched in the camera into an equi-angular cubemap
   over two streams, so no lens model: the cube is data in the stitch
@@ -183,6 +152,47 @@ each is in its document in [`formats/`](formats/README.md).
 
 ## Planned, not scheduled
 
+- **Clip report, follow-ups**: a file a camera's owner makes in the app
+  and attaches to an issue, carrying what we otherwise learn from their
+  clips, so support for a camera can start before any footage changes
+  hands. Built ([the manual](manual/media-information.md#clip-reports)):
+  - **File ▸ Clip report…** for any file, also one the app refuses;
+    **Save clip report…** on a clip's menu in the timeline and the Media
+    tab; a button in the message when a clip won't open or be added; and
+    `orbis-reframe --clip-report FILE… [--measure] [--pictures] [-o
+    report.json]`, answered before Qt starts. The dialog shows the report
+    as sections before it is saved. Nothing is sent anywhere.
+  - One pretty-printed JSON file (`camera::MakeClipReport`, format 2),
+    50-400 KB on our clips: the app's diagnostics; the take's files; each
+    file's container (box tree, streams, codec headers, index statistics);
+    the camera family's own metadata decoded without its schema
+    (`CameraReader::report`: Insta360's trailer records and metadata,
+    DJI's djmd samples, GoPro's GPMF); what the reader made of the clip
+    and every warning it gave while reading (defaults taken, parts left
+    out, a refusal); IMU and GPS statistics; and for a split recording
+    how each part is coded against the first and whether frames and
+    motion data carry on across each join. A file no reader claims gets
+    its container, the bytes after its boxes and its data streams' first
+    packets.
+  - Opt-in: our measurements as numbers -- the seam fit, the lens colour,
+    the sync fine-tune and the IMU axis map measured from the picture
+    (`orbiscore::FitImuAxisMap`: the camera's turn between frames tracked
+    in low-res unstabilized frames, fitted against the integrated gyro
+    for the lag, the nearest signed axis permutation and the gyro's
+    scale) -- and pictures: the camera's preview, both lenses and the
+    stitched sphere at three times, shown before saving and saved beside
+    the report.
+  - Privacy: no folder names, no GPS positions or altitudes (also doubles
+    in unknown fields that look like a position), the serial replaced by
+    its length and a SHA-256 prefix; the report says so at its top.
+  - When the app refuses a split recording's later part, the message
+    names what differs with both values (`orbiscore::CompareLensStreams`).
+  - Left: the axis fit needs a clip with deliberate turns (a ride with
+    the rider in view gives no clear answer); the spectra of
+    `residual_stab --diagnose` stay in the tool; a camera family with no
+    reader gets only the generic parts, and a family's own part comes
+    with its reader; reports from real owners will show what the sections
+    miss.
 - **Clip mode**: cut clips out of a recording and export each one on its
   own, without the timeline -- for footage that is only stitched,
   reframed and stabilized here and edited further in another program.
@@ -420,10 +430,12 @@ each is in its document in [`formats/`](formats/README.md).
     exchanged since they measured better against Studio); chart
     calibration of the A1 and ONE X2; and references for the cameras other
     than the X5, perhaps the stitched thumbnail each file carries.
-- **Common camera model** -- waiting for clips: the camera-specific code
-  sits behind one description of a clip, so each new camera is a reader, not
-  a set of branches through the pipeline. Its next step needs real clips
-  from the cameras it is for.
+- **Common camera model** -- built: the camera-specific code sits behind
+  one description of a clip, so each new camera is a reader, or a row in
+  its reader's table, not a set of branches through the pipeline. Three
+  readers (Insta360's `.insv`, DJI's `.OSV`, GoPro's `.360`) cover eight
+  models today (*Other cameras*); what is left is cameras, each from its
+  clips.
   - Built, step 1 (a pure refactor on the X5; stitched frames, the
     stabilizer's output and an NVENC export byte-identical before and after
     on the X5 sample clips): `camera::ClipMetadata` behind one cached
@@ -436,9 +448,14 @@ each is in its document in [`formats/`](formats/README.md).
     G-forces (`ReadClipTelemetry`: an `orbiscore::GpsTrack` and an
     `orbiscore::MotionTrack` in the clip's video time) and the preview picture
     (`ReadClipThumbnail`). One reader per camera family, asked in turn
-    (`Insta360Reader`); Insta360's per-model differences are a table
-    (`orbiscore::InsvModel`: IMU axis map, lens-guard profile names,
-    capture-mode names). The stitch, sync, seam, stabilizer, export, plate
+    (`Insta360Reader`, `DjiReader`, `GoproReader`); each family's
+    per-model differences are a table in `lib/orbis-core/`
+    (`orbiscore::InsvModel`, `DjiModel`, `GoproMode`). Insta360's row holds
+    what the file doesn't say and was measured per model: the IMU axes,
+    the mount, the telemetry clock, the capture timing, file and proxy
+    names, the capture-mode names, how the calibration string is read,
+    a lens correction, the lens-guard profiles where the files carry none
+    and what the camera's guard setting means. The stitch, sync, seam, stabilizer, export, plate
     scan, thumbnails, the Media information panel and the media pool's mode
     names read clips only through it; `GyroStabilizer` no longer knows the
     `.insv` timing.
@@ -450,12 +467,13 @@ each is in its document in [`formats/`](formats/README.md).
     project (either file names it, both are saved and checked for missing
     media); its media card shows a preview stitched from the lens pictures
     in the file; the IMU axis map and the sync are measured on its clips.
-  - Step 3, once real clips are available: DJI (built for the Avata 360,
-    `camera::DjiReader`, *Other cameras*) and GoPro readers -- an
-    in-camera cubemap (`Projection`; built for the GoPro MAX as data in the
-    stitch, `StitchGpuParams::eacCube`), an
-    orientation track for cameras that record one, readout time per mode.
-    The orientation track is built, from the Antigravity A1:
+  - Built, step 3: the DJI reader (the Avata 360: a second lens model,
+    lens masks, an orientation-only track) and the GoPro reader (the MAX:
+    an in-camera cubemap as data in the stitch, `Projection` and
+    `StitchGpuParams::eacCube`), both in *Other cameras*; the readout time
+    read from each clip where the file has it (Insta360, DJI), and the
+    GoPro's picture lag per mode in its table. The orientation track was
+    built first, from the Antigravity A1:
     `orbiscore::ImuTrack::orientation`, world up and a fixed horizontal
     direction (the flight controller's north) over time in the IMU's axes.
     The stabilizer levels against its up instead of the accelerometer
