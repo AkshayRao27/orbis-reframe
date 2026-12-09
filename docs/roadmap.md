@@ -88,10 +88,11 @@ each is in its document in [`formats/`](formats/README.md).
   as the X4 Air's), and the stitch reading a calibration frame that isn't
   square (the X4's 8000×6000 per lens) as the centred square the video
   shows, which leaves every other camera's output as it was; the seam
-  0.13-0.20°. Left: lens guards -- its files don't record them and carry
+  0.13-0.20°; it plays from its `.lrv` proxy in every mode. Left: lens
+  guards -- its files don't record them and carry
   no profiles, so clips stitch bare; the guards need about 1 % of image
   radius, less than half the X5's profile, so an X4 guard profile waits for
-  a chart clip with each guard; the `.lrv` proxy and a second camera
+  a chart clip with each guard; a second camera
   ([`formats/insta360-x4.md`](formats/insta360-x4.md)).
 - **Insta360 X4 Air**: built, experimental, from one owner's log and
   a contributor's three clips (8K, 6K, 4K 50, one camera): its row in the

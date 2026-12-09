@@ -148,8 +148,10 @@ const InsvModel kModels[] = {
     // thumbnail agrees; radial models as written, exchanged no better.
     // Guards: the files record none (field 68 is 6 bare and guarded alike,
     // no profile table), and the X5's profile overshoots the X4's guards,
-    // so every lens stitches bare. Proxy, timelapses, photos and the file
-    // length: none seen yet.
+    // so every lens stitches bare. File names and proxy: the X5's (one
+    // .insv + .lrv, lens 0 on the proxy's right; playback from the proxy
+    // lines up in every mode, a 25 fps proxy at 100 fps and half the rate
+    // at 48 to 60). Timelapses, photos and the file length: none seen yet.
     {
         .name = "Insta360 X4",
         .maker = "Insta360",

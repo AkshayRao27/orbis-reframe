@@ -362,8 +362,8 @@ needed.
 ## The X4 files we have
 
 One camera, firmware v1.9.21, a contributor's: 23 takes of 19-55 s,
-hand-held, in every 360 video mode, `.insv` only (no `.lrv` proxies, no
-`MISC` folder):
+hand-held, in every 360 video mode, each `.insv` with its `.lrv` proxy
+(both renamed alike; no `MISC` folder):
 
 | Mode | Frame rates | Window (field 27 dst) | Readout (field 25) |
 |---|---|---|---|
@@ -381,6 +381,19 @@ colour otherwise, H.265 8-bit.
   app now reads them (`orbis_stitch --seam-offset`, 2-11.5 s): 8K 30
   0.133°, 5.7K+ 30 0.188°, 5.7K 30 0.164°, 5.7K 50 0.162°, 4K 100 0.198°,
   as the edited copies measured.
+- ✅ The `.lrv` proxy is the X4 Air's: 1664×832 H.264 (`yuvj420p`), the
+  two lenses side by side at 832² each, lens 0 on the right, with an AAC
+  track. It runs at the clip's rate up to 30 fps, at half of it at 48, 50
+  and 60 fps (24, 25, 29.97), and at a quarter at 100 fps (**25 fps**).
+  Each starts with its clip and ends within one proxy frame of it. Every
+  take opens from its proxy, found beside the renamed clip by its stem
+  and the trailer's take, and playback from it lines up with the full file
+  (`stitch_source_smoke --proxy --range`, 8K 30, 5.7K+ 30, 5.7K 60, 4K
+  100, 4K 48, 5.7K 50 Thermal Cover, against the full file stitched at
+  1664: PSNR 24-29 dB, highest unshifted). At 100, 60 and 48 fps each
+  proxy picture matches the full frame at its own time, none one frame
+  either side (25 of 25); each frame shows the proxy's picture at or
+  before its time.
 
 ## Modes and sample clips
 
@@ -393,7 +406,7 @@ X4 Air files (*The X4 Air files we have*). The status words are the X5's
 
 | Mode | Spec | Files | Our clips | Status |
 |---|---|---|---|---|
-| 360 Video 8K | 7680×3840, 30 / 25 / 24 | `VID_…_00_` `.insv` + `.lrv` | each rate, `.insv` only | **partial**: opens, stitches (the seam 0.13-0.20°), stabilizes (IMU axes and timing measured); one camera; the `.lrv` proxy wanted |
+| 360 Video 8K | 7680×3840, 30 / 25 / 24 | `VID_…_00_` `.insv` + `.lrv` | each rate, with its `.lrv` | **partial**: opens, stitches (the seam 0.13-0.20°), plays from the proxy, stabilizes (IMU axes and timing measured); one camera |
 | 360 Video 5.7K+ | 5760×2880, 30 / 25 / 24 | as above | each rate | **partial**: as 8K |
 | 360 Video 5.7K | 5760×2880, 60 / 50 / 48 / 30 / 25 / 24 | as above | each rate | **partial**: as 8K |
 | 360 Video 4K | 3840×1920, 100 / 60 / 50 / 48 / 30 / 25 / 24 | as above | each rate | **partial**: as 8K |
@@ -440,9 +453,7 @@ whole folder (`DCIM` and `MISC`), as in "Sample clips wanted"
 1. X4 Air: any clip from a second camera, with something within a metre
    or two near the seam (the seam, above). X4: the same from a second
    camera, to tell whether every X4 writes its blocks reversed.
-2. X4: a clip of a checkerboard chart bare, then with each lens guard,
-   and the `.lrv` proxy of any take (we have every 360 mode, `.insv`
-   only).
+2. X4: a clip of a checkerboard chart bare, then with each lens guard.
 3. X4 Air: 6K 50.
 4. A take just over 30 minutes, both parts (any resolution; 4K fills the
    card least).
@@ -458,7 +469,7 @@ stays experimental until all five hold.
 | Run by the maintainer | ✅ | ✅ |
 | Stitch measured | ✅ the seam 0.13-0.20° in every 360 mode, the camera's thumbnail agreeing | ✅ the seam 0.07-0.15°, the camera's thumbnail agreeing |
 | Motion axes | ✅ the X5's map, on the Thermal Cover clip turned about every axis | ✅ the X5's map, on the 8K and 4K clips turned about every axis |
-| Modes | ✅ every 360 mode opens, plays in real time and exports; playing from the `.lrv` proxy is unchecked (no proxy sent) | **open**: a recording the camera split into two files doesn't play past the first (one owner's take, *Split recordings*) |
+| Modes | ✅ every 360 mode opens, plays in real time, plays from its `.lrv` proxy and exports | **open**: a recording the camera split into two files doesn't play past the first (one owner's take, *Split recordings*) |
 | Lens guards | **open**: the file doesn't record a guard, and the guards need ~1 % more radius than a bare lens; an X4 guard profile needs a chart clip bare and with each guard (*Trailer*) | **open**: no clip with a lens guard yet |
 
 The modes without a clip are in *Modes and sample clips* above.

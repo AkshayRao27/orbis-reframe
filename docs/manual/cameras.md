@@ -78,7 +78,8 @@ What's left before it's supported:
 ## Insta360 X4
 
 Experimental, from a contributor's camera: its 8K, 5.7K+, 5.7K and 4K
-clips open, stitch, [stabilize](stabilization.md) and export. Its files
+clips open, stitch, play from the camera's preview file (`LRV_…`),
+[stabilize](stabilization.md) and export. Its files
 don't record whether lens guards were fitted, and there's no lens model
 for its guards yet, so X4 clips are always stitched as bare lenses (see
 [Stitching](stitching.md#lens-guards)): with guards fitted, things along
