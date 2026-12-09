@@ -73,8 +73,9 @@ cameras are in this document; where they differ, it says which.
   for 5.7K and 5.7K+ alike, 4K), the focal reference from each file's
   field 27 (it differs by mode, so the row has none), the calibration
   blocks reversed as the X4 Air's, its 40-token string read as written,
-  no guard profiles (every lens stitches bare), none of the X5's own
-  corrections. It opens as experimental. Before it, on the general row,
+  none of the X5's own corrections. It opens as experimental. Since
+  2026-12-09 the row has its own guard profiles and reads the guard
+  setting the X4's way (*Trailer*, the guards). Before it, on the general row,
   it opened untested and stitched wrongly: the lens centres ~485 px off
   and the lenses not meeting at the seam (*Trailer*, the calibration
   frame).
@@ -173,50 +174,88 @@ same chip powers the X4; the X5 adds two imaging chips).
   `ProtectorAS` 195° (one polynomial for all three), `InvisibleDiveWater`
   and `InvisibleDiveAir` 190° -- and field 68 = 0 (bare). ❓ Whether a
   swapped lens changes the table or the calibration.
-- ✅ **X4: no lens profiles, and nothing says a guard is fitted.** No
-  field 145 in any clip; field 68 is **6** (the X5 writes 0 bare, 5
-  guarded) and field 104 3 on every clip -- bare, with the Standard or
-  the Premium lens guard, and with the Thermal Cover -- and the
-  calibration strings are the same in all of them. So a guarded X4 clip
-  can't be told from a bare one by its file.
+- ✅ **X4: no lens profiles; the guard setting names the guard when it
+  is set by hand.** No field 145 in any clip. On the 5.7K 50 clips,
+  filmed with the camera detecting the guard itself, field 68 is **6**
+  and field 104 3 on every clip -- bare, with the Standard or the Premium
+  lens guard, and with the Thermal Cover -- and the calibration strings
+  are the same in all of them. On the chart clips (2026-12-09, the same
+  camera, 8K 30, the guard set by hand): field 68 is 6 bare (104 = 3),
+  **4 with the Standard guard and 5 with the Premium**, and those two
+  write no field 104. So a clip filmed with the guard set by hand names
+  its guard; one filmed under auto can't be told from a bare one by its
+  file.
 - 📖 In telemetry-parser's names for these fields (`extra_info.rs`, X5
   §5.1), field 68 = 6 is `ProtectAuto` among `Common` (0), `ProtectA`
-  (4) and `ProtectS` (5), and field 104 = 3 is `Off` in the camera's
-  guard detection (`A` 1, `S` 2, `AS` 4). ⚠️ So the contributor's camera
-  was presumably set to detect the guard itself, and its detection found
-  none on any clip, guards fitted or not; that would also be why its
-  thumbnail is stitched bare (below). ❓ Whether the X4 lets the guard be
-  set by hand, and whether a clip filmed so writes 4 or 5 in field 68 --
-  a clip report of one would tell, no pictures needed. If it does, the
-  file says which clips are guarded; how much to correct still needs
-  pictures (below).
-- ✅ **X4: what the guards do to the picture.** Measured on the 5.7K 50
-  clips, with the window centred and the blocks reversed (above), seam
-  stitched bare / with the
-  X5's `ProtectorA` profile copied in: bare lens 0.167 / 1.073°, Thermal
-  Cover 0.186 / 1.475°, Standard guard 0.787 / 1.266°, Premium guard
-  0.749 / 0.779°. So the Thermal Cover leaves the picture as bare, and
-  both guards do move it, but by **less than half of the X5's guards**:
-  a constant radial scale of +0.75 to +1.25 % (both lenses) takes both
-  guards to 0.21°, where the X5's profile, ~2.4 % near 90°, overshoots
-  (and on the bare clip +0.5 % already takes the seam from 0.17 to
-  0.47°). Two clips of one camera; the guards' own curve needs a chart
-  clip with each guard.
-- ✅ **X4: the guard shows only in the picture.** Compared on the 5.7K 50
-  clips (bare, Vivid, Standard guard, Premium guard, Thermal Cover): the
-  metadata record (type 1) differs only in times, sizes, the file counter
-  and the colour profile, its unnamed fields included; the anchors record
-  (type 10) and the snapshots' header (type 22) are byte for byte the same;
-  the container's tags and stream parameters are the same. The camera's
-  own stitch doesn't follow the guard either: its thumbnail (record 2)
-  matches our bare-lens render of the first frame within -0.3 to +0.3 %
-  of image radius on all five (`thcmp.py`'s radial fit), where the guards
-  need about +1 %; on the X5 the thumbnail follows field 68 (X5 §5.4).
-  The X4 writes the X5's snapshots record (type 22, four 1664×832 NV12
-  fisheye frames, X5 §4.5, the same 8 306 836 bytes), and in them the
-  Standard and Premium guards show as a rainbow-coloured ring just inside
-  the image circle, which the bare clips don't have: a guard could be
-  recognised from the picture there, as planned for the X5.
+  (4) and `ProtectS` (5), and field 104 is the camera's guard detection
+  (`A` 1, `S` 2, `Off` 3, `AS` 4). ✅ So on the X4 **A is the Standard
+  guard and S the Premium**, the reverse of the guess the X5's row made
+  before (its three guard profiles carry one curve, so its stitch is the
+  same either way). Under auto the detection found none on any clip,
+  guards fitted or not, which is also why the camera's thumbnail is
+  stitched bare (below). ✅ The detection can find a guard: the HDR video
+  clip (*Modes*), filmed under auto with the **Premium guard** (the
+  contributor), reads 104 = 4 (`AS`), and its seam lines up at the
+  Premium guard's scale (the seam fit's sweep lowest at +1.5 to +1.75 %,
+  0.18°, steep past +2 %; at 0 % or less no block matches within the
+  search). The X4's row reads 0 (`Common`, not seen on an X4) as bare, 4
+  as Standard, 5 as Premium (`InsvModel::guardSettings`), and auto (6) by
+  the detection (`guardDetections`): 1, 2 or 4 a guard fitted, not which
+  (one clip; which guard `A` and `S` are found as isn't known), anything
+  else bare, as the camera's own stitch takes it.
+- ✅ **X4: what the guards do to the picture: a constant +1.4 %
+  (Standard) and +1.6 % (Premium).** Two methods on one camera, which
+  agree within 0.2 percentage points:
+  - The per-clip seam fit (`orbiscore::EstimateSeamAlignment`, its radial
+    scale's bound widened from ±1 to ±4 % and its prior relaxed, as a
+    scratch build) over 32 frames of each 5.7K 50 clip: radial scale
+    +0.19 % bare, +0.06 % Thermal Cover, +1.49 % Standard, +1.76 %
+    Premium. Swept with lens 1's turn as fitted (`MeasureSeamOffset`),
+    the seam offset is lowest at 0 bare and with the Thermal Cover, at
+    +1.25 to +1.5 % with the Standard guard and +0.75 to +1.5 % with the
+    Premium, and climbs steeply past it (bare 0.07° at +0.25 %, 0.46° at
+    +0.5 %). Against the bare clip: +1.3 % Standard, +1.55 % Premium.
+  - The chart clips (8K 30, a 44.37 mm square, `lens_calib`'s
+    detections): with the file's model alone the two lenses agree on
+    where the chart is to 0.31° bare, 2.90° with the Standard guard and
+    2.94° with the Premium. Scaling both lenses' focal length, the
+    agreement is best at +0.12 % bare, +1.62 % Standard and +1.70 %
+    Premium (a V, ~1.7° per %), the lenses then 0.28, 0.38 and 0.34°
+    apart. Against the bare clip: +1.50 % Standard, +1.58 % Premium.
+
+  The row's profiles take +1.4 and +1.6 % (`kX4LensProfiles`). A
+  constant, since both measure near the seam (~90° off axis) only: the
+  chart's per-lens fits can't give the curve (below). So the Thermal
+  Cover leaves the picture as bare, and the guards move it **about two
+  thirds as far as the X5's** (~2.4 % near 90°). The first estimate,
+  +0.75 to +1.25 % without lens 1's turn fitted, was low.
+- ⚠️ **X4: the chart calibration doesn't pass** on these chart clips
+  (*Calibrate lenses*, `lens_calib`, 44.37 mm): each lens alone fits its
+  corners to 1.2-1.8 px (the limit is 0.35; an X5's chart, 0.23 px) and
+  the lenses agree on the chart to 0.28-0.46° (limit 0.05°), with every
+  square size from 10 to 80 mm alike. Each lens's own fit scatters in
+  scale by ~2 % from clip to clip, more than the guards move. Part of it
+  is motion: 8K reads out over 30.8 ms, and taking only frames where the
+  chart moves under 0.4 px instead of 1.5 brings the bare clip to 1.04 /
+  1.43 px. The camera wasn't turned with its sides over the chart, so
+  few frames have the chart in both lenses (101-180 a clip). ❓ What
+  else holds the corners off; the same with an X4 from another owner.
+- ✅ **X4 under auto: the guard shows only in the picture.** Compared on
+  the 5.7K 50 clips (bare, Vivid, Standard guard, Premium guard, Thermal
+  Cover): the metadata record (type 1) differs only in times, sizes, the
+  file counter and the colour profile, its unnamed fields included; the
+  anchors record (type 10) and the snapshots' header (type 22) are byte
+  for byte the same; the container's tags and stream parameters are the
+  same. The camera's own stitch doesn't follow the guard either: its
+  thumbnail (record 2) matches our bare-lens render of the first frame
+  within -0.3 to +0.3 % of image radius on all five (`thcmp.py`'s radial
+  fit), where the guards need about +1.5 %; on the X5 the thumbnail
+  follows field 68 (X5 §5.4). The X4 writes the X5's snapshots record
+  (type 22, four 1664×832 NV12 fisheye frames, X5 §4.5, the same 8 306
+  836 bytes), and in them the Standard and Premium guards show as a
+  rainbow-coloured ring just inside the image circle, which the bare
+  clips don't have: a guard could be recognised from the picture there,
+  as planned for the X5.
 - ✅ X4 Air IMU: ~1007 Hz, read with the X5's layouts; at rest the
   accelerometer reads 1.00 g on raw x, so the scaling is right whichever
   layout field 62 picks. Exposure (one sample per frame) and GPS records
@@ -419,7 +458,7 @@ X4 Air files (*The X4 Air files we have*). The status words are the X5's
 | 360 Video 5.7K+ | 5760×2880, 30 / 25 / 24 | as above | each rate | **partial**: as 8K |
 | 360 Video 5.7K | 5760×2880, 60 / 50 / 48 / 30 / 25 / 24 | as above | each rate | **partial**: as 8K |
 | 360 Video 4K | 3840×1920, 100 / 60 / 50 / 48 / 30 / 25 / 24 | as above | each rate | **partial**: as 8K |
-| Active HDR | ❓ which resolutions | as above | none | wanted |
+| HDR video | 5.7K 25 seen; ❓ which other resolutions | as above | one at 5.7K 25 (1.5 s, the contributor's, 2026-11-29) | **partial**: opens and stitches as 5.7K, stabilized from the gyro; two 8-bit BT.709 HEVC streams as the other modes, so the HDR is merged in the camera; field 26's file group 6 (5.7K video otherwise 0) and an empty quaternions record (type 18) beside the ~994 Hz IMU, neither of which the app needs; one short clip |
 | Filters Vivid / Flat | | as above | Vivid at 5.7K 50 | Vivid: the same streams and strings, field 22 `vivid`, baked into the picture; Flat wanted, low |
 | H.264 encoding | | as above | none | **wanted**: one clip in each codec |
 | Timelapse, TimeShift | ❓ | ❓ | none | wanted |
@@ -430,7 +469,7 @@ X4 Air files (*The X4 Air files we have*). The status words are the X5's
 | Single-lens FreeFrame | ❓ | `PRO_VID_….mp4` | none | wanted, low |
 | Me Mode | 4K 3840×2160 30 / 25 / 24; 2.7K and 1080p at higher rates | `.insv` | none | wanted |
 | 360 Photo | 72 MP 11904×5952, 18 MP 5888×2944 | `.insp`, `.dng` | none | wanted, low |
-| Lens guards (standard, premium), Thermal Cover | | | one clip each at 5.7K 50, and one bare | **partial**: the file doesn't record the guard; the guards need ~1 % radius, the X5's profile overshoots (above); a chart clip with each guard wanted |
+| Lens guards (standard, premium), Thermal Cover | | | one clip each at 5.7K 50 under auto, and one bare; a chart clip at 8K 30 bare and with each guard set by hand | **partial**: the row's own profiles, +1.4 / +1.6 % (above); the guard set by hand is read, under auto it isn't recorded; a second camera wanted |
 | IMU axes | | | every clip; the Thermal Cover clip turns about every axis | **enough**: the X5's map and timing hold (above) |
 
 ### X4 Air
@@ -462,9 +501,10 @@ whole folder (`DCIM` and `MISC`), as in "Sample clips wanted"
 1. X4 Air: any clip from a second camera, with something within a metre
    or two near the seam (the seam, above). X4: the same from a second
    camera, to tell whether every X4 writes its blocks reversed.
-2. X4: a clip of a checkerboard chart bare, then with each lens guard;
-   and, if the camera lets the guard be set by hand instead of
-   detected, a clip report of a few seconds filmed with each setting.
+2. X4: a clip from a second camera with the Standard or the Premium
+   guard set by hand, and something far away along the seam, to check
+   the guard profiles; and a clip under auto with a guard fitted where
+   the camera's detection says it found one (field 104 not 3).
 3. X4 Air: 6K 50.
 4. A take just over 30 minutes, both parts (any resolution; 4K fills the
    card least).
@@ -481,7 +521,7 @@ stays experimental until all five hold.
 | Stitch measured | ✅ the seam 0.13-0.20° in every 360 mode, the camera's thumbnail agreeing | ✅ the seam 0.07-0.15°, the camera's thumbnail agreeing |
 | Motion axes | ✅ the X5's map, on the Thermal Cover clip turned about every axis | ✅ the X5's map, on the 8K and 4K clips turned about every axis |
 | Modes | ✅ every 360 mode opens, plays in real time, plays from its `.lrv` proxy and exports | **open**: a recording the camera split into two files doesn't play past the first (one owner's take, *Split recordings*) |
-| Lens guards | **open**: the file doesn't record a guard (the camera's own detection found none, guards fitted or not), and the guards need ~1 % more radius than a bare lens; an X4 guard profile needs a chart clip bare and with each guard (*Trailer*) | **open**: no clip with a lens guard yet |
+| Lens guards | **partial**: the row's own profiles, measured on the seam and on the chart of one camera (+1.4 % Standard, +1.6 % Premium); a guard set by hand is read from the file, one under auto is the user's to pick (*Trailer*); a second camera's guarded clip to confirm | **open**: no clip with a lens guard yet |
 
 The modes without a clip are in *Modes and sample clips* above.
 

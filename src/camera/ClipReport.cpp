@@ -402,8 +402,14 @@ json clipJson(const ClipMetadata& c)
     j["lens_profiles"] = {{"bare", profileJson(c.bareLens)},
                           {"standard_guard", profileJson(c.standardGuard)},
                           {"premium_guard", profileJson(c.premiumGuard)}};
-    if (c.guardFitted)
-        j["guard_fitted"] = *c.guardFitted;
+    if (c.guardSetting) {
+        using S = orbiscore::LensGuardSetting;
+        const S s = *c.guardSetting;
+        j["guard_setting"] = s == S::Bare       ? "bare"
+                             : s == S::Fitted   ? "fitted"
+                             : s == S::Standard ? "standard"
+                                                : "premium";
+    }
     if (!c.recordedLocal.empty())
         j["recorded_local"] = c.recordedLocal;
     j["highlight_marks"] = c.highlightMs.size();

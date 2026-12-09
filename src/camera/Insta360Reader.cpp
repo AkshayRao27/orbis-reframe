@@ -451,15 +451,22 @@ std::optional<orbiscore::LensProfile> profile(const orbiscore::InsvMakerNotes& n
 }
 
 // The lens profiles of `out` (bare and the model's guards), the model's when
-// the file has no table of its own (said so).
+// the file has no table of its own (said so), and the camera's guard
+// setting, read as the model writes it (with its guard detection's finding
+// when the setting is auto).
 void readLensProfiles(ClipMetadata& out, const orbiscore::InsvMakerNotes& notes,
                       const orbiscore::InsvModel& model) {
     out.bareLens = profile(notes, model, "bare");
     out.standardGuard = profile(notes, model, model.standardGuard);
     out.premiumGuard = profile(notes, model, model.premiumGuard);
-    if (notes.lens_guard_setting == 0 || notes.lens_guard_setting == 5)
-        out.guardFitted = notes.lens_guard_setting == 5;
-    else if (notes.lens_guard_setting >= 0)
+    for (const orbiscore::InsvModel::GuardSettingValue& g : model.guardSettings)
+        if (g.value == notes.lens_guard_setting)
+            out.guardSetting = g.setting;
+    if (model.guardSettingAuto >= 0 && notes.lens_guard_setting == model.guardSettingAuto)
+        for (const orbiscore::InsvModel::GuardSettingValue& g : model.guardDetections)
+            if (g.value == notes.guard_detected)
+                out.guardSetting = g.setting;
+    if (!out.guardSetting && notes.lens_guard_setting >= 0)
         orbiscore::Warn("[camera] lens-guard setting %lld in %s not known; not used\n",
                         static_cast<long long>(notes.lens_guard_setting), out.path.c_str());
     if (notes.lens_profiles.empty() && !model.lensProfiles.empty())

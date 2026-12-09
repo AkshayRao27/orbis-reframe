@@ -32,7 +32,7 @@ bool ProbeClip(const std::string& clip_path, ClipProbe& out, std::string& err)
     out.fps = clip->fps;
     out.duration_ms = clip->durationMs;
     out.lens_guards = {clip->standardGuard.has_value(), clip->premiumGuard.has_value(),
-                       clip->guardFitted};
+                       clip->guardSetting};
     out.highlight_ms = clip->highlightMs;
     const bool untested = clip->untestedModel || !clip->untestedMode.empty();
     out.untested_model = untested ? clip->model : std::string();

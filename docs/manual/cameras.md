@@ -79,14 +79,16 @@ What's left before it's supported:
 
 Experimental, from a contributor's camera: its 8K, 5.7K+, 5.7K and 4K
 clips open, stitch, play from the camera's preview file (`LRV_…`),
-[stabilize](stabilization.md) and export. Its files
-don't record whether lens guards were fitted, and there's no lens model
-for its guards yet, so X4 clips are always stitched as bare lenses (see
-[Stitching](stitching.md#lens-guards)): with guards fitted, things along
-the seam can show up slightly twice. If the seam on your X4 clips looks
-doubled without guards, please
+[stabilize](stabilization.md) and export. Its standard and premium lens
+guards have lens models measured on that camera (see
+[Stitching](stitching.md#lens-guards)). When you set the guard in the
+camera's menu, the file says which one was fitted and the clip comes in
+with it. When the camera is left to detect the guard itself, it often
+misses one, and the clip then comes in with **None**: set **Lens guards**
+yourself if you filmed with guards. If the seam on your X4 clips looks
+doubled, please
 [open an issue](https://github.com/Schabo/orbis-reframe/issues) with a
-short clip.
+short clip and the lens guards you filmed with.
 What's left before it's supported:
 [its format notes](../formats/insta360-x4.md#before-theyre-supported).
 

@@ -44,13 +44,64 @@ const LensProfile kX5LensProfiles[] = {
 // One series from one camera.
 const SeamCorrection kX5PhotoLensCorrection = {{-0.06, -0.75, 0.01}, {-0.00085, -0.000065}, 0.99925};
 
+// The guard setting (field 68) as the X5 writes it: 0 bare, 5 with either
+// of its guards (docs/formats/insta360-x5.md §5.4), so a guard but not
+// which. The X4 Air's bare clip writes 0 too.
+const InsvModel::GuardSettingValue kBareOrFittedGuardSettings[] = {
+    {0, LensGuardSetting::Bare},
+    {5, LensGuardSetting::Fitted},
+};
+
+// The X4's lens profiles: its files carry no table (no field 145), so these
+// are measured (docs/formats/insta360-x4.md): each guard draws the picture
+// larger than the bare lens by a constant scale, +1.4 % Standard and
+// +1.6 % Premium. Two methods on one camera agree within 0.2 percentage
+// points: the per-clip seam fit over 32 frames of the 5.7K 50 street clips
+// (+1.3 / +1.55 % against the bare clip), and the lenses' agreement on the
+// chart in the 8K chart clips (+1.50 / +1.58 %, the bare clip's 0.28 deg
+// regained to 0.34-0.38). A constant, since only the seam (~90 deg) is
+// measured; the chart's per-lens fits scatter more than the guards move.
+// The polynomials are the ratio only (ApplyLensProfile divides one by the
+// other), and no field of view, so the stitch keeps its own.
+const LensProfile kX4LensProfiles[] = {
+    {"bare", {0, 1, 0, 0, 0, 0}, 0},
+    {"ProtectorA", {0, 1.014, 0, 0, 0, 0}, 0},
+    {"ProtectorS", {0, 1.016, 0, 0, 0, 0}, 0},
+};
+
+// The X4's guard setting (field 68; docs/formats/insta360-x4.md): set by
+// hand, 4 (`ProtectA`) with the Standard guard and 5 (`ProtectS`) with the
+// Premium; 6 (`ProtectAuto`) when the camera detects the guard itself, and
+// then field 104 says what it found (kX4GuardDetections). Auto with
+// nothing found (104 = 3, `Off`) is taken as bare: so read on every 5.7K 50
+// sample, guarded or not, and the camera's own stitched thumbnail is bare
+// on all of them, so a guard it missed is the user's to pick. 0 (`Common`)
+// by telemetry-parser's name, not seen on an X4.
+const InsvModel::GuardSettingValue kX4GuardSettings[] = {
+    {0, LensGuardSetting::Bare},
+    {4, LensGuardSetting::Standard},
+    {5, LensGuardSetting::Premium},
+    {6, LensGuardSetting::Bare},
+};
+
+// The X4's guard detection under auto (field 104): a guard found (1 `A`,
+// 2 `S`, 4 `AS`) is a guard fitted, not which: the one clip seen, HDR video
+// with the Premium guard, reads 4, and its seam lines up at the Premium
+// guard's +1.5 to +1.75 %; which guard 1 and 2 are isn't known.
+const InsvModel::GuardSettingValue kX4GuardDetections[] = {
+    {1, LensGuardSetting::Fitted},
+    {2, LensGuardSetting::Fitted},
+    {4, LensGuardSetting::Fitted},
+};
+
 const InsvModel kModels[] = {
     {
         .name = "Insta360 X5",
         .maker = "Insta360",
         .imuAxes = "z,-x,-y",
-        .standardGuard = "ProtectorS",
-        .premiumGuard = "ProtectorA",
+        .standardGuard = "ProtectorA",
+        .premiumGuard = "ProtectorS",
+        .guardSettings = kBareOrFittedGuardSettings,
         .focalRefW = 5312.0,
         .captureModes = {{3840, "8K"}, {2880, "5.7K"}, {1920, "4K"}},
         .mountDeg = {180.0, 0.0, 0.0},
@@ -117,8 +168,9 @@ const InsvModel kModels[] = {
         .name = "Insta360 X4 Air",
         .maker = "Insta360",
         .imuAxes = "z,-x,-y",
-        .standardGuard = "ProtectorS",
-        .premiumGuard = "ProtectorA",
+        .standardGuard = "ProtectorA",
+        .premiumGuard = "ProtectorS",
+        .guardSettings = kBareOrFittedGuardSettings,
         .focalRefW = 7424.0,
         .captureModes = {{3840, "8K"}, {3008, "6K"}, {1920, "4K"}},
         .mountDeg = {180.0, 0.0, 0.0},
@@ -146,16 +198,22 @@ const InsvModel kModels[] = {
     // (VideoWindowOf), its blocks reversed as the X4 Air's: the lenses
     // 0.13-0.17 deg apart at the seam, 0.5-0.67 in order, and the camera's
     // thumbnail agrees; radial models as written, exchanged no better.
-    // Guards: the files record none (field 68 is 6 bare and guarded alike,
-    // no profile table), and the X5's profile overshoots the X4's guards,
-    // so every lens stitches bare. File names and proxy: the X5's (one
-    // .insv + .lrv, lens 0 on the proxy's right; playback from the proxy
-    // lines up in every mode, a 25 fps proxy at 100 fps and half the rate
-    // at 48 to 60). Timelapses, photos and the file length: none seen yet.
+    // Guards: no profile table in the files, so the row's own, measured
+    // (kX4LensProfiles), the X5's overshooting them; the guard setting set
+    // by hand says which guard (kX4GuardSettings). File names and proxy:
+    // the X5's (one .insv + .lrv, lens 0 on the proxy's right; playback
+    // from the proxy lines up in every mode, a 25 fps proxy at 100 fps and
+    // half the rate at 48 to 60). Timelapses, photos and the file length:
+    // none seen yet.
     {
         .name = "Insta360 X4",
         .maker = "Insta360",
         .imuAxes = "z,-x,-y",
+        .standardGuard = "ProtectorA",
+        .premiumGuard = "ProtectorS",
+        .guardSettings = kX4GuardSettings,
+        .guardSettingAuto = 6,
+        .guardDetections = kX4GuardDetections,
         .captureModes = {{3840, "8K"}, {2880, "5.7K"}, {1920, "4K"}},
         .mountDeg = {180.0, 0.0, 0.0},
         .telemetryTickUs = 1.0,
@@ -166,6 +224,7 @@ const InsvModel kModels[] = {
         .proxyLens0Left = false,
         .midExposure = true,
         .captureLagMs = -0.5,
+        .lensProfiles = kX4LensProfiles,
         .calibrationBlocksReversed = true,
     },
     // A lens per file at 5.7K, proxy LRV_…_11_….insv, telemetry in ms, no
@@ -241,6 +300,8 @@ const InsvModel kModels[] = {
 // - Looked up in the file only: the guard profiles' names, which a file
 //   without its own table doesn't find (no lensProfiles), so it stitches as
 //   a bare lens.
+// - The guard setting: 0 bare and 5 a guard, which every row that reads it
+//   agrees on (the X4 says which guard with its 5, the X5 doesn't).
 // - Not known: the focal reference (FindInsvFocalReference takes it from
 //   the calibration), the timelapse and photo orientation axes (not
 //   stabilized, not levelled), the file length limit (no guess that a part
@@ -249,8 +310,9 @@ const InsvModel kOtherInsta360 = {
     .name = "general Insta360",
     .maker = "Insta360",
     .imuAxes = "z,-x,-y",
-    .standardGuard = "ProtectorS",
-    .premiumGuard = "ProtectorA",
+    .standardGuard = "ProtectorA",
+    .premiumGuard = "ProtectorS",
+    .guardSettings = kBareOrFittedGuardSettings,
     .captureModes = {{3840, "8K"}, {3008, "6K"}, {2880, "5.7K"}, {1920, "4K"}},
     .mountDeg = {180.0, 0.0, 0.0},
     .telemetryTickUs = 1.0,

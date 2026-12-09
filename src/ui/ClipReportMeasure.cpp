@@ -45,13 +45,20 @@ const char* failureText(stitch::MeasureFailure f)
 // where the file has one, else the app's default for a new clip.
 stitch::PreviewStitchConfig::LensGuard guardOf(const std::string& path, std::string& said)
 {
+    using S = orbiscore::LensGuardSetting;
     const auto clip = camera::ReadClipMetadata(path);
-    if (clip && clip->guardFitted && !*clip->guardFitted) {
+    const std::optional<S> s = clip ? clip->guardSetting : std::nullopt;
+    if (s == S::Bare) {
         said = "none (the camera's setting)";
         return stitch::PreviewStitchConfig::LensGuard::None;
     }
-    said = clip && clip->guardFitted ? "premium (the camera says a guard is fitted, not which)"
-                                     : "premium (the app's default)";
+    if (s == S::Standard) {
+        said = "standard (the camera's setting)";
+        return stitch::PreviewStitchConfig::LensGuard::Standard;
+    }
+    said = s == S::Premium  ? "premium (the camera's setting)"
+           : s == S::Fitted ? "premium (the camera says a guard is fitted, not which)"
+                            : "premium (the app's default)";
     return stitch::PreviewStitchConfig::LensGuard::Premium;
 }
 

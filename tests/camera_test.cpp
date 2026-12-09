@@ -828,20 +828,21 @@ void testIntervalPhotos(const std::filesystem::path& dir)
     CHECK(clip->recordedLocal == "2026-08-15T08:11:08" && clip->missingFirst.empty());
     // No lens-guard table in a photo: the X5's own (InsvModel::lensProfiles).
     CHECK(clip->bareLens && clip->premiumGuard && clip->standardGuard &&
-          clip->premiumGuard->name == "ProtectorA" && clip->premiumGuard->fov_deg == 195 &&
+          clip->premiumGuard->name == "ProtectorS" && clip->premiumGuard->fov_deg == 195 &&
           clip->premiumGuard->poly[1] == 0.032190650500000001 && clip->bareLens->fov_deg == 200);
-    // The camera's lens-guard setting (field 68): fitted on the series, bare
-    // on the single photo, unknown without the field.
-    CHECK(clip->guardFitted == true);
+    // The camera's lens-guard setting (field 68, read the X5's way): a guard
+    // fitted on the series, bare on the single photo, unknown without the
+    // field.
+    CHECK(clip->guardSetting == orbiscore::LensGuardSetting::Fitted);
     {
         const auto bare = camera::ReadClipMetadata(other1, &err);
-        CHECK(bare && bare->guardFitted == false);
+        CHECK(bare && bare->guardSetting == orbiscore::LensGuardSetting::Bare);
         const std::string u1 = (sub / name(21)).string(), u2 = (sub / name(22)).string();
         const std::string uId = "./DCIM/Camera01/" + name(21);
         CHECK(writeX5Photo(u1, 230, x5PhotoTrailer(serial, 310000000, 5, uId, -1)));
         CHECK(writeX5Photo(u2, 240, x5PhotoTrailer(serial, 320000000, 5, uId, -1)));
         const auto none = camera::ReadClipMetadata(u1, &err);
-        CHECK(none && !none->guardFitted.has_value());
+        CHECK(none && !none->guardSetting.has_value());
         std::filesystem::remove(u1);
         std::filesystem::remove(u2);
     }

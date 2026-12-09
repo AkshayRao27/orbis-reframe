@@ -33,11 +33,18 @@ struct InsvMakerNotes {
     // carry (the ONE X2, docs/formats/insta360-one-x2.md §7). Empty when
     // absent.
     std::string offset_v3;
-    // Field 68: the camera's lens-guard setting -- 0 with bare lenses, 5
-    // with a guard fitted (the X5 recognises Insta360's own guards; standard
-    // and premium both write 5, docs/formats/insta360-x5.md §5.4). -1 when
-    // absent (the ONE X2 and the A1 don't write it).
+    // Field 68 (`offset_states`): the camera's lens-guard setting -- on the
+    // X5 0 with bare lenses, 5 with a guard fitted (it recognises
+    // Insta360's own guards; standard and premium both write 5,
+    // docs/formats/insta360-x5.md §5.4); what each value means is the
+    // model's (InsvModel::guardSettings). -1 when absent (the ONE X2 and
+    // the A1 don't write it).
     int64_t lens_guard_setting = -1;
+    // Field 104 (`guard_detected_type`): what the camera's guard detection
+    // found (telemetry-parser's names: 1 A, 2 S, 3 Off, 4 AS); the X4
+    // writes it only when it detects the guard itself
+    // (InsvModel::guardDetections). -1 when absent.
+    int64_t guard_detected = -1;
     // Field 7 `creation_time`: when recording started, by the camera's clock
     // (local time, no zone), as the decimal number YYYYMMDDhhmmss
     // (20250904193105; docs/formats/insta360-x5.md §5.1). 0 when absent (the

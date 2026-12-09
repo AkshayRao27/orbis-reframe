@@ -26,6 +26,7 @@
 #include <cstdio>
 #include <cstring>
 #include <iostream>
+#include <optional>
 #include <string>
 
 namespace {
@@ -185,13 +186,37 @@ int main(int argc, char** argv) {
         std::cout << "Extended:   " << *ext << "\n";
     if (!calib->offset_v3.empty())
         std::cout << "offset_v3:  " << calib->offset_v3 << "\n";
-    // The camera's lens-guard setting (field 68: 0 bare, 5 a guard fitted).
-    if (calib->lens_guard_setting >= 0)
-        std::cout << "Lens guard: " << calib->lens_guard_setting
-                  << (calib->lens_guard_setting == 0   ? " (bare)"
-                      : calib->lens_guard_setting == 5 ? " (fitted)"
-                                                       : " (not known)")
-                  << "\n";
+    // The camera's lens-guard setting (field 68) and its guard detection's
+    // finding (field 104), by telemetry-parser's names, and what the
+    // model's row reads from them (InsvModel::guardSettings /
+    // guardDetections).
+    if (const int64_t v = calib->lens_guard_setting; v >= 0) {
+        using S = orbiscore::LensGuardSetting;
+        const orbiscore::InsvModel& model = orbiscore::FindInsvModel(calib->model);
+        const int64_t d = calib->guard_detected;
+        const char* name = v == 0 ? "Common" : v == 4 ? "ProtectA" : v == 5 ? "ProtectS"
+                                           : v == 6   ? "ProtectAuto"
+                                                      : "?";
+        const char* found = d == 1 ? "A" : d == 2 ? "S" : d == 3 ? "Off" : d == 4 ? "AS" : "?";
+        std::optional<S> reading;
+        for (const auto& g : model.guardSettings)
+            if (g.value == v)
+                reading = g.setting;
+        if (model.guardSettingAuto >= 0 && v == model.guardSettingAuto)
+            for (const auto& g : model.guardDetections)
+                if (g.value == d)
+                    reading = g.setting;
+        std::cout << "Lens guard: " << v << " " << name;
+        if (d >= 0)
+            std::cout << ", detected " << d << " " << found;
+        std::cout << " ("
+                  << (!reading                    ? "not known"
+                      : *reading == S::Bare       ? "bare"
+                      : *reading == S::Fitted     ? "a guard fitted"
+                      : *reading == S::Standard   ? "standard guard"
+                                                  : "premium guard")
+                  << ")\n";
+    }
     for (const auto& lp : calib->lens_profiles) {
         std::cout << "Lens profile: " << lp.name << " fov=" << lp.fov_deg << " poly=";
         for (double c : lp.poly) std::cout << " " << c;

@@ -402,7 +402,8 @@ v1.11.10):
   is byte for byte the same on every file of both X5s in the samples
   (`IAHEA25088AYDQ`, `IAHEA2505S3KC3`; firmware v1.5.6 to v1.11.10), so the
   app takes it for a photo (`InsvModel::lensProfiles`). Photo `_012`
-  stitched with Premium (ProtectorA) beside bare: the user judged the
+  stitched with Premium (then read as ProtectorA; the same curve as
+  ProtectorS) beside bare: the user judged the
   seams better with it (2026-11-25).
 - **Lens 1 sits differently than in video** ⚠️ (measured 2026-11-26 on the
   Demo series, Premium guard). With the strings alone the lenses are
@@ -654,7 +655,7 @@ Our `ParseMakerNotes()` reads the first four length-delimited fields
 | **62** | **`is_raw_gyro`** | **true** | **type 3 holds raw integer IMU counts** (§6.1) 📖 |
 | 64 | `pts_type` | **2 = `VideoPtsEexposureFile`** | the video PTS derive from the exposure record, which confirms §7.1 📖 |
 | **65** | **`gyro_cfg_info`** | **{acc_range: 32, gyro_range: 2000}** | **±32 g, ±2000 °/s**: the scale for raw counts (§6.1) 📖 |
-| **68** | `offset_states` | **5** (0 on bare lenses) | **the camera's lens-guard setting**: 0 bare, 5 a guard fitted (§5.4) ✅. Values per telemetry-parser's `OffsetState`: 0 `Common`, 4 `ProtectA`, 5 `ProtectS`, 6 `ProtectAuto`, others dive cases and ND filters 📖; the X5 writes 5 with either guard |
+| **68** | `offset_states` | **5** (0 on bare lenses) | **the camera's lens-guard setting**: 0 bare, 5 a guard fitted (§5.4) ✅. Values per telemetry-parser's `OffsetState`: 0 `Common`, 4 `ProtectA`, 5 `ProtectS`, 6 `ProtectAuto`, others dive cases and ND filters 📖; the X5 writes 5 with either guard, the X4 set by hand 4 Standard and 5 Premium (insta360-x4.md) |
 | 104 | `guard_detected_type` | 2 (3 on bare lenses) | changes with field 68 on every sample; per telemetry-parser's `GuardDetectedType` the camera's guard detection: 1 `A`, 2 `S`, 3 `Off`, 4 `AS`, 5-8 ND filters 📖 |
 | 93 | — | 42776 | duration, ms |
 | 98 | — | {2468081984, 2510815317, 1757003465870, 1757003508603, 1282, 0, 20} | **first/last frame device µs, first/last frame Unix ms, frame count** (= ffprobe `nb_frames`). Absent in the rewritten `-trim` clips ✅ |
@@ -914,9 +915,12 @@ user-replaceable. Always read calibration per file; never hardcode it.
   is absent; it is written by Insta360 software after an edit. The app
   starts a clip with no guard when field 68 is 0 and with a guard when it
   is 5; the user can still change it.
-- Which of `ProtectorA`/`S`/`AS` is the Premium or Standard guard is a guess
-  (A = premium, S = standard). They carry identical data, so it doesn't
-  matter on the X5.
+- Which of `ProtectorA`/`S`/`AS` is the Premium or Standard guard: the X4,
+  with the guard set by hand, writes field 68 = 4 (`ProtectA`) with its
+  Standard guard and 5 (`ProtectS`) with its Premium (2026-12-09,
+  insta360-x4.md), so the app takes A = standard, S = premium on every
+  model (until then it guessed the reverse). The X5's carry identical
+  data, so it doesn't matter on the X5, which writes 5 with either guard.
 - **Measured effect**: ignoring it on guarded footage
   offsets the two lenses by ~4° across the seam; scaling the MEI radius by
   `Protector(θ)/bare(θ)` brings that to ≤ 0.5° (the rest is parallax). A

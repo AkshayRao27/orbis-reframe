@@ -43,15 +43,22 @@ Set **Lens guards** to what was fitted over the lenses when you filmed:
 Lens guards bend the light slightly, so each choice uses a different lens
 model, recorded in the `.insv` file by the camera. The X5's photos don't
 record them; for a series of Interval photos orbis-reframe uses the ones
-every X5 video carries, so the choice works the same way. With the
-wrong choice the two pictures don't line up: things along the seam show up
+every X5 video carries, so the choice works the same way. The X4 records
+none: orbis-reframe uses lens models measured on an X4 with each guard.
+With the wrong choice the two pictures don't line up: things along the seam show up
 twice, or have a piece missing.
 
 The X5 records whether guards were fitted (it recognises Insta360's own
 guards), but not which ones. A file filmed with bare lenses comes in with
 **None**; a file filmed with guards comes in with **Premium lens guards**.
-The choice stays yours: if the camera got it wrong (guards it doesn't
-recognise, say), change it here.
+The X4 records which guard you set in its menu: the file comes in with
+**Standard lens guards** or **Premium lens guards**. When the X4 is left
+to detect the guard itself, the file says only whether it found one: a
+file where it did comes in with **Premium lens guards**, and one where it
+didn't with **None**, as the camera's own preview treats it. The X4 often
+misses a guard this way, so check the choice if you filmed with guards. The choice stays
+yours: if the camera got it wrong (guards it doesn't recognise, say),
+change it here.
 
 Otherwise, and on cameras that don't record it, a file starts with
 **Premium lens guards**. Each file starts with its own camera's settings,
@@ -61,7 +68,7 @@ with the standard ones, change this first; when the whole project was
 filmed the same way, **Apply to all clips** gives every 360° video in the
 project the settings shown, on the timeline or not.
 
-Some cameras, the ONE X2, the X4, the X6 and the DJI Avata 360 among
+Some cameras, the ONE X2, the X6 and the DJI Avata 360 among
 them, record no lens-guard models. Their clips are always stitched with bare lenses: **Lens guards**
 shows **None**, greyed out, with a line saying why. A clip from such a
 camera always comes in with **None**, and **Apply

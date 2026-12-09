@@ -826,25 +826,37 @@ void testInsertLensGuard()
     CHECK(tl.clipById(again)->sourceStitch.lensGuard == G::Premium);
 }
 
-// The camera's own lens-guard setting (the X5's field 68) decides whether a
-// new file's clip has a guard; which one is Premium where it has it, not the
+// The camera's own lens-guard setting (an Insta360's field 68) decides
+// whether a new file's clip has a guard; which one is the camera's where it
+// names one (the X4), else Premium where the file has it, not the
 // neighbour's. A file's other clips keep what the user chose for it.
 void testInsertLensGuardFromCamera()
 {
     using G = stitch::PreviewStitchConfig::LensGuard;
+    using S = orbiscore::LensGuardSetting;
     stitch::LensGuardProfiles bare = stitch::LensGuardProfiles::all();
-    bare.fitted = false;
+    bare.setting = S::Bare;
     stitch::LensGuardProfiles guarded = stitch::LensGuardProfiles::all();
-    guarded.fitted = true;
-    stitch::LensGuardProfiles standardOnly{true, false, true};
+    guarded.setting = S::Fitted;
+    stitch::LensGuardProfiles standardOnly{true, false, S::Fitted};
     CHECK(bare.forNewClip(G::Premium) == G::None && bare.forNewClip(G::Standard) == G::None);
     CHECK(guarded.forNewClip(G::None) == G::Premium && guarded.forNewClip(G::Standard) == G::Standard);
     CHECK(standardOnly.forNewClip(G::None) == G::Standard);
     CHECK(standardOnly.forNewClip(G::Premium) == G::Standard);
     const stitch::LensGuardProfiles unsaid = stitch::LensGuardProfiles::all();
     CHECK(unsaid.forNewClip(G::None) == G::None && unsaid.forNewClip(G::Standard) == G::Standard);
-    const stitch::LensGuardProfiles noProfiles{false, false, true}; // nothing to stitch with
+    const stitch::LensGuardProfiles noProfiles{false, false, S::Fitted}; // nothing to stitch with
     CHECK(noProfiles.forNewClip(G::Premium) == G::None);
+    // Named by the camera: that guard, whatever the neighbour has; named
+    // without a profile for it, as a guard fitted.
+    stitch::LensGuardProfiles standard = stitch::LensGuardProfiles::all();
+    standard.setting = S::Standard;
+    stitch::LensGuardProfiles premium = stitch::LensGuardProfiles::all();
+    premium.setting = S::Premium;
+    CHECK(standard.forNewClip(G::Premium) == G::Standard && standard.forNewClip(G::None) == G::Standard);
+    CHECK(premium.forNewClip(G::Standard) == G::Premium && premium.forNewClip(G::None) == G::Premium);
+    const stitch::LensGuardProfiles premiumOnlyNamedStandard{false, true, S::Standard};
+    CHECK(premiumOnlyNamedStandard.forNewClip(G::None) == G::Premium);
 
     Timeline tl;
     const int a = tl.appendClip("bare.insv", 10000, 30.0, 3840, 3840, 0, false, bare);

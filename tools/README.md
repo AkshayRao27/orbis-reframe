@@ -52,7 +52,11 @@ firmware, lens calibration, capture settings, and a summary of the IMU and
 exposure data. The lens calibration comes twice: `Parameters:` is the short
 string in the maker-notes record (empty on the X6), `Extended:` the
 extended MEI string the stitch uses. `Lens guard:` is the camera's own
-lens-guard setting where the file records it (the X5: 0 bare, 5 fitted).
+lens-guard setting where the file records it, by telemetry-parser's name,
+with its guard detection's finding (field 104) where there is one, and as
+the model's row reads them (the X5: 0 bare, 5 fitted; the X4 set by hand:
+4 standard, 5 premium; 6 when it detects the guard itself, then a guard
+found is a guard fitted).
 `--imu` / `--exposure` print every sample, one per line, in
 a layout that lines up with `exiftool -ee` for comparison. `--gps` prints
 each GPS fix once (the file repeats it ten times a second): its time in the

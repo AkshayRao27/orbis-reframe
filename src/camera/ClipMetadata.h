@@ -185,15 +185,17 @@ struct ClipMetadata {
     std::string logProfile;
 
     // The lens shape with nothing in front of it and with each lens guard
-    // (accessory profiles: orbiscore::ApplyLensProfile); empty when the file has
-    // none.
+    // (accessory profiles: orbiscore::ApplyLensProfile); empty when neither
+    // the file nor its camera's model has one.
     std::optional<orbiscore::LensProfile> bareLens;
     std::optional<orbiscore::LensProfile> standardGuard;
     std::optional<orbiscore::LensProfile> premiumGuard;
-    // Whether the camera had a lens guard fitted, by its own setting (the
-    // X5's field 68, docs/formats/insta360-x5.md §5.4); empty when the file
-    // doesn't say. It doesn't say which guard.
-    std::optional<bool> guardFitted;
+    // What was in front of the lenses by the camera's own setting (an
+    // Insta360's field 68, read as its model writes it:
+    // orbiscore::InsvModel::guardSettings): bare, a guard (the X5, which
+    // doesn't say which), or the guard by name (the X4); empty when the file
+    // doesn't say.
+    std::optional<orbiscore::LensGuardSetting> guardSetting;
 
     // When recording started, by the camera's own clock: local time with no
     // zone, "YYYY-MM-DDThh:mm:ss"; "" when the file doesn't say. The date a

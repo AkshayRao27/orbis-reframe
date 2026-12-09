@@ -409,7 +409,7 @@
           "fov_deg": 200.0
         },
         "standard_guard": {
-          "name": "ProtectorS",
+          "name": "ProtectorA",
           "poly": [
             0.0,
             0.0321906505,
@@ -421,7 +421,7 @@
           "fov_deg": 195.0
         },
         "premium_guard": {
-          "name": "ProtectorA",
+          "name": "ProtectorS",
           "poly": [
             0.0,
             0.0321906505,

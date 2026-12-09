@@ -38,6 +38,7 @@
 #include <orbis-core/Smooth.h>
 #include <orbis-core/Ycbcr.h>
 #include <cstring>
+#include <optional>
 
 #include "support/CommaLocale.h"
 #include "support/TestTrailer.h"
@@ -77,6 +78,8 @@ constexpr double kPi = std::numbers::pi;
 constexpr double kDeg = kPi / 180.0;
 
 bool near(double a, double b, double eps) { return std::fabs(a - b) <= eps; }
+
+orbiscore::CameraCalibration x5Calibration(); // below
 
 // Stitch parameters with Insta360's lens poses, as the camera's reader sets
 // them; the stitch's own default is no camera's.
@@ -194,8 +197,8 @@ void testExtendedCalibration()
 
     // The X4 has a row of its own: the X5's axes and timing, the focal
     // reference from each file's field 27 alone, its blocks reversed as the
-    // X4 Air's but its 40-token string read as written, no guard profiles,
-    // none of the X5's own corrections.
+    // X4 Air's but its 40-token string read as written, its own guard
+    // profiles and guard setting, none of the X5's own corrections.
     {
         bool known = false;
         const orbiscore::InsvModel& x4 = orbiscore::FindInsvModel("Insta360 X4", &known);
@@ -207,8 +210,67 @@ void testExtendedCalibration()
         CHECK(std::string(x4.captureMode(3840)) == "8K" &&
               std::string(x4.captureMode(2880)) == "5.7K" &&
               std::string(x4.captureMode(1920)) == "4K" && !*x4.captureMode(3008));
-        CHECK(x4.focalRefW == 0.0 && !x4.standardGuard && !x4.premiumGuard &&
-              x4.lensProfiles.empty());
+        CHECK(x4.focalRefW == 0.0 && std::string(x4.standardGuard) == "ProtectorA" &&
+              std::string(x4.premiumGuard) == "ProtectorS" && x4.lensProfiles.size() == 3);
+        // The guards draw the picture larger by a constant +1.4 % (Standard)
+        // and +1.6 % (Premium); bare leaves the stitch's field of view.
+        const orbiscore::LensProfile* bare = nullptr;
+        const orbiscore::LensProfile* standard = nullptr;
+        const orbiscore::LensProfile* premium = nullptr;
+        for (const orbiscore::LensProfile& p : x4.lensProfiles) {
+            if (p.name == "bare")
+                bare = &p;
+            if (p.name == x4.standardGuard)
+                standard = &p;
+            if (p.name == x4.premiumGuard)
+                premium = &p;
+        }
+        CHECK(bare && standard && premium);
+        if (bare && standard && premium) {
+            orbiscore::StitchParams pb, ps, pp;
+            CHECK(orbiscore::ApplyLensProfile(pb, bare, nullptr) && !pb.accessory &&
+                  pb.fovDeg == orbiscore::StitchParams{}.fovDeg);
+            CHECK(orbiscore::ApplyLensProfile(ps, bare, standard) && ps.accessory &&
+                  ps.fovDeg == orbiscore::StitchParams{}.fovDeg);
+            CHECK(orbiscore::ApplyLensProfile(pp, bare, premium) && pp.accessory);
+            orbiscore::FisheyeStitcher ss, sp;
+            const orbiscore::CameraCalibration x5 = x5Calibration();
+            CHECK(ss.configure(x5, 3840, 3840, ps) && sp.configure(x5, 3840, 3840, pp));
+            for (const double deg : {5.0, 60.0, 92.0})
+                CHECK(near(ss.accessoryScale(deg * kDeg), 1.014, 1e-9) &&
+                      near(sp.accessoryScale(deg * kDeg), 1.016, 1e-9));
+        }
+        // Field 68: set by hand it names the guard; auto (6) is bare, as the
+        // camera's own stitch takes it.
+        const auto settingOf = [](const orbiscore::InsvModel& m, int64_t v)
+            -> std::optional<orbiscore::LensGuardSetting> {
+            for (const orbiscore::InsvModel::GuardSettingValue& g : m.guardSettings)
+                if (g.value == v)
+                    return g.setting;
+            return std::nullopt;
+        };
+        CHECK(settingOf(x4, 4) == orbiscore::LensGuardSetting::Standard &&
+              settingOf(x4, 5) == orbiscore::LensGuardSetting::Premium &&
+              settingOf(x4, 6) == orbiscore::LensGuardSetting::Bare &&
+              settingOf(x4, 0) == orbiscore::LensGuardSetting::Bare && !settingOf(x4, 1));
+        // Under auto (6), the detection's finding: a guard found is a guard
+        // fitted, nothing found (3) leaves auto's bare.
+        bool detections = x4.guardSettingAuto == 6 && !x4.guardDetections.empty();
+        for (const orbiscore::InsvModel::GuardSettingValue& g : x4.guardDetections)
+            detections = detections && g.value != 3 &&
+                         g.setting == orbiscore::LensGuardSetting::Fitted;
+        CHECK(detections);
+        CHECK(x5.guardSettingAuto == -1 && x5.guardDetections.empty());
+        // The X5 (and every other row that reads it) says only that a guard
+        // is fitted.
+        CHECK(settingOf(x5, 5) == orbiscore::LensGuardSetting::Fitted &&
+              settingOf(x5, 0) == orbiscore::LensGuardSetting::Bare && !settingOf(x5, 4) &&
+              !settingOf(x5, 6));
+        CHECK(settingOf(orbiscore::FindInsvModel("Insta360 X9"), 5) ==
+                  orbiscore::LensGuardSetting::Fitted &&
+              settingOf(orbiscore::FindInsvModel("Insta360 X4 Air"), 5) ==
+                  orbiscore::LensGuardSetting::Fitted &&
+              orbiscore::FindInsvModel("Insta360 X6").guardSettings.empty());
         CHECK(!x4.radialModelsExchanged && x4.lensCorrection == orbiscore::SeamCorrection{} &&
               !x4.photoGravityAxes && !x4.timelapseQuatAxes && !x4.photoLensCorrection &&
               x4.fileLimitSec == 0.0);
@@ -3220,6 +3282,7 @@ std::vector<uint8_t> metadataRecord(bool rawGyro)
         crop.pbVarint(1, 5376).pbVarint(2, 5376).pbVarint(3, 5312).pbVarint(4, 5312);
         m.pbBytes(27, crop.b);
         m.pbVarint(68, 5); // a lens guard fitted
+        m.pbVarint(104, 2); // the guard detection's finding
     }
     m.pbVarint(24, 2468081984ull);
     m.pbDouble(25, 21.244);
@@ -3445,7 +3508,7 @@ void testTrailerRecords()
         CHECK(notes->lens_profiles.size() == 2);
         CHECK(notes->crop_dst_w == 5312.0);
         CHECK(notes->creation_time == 20250904193105ull);
-        CHECK(notes->lens_guard_setting == 5);
+        CHECK(notes->lens_guard_setting == 5 && notes->guard_detected == 2);
         const orbiscore::LensProfile* bare = orbiscore::FindLensProfile(*notes, "bare");
         CHECK(bare && near(bare->poly[1], 0.05, 1e-12) && near(bare->poly[3], 2e-8, 1e-20));
         CHECK(bare && bare->fov_deg == 200.0);

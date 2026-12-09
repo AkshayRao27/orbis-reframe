@@ -5,6 +5,7 @@
 #include <orbis-core/stitch/LensProfile.h>
 #include <orbis-core/stitch/SeamCorrection.h>
 
+#include <cstdint>
 #include <span>
 #include <string>
 #include <string_view>
@@ -45,14 +46,32 @@ struct InsvModel {
     // permutation (docs/formats/insta360-x5.md §6.3).
     const char* imuAxes = nullptr;
 
-    // The lens-profile names (0x101 field 145) for the standard and premium
-    // lens guards. The X5's ProtectorA / ProtectorS / ProtectorAS carry
-    // identical data; which letter means which guard is a guess (A = premium,
-    // S = standard).
-    // Null when the model's files carry no profile table (the X6: no field
-    // 145, so the stitch takes every lens as bare).
+    // The lens-profile names (0x101 field 145, or lensProfiles below) for
+    // the standard and premium lens guards. A = standard, S = premium, as
+    // the X4 writes its guard setting by hand (field 68: 4 `ProtectA` with
+    // the Standard guard, 5 `ProtectS` with the Premium; guardSettings);
+    // the X5's ProtectorA / ProtectorS / ProtectorAS carry identical data.
+    // Null when the model's files carry no profile table and the row has
+    // none (the X6: no field 145, so the stitch takes every lens as bare).
     const char* standardGuard = nullptr;
     const char* premiumGuard = nullptr;
+
+    // What the camera's lens-guard setting (field 68, telemetry-parser's
+    // `offset_states`) means on the model's files, by value; a value not
+    // listed isn't used (and is logged). Empty when the model's files
+    // don't carry the field, or what it says isn't known.
+    struct GuardSettingValue {
+        int64_t value = -1;
+        LensGuardSetting setting = LensGuardSetting::Bare;
+    };
+    std::span<const GuardSettingValue> guardSettings = {};
+    // When the guard setting is `guardSettingAuto` (the camera detects the
+    // guard itself), what the detection found (field 104,
+    // `guard_detected_type`) by value, in place of the setting's own
+    // reading; a value not listed leaves it. -1 / empty when the model has
+    // no such setting or what it says isn't known.
+    int64_t guardSettingAuto = -1;
+    std::span<const GuardSettingValue> guardDetections = {};
 
     // The focal reference window's width (LensCalibExt::focalRefW) for files
     // that don't carry field 27. The X5's 5312; the X6's 7680 (its clips
