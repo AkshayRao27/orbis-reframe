@@ -27,8 +27,10 @@
 namespace camera {
 
 // The report's format; scripts reading reports check it. Raised when a
-// field changes meaning or goes; new fields don't raise it.
-constexpr int kClipReportFormat = 1;
+// field changes meaning or goes; new fields don't raise it. 2: the clip's
+// `guard_fitted` (true / false) became `guard_setting` (bare, fitted,
+// standard, premium).
+constexpr int kClipReportFormat = 2;
 
 // What the report holds and leaves out, for its top and for the dialog.
 extern const char* const kClipReportPrivacy[];
