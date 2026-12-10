@@ -644,7 +644,7 @@ CameraReader::Result readPhotoSeries(const std::vector<orbiscore::InsvStreamInfo
     // The time between photos, the camera's clock per photo: the median gap
     // (they're 9.9 to 23.1 s apart on the samples, 10.3 s typical). A model
     // whose tick is told from a video's frames has none for a photo.
-    const double tickUs = model.telemetryTickUs;
+    const double tickUs = out.telemetryTickUs = model.telemetryTickUs;
     if (photos.size() >= 2 && tickUs == 0)
         orbiscore::Warn("[camera] %s: the %s's telemetry clock isn't known for photos; the "
                         "series isn't timed or levelled\n",
@@ -752,7 +752,8 @@ CameraReader::Result Insta360Reader::read(const std::vector<orbiscore::InsvStrea
 
     // The telemetry's clock: without it the motion, marks and GPS can't be
     // put on the video, and aren't used.
-    const double tickUs = orbiscore::FindInsvTelemetryTickUs(model, out.path, out.fps);
+    const double tickUs = out.telemetryTickUs =
+        orbiscore::FindInsvTelemetryTickUs(model, out.path, out.fps);
     if (tickUs == 0)
         orbiscore::Warn("[camera] %s: the telemetry clock's tick isn't told by its exposure "
                         "records at %.3f fps; its motion, marks and GPS aren't used\n",
@@ -844,7 +845,7 @@ std::optional<orbiscore::ImuTrack> Insta360Reader::readImu(const ClipMetadata& c
         // Each photo's gravity and when it was taken, where it plays.
         std::vector<orbiscore::InsvPhotoGravity> photos;
         for (const Part& part : clip.parts) {
-            const auto tele = orbiscore::ReadInsvTelemetry(part.path, 1, model.telemetryTickUs);
+            const auto tele = orbiscore::ReadInsvTelemetry(part.path, 1, clip.telemetryTickUs);
             if (!tele || tele->imu.empty() || tele->first_frame_timestamp == 0) {
                 orbiscore::Warn("[camera] no gravity in %s, a photo of %s; left out of its "
                                 "levelling\n",
@@ -860,7 +861,7 @@ std::optional<orbiscore::ImuTrack> Insta360Reader::readImu(const ClipMetadata& c
         return orbiscore::MakeInsvPhotoTrack(photos, clip.captureScale, model);
     }
     // The clip's motion is used only with its clock known (read).
-    const double tickUs = orbiscore::FindInsvTelemetryTickUs(model, clip.path, clip.fps);
+    const double tickUs = clip.telemetryTickUs;
     if (!clip.hasMotion || tickUs == 0)
         return std::nullopt;
     auto tele = orbiscore::ReadInsvTelemetry(clip.path, 0, tickUs);
@@ -889,8 +890,7 @@ std::optional<orbiscore::ImuTrack> Insta360Reader::readImu(const ClipMetadata& c
 std::optional<orbiscore::GpsTrack> Insta360Reader::readGps(const ClipMetadata& clip) const {
     if (clip.gpsFixes == 0)
         return std::nullopt;
-    const double tickUs =
-        orbiscore::FindInsvTelemetryTickUs(orbiscore::FindInsvModel(clip.model), clip.path, clip.fps);
+    const double tickUs = clip.telemetryTickUs;
     if (tickUs == 0)
         return std::nullopt;
     // Each part's fixes by its own file, in clip time.
