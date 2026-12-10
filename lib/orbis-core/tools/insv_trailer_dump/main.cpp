@@ -22,6 +22,7 @@
 
 #include <orbis-core/insta360/InsvModels.h>
 #include <orbis-core/insta360/InsvTrailer.h>
+#include <orbis-core/media/Mp4Box.h>
 
 #include <cstdio>
 #include <cstring>
@@ -51,6 +52,21 @@ void PrintSummary(const orbiscore::InsvTelemetry& t) {
                     t.frame_timestamps.front() / 1000.0, t.frame_timestamps.back() / 1000.0);
     if (!t.timelapse_quats.empty())
         std::printf("Orientation:      %zu  (timelapse, record 0x1800)\n", t.timelapse_quats.size());
+}
+
+// The file's telemetry clock tick, in microseconds: its model's, or where
+// that changes with the firmware (the ONE R), told from the exposure record
+// at the video's rate as the app does (FindInsvTelemetryTickUs). 1 when
+// neither says, with a note, so the times print as the file stores them.
+double TickOf(const char* path, const std::optional<orbiscore::InsvMakerNotes>& notes) {
+    if (!notes)
+        return 1.0;
+    const double tick = orbiscore::FindInsvTelemetryTickUs(
+        orbiscore::FindInsvModel(notes->model), path, orbiscore::ReadMp4VideoFrameRate(path));
+    if (tick > 0)
+        return tick;
+    std::fprintf(stderr, "# the telemetry clock's tick isn't known: times in the file's own ticks\n");
+    return 1.0;
 }
 
 const char kUsage[] =
@@ -87,7 +103,7 @@ int main(int argc, char** argv) {
 
     if (want_marks) {
         const auto notes = orbiscore::ReadInsvMakerNotes(path);
-        const double tick = notes ? orbiscore::FindInsvModel(notes->model).telemetryTickUs : 1.0;
+        const double tick = TickOf(path, notes);
         const auto marks = orbiscore::ReadInsvHighlights(path, tick);
         if (!marks) {
             std::cerr << "No Insta360 trailer found in " << path << std::endl;
@@ -110,8 +126,7 @@ int main(int argc, char** argv) {
 
     if (want_gps) {
         const auto notes = orbiscore::ReadInsvMakerNotes(path);
-        const auto gps = orbiscore::ReadInsvGps(
-            path, notes ? orbiscore::FindInsvModel(notes->model).telemetryTickUs : 1.0);
+        const auto gps = orbiscore::ReadInsvGps(path, TickOf(path, notes));
         if (!gps) {
             std::cerr << "No Insta360 trailer found in " << path << std::endl;
             return 1;
@@ -133,8 +148,7 @@ int main(int argc, char** argv) {
 
     if (want_quats) {
         const auto notes = orbiscore::ReadInsvMakerNotes(path);
-        const auto tel = orbiscore::ReadInsvTelemetry(
-            path, 1, notes ? orbiscore::FindInsvModel(notes->model).telemetryTickUs : 1.0);
+        const auto tel = orbiscore::ReadInsvTelemetry(path, 1, TickOf(path, notes));
         if (!tel) {
             std::cerr << "No Insta360 trailer found in " << path << std::endl;
             return 1;
@@ -223,10 +237,8 @@ int main(int argc, char** argv) {
         std::cout << "\n";
     }
 
-    // At the model's clock tick (ms on the ONE X2), so the rate is in Hz.
-    const auto tel =
-        orbiscore::ReadInsvTelemetry(path, 0,
-                                     orbiscore::FindInsvModel(calib->model).telemetryTickUs);
+    // At the file's clock tick (ms on the ONE X2), so the rate is in Hz.
+    const auto tel = orbiscore::ReadInsvTelemetry(path, 0, TickOf(path, calib));
     if (tel) PrintSummary(*tel);
     return 0;
 }

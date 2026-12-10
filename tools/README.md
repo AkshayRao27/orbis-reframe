@@ -74,7 +74,12 @@ summary counts both. `--marks` prints the anchors record's lists (`# list
 type: count` and their device times in ms) and then each highlight mark
 (list 1) as seconds of the camera's clock from the first frame; the app
 turns those into video time, by the capture scale in slow motion and a
-timelapse.
+timelapse. The summary, `--gps`, `--quats` and `--marks` take the times at
+the camera's clock tick: the model's, or on a ONE R, whose tick changed
+with its firmware, the file's as the app tells it (its exposure record
+against the video's frame rate, read from the MP4 header). Where the file
+doesn't tell it, a first line says so and the times are the file's own
+ticks. `--imu` / `--exposure` always print the file's own ticks.
 
 **When:** a clip behaves oddly (stitch, sync, stabilization, GPS) and you want
 to see what the camera recorded; or when working on `lib/orbis-core/orbis-core/insta360/InsvTrailer`.
