@@ -20,12 +20,21 @@ namespace {
 // clip's Horizon lock (levels the detector's views; its gyro also drives the
 // capture-time correction when req.captureTiming, as
 // ReframeExportController::captureTimingFor does for playback / export with
-// the stabilization on). *timing: the stitch it set up.
-bool openStitch(const Request& req, stitch::NativeStitchSource& src,
+// the stabilization on). *timing: the stitch it set up. False with `err`
+// empty: `stop` came while it waited for the clip's IMU track.
+bool openStitch(const Request& req, const std::atomic<bool>& stop, stitch::NativeStitchSource& src,
                 std::shared_ptr<orbiscore::GyroStabilizer>& level, privacy::StitchTiming* timing, std::string& err)
 {
     level = std::make_shared<orbiscore::GyroStabilizer>();
-    if (const auto imu = camera::ReadClipImu(req.clipPath))
+    std::shared_ptr<const orbiscore::ImuTrack> imu;
+    if (req.imu) {
+        imu = req.imu([&stop](double) { return !stop.load(); });
+    } else if (auto read = camera::ReadClipImu(req.clipPath)) {
+        imu = std::make_shared<const orbiscore::ImuTrack>(std::move(*read));
+    }
+    if (stop.load())
+        return false;
+    if (imu)
         level->build(*imu, orbiscore::StabConfig::preset(orbiscore::StabMode::HorizonLock),
                      req.syncAdjustMs / 1000.0);
     // The views come straight from the lenses; 7680 is the equirect the CPU
@@ -73,8 +82,10 @@ Result run(const Request& req, const std::atomic<bool>& stop, const ProgressFn& 
     stitch::NativeStitchSource src;
     std::shared_ptr<orbiscore::GyroStabilizer> level;
     privacy::StitchTiming timing = privacy::StitchTiming::Corrected;
-    if (!openStitch(req, src, level, &timing, res.error))
+    if (!openStitch(req, stop, src, level, &timing, res.error)) {
+        res.stopped = res.error.empty();
         return res;
+    }
 
     privacy::StitchFrameSource frames(src, req.fromMs, req.toMs, fps, level);
     const auto t0 = Clock::now();
@@ -117,8 +128,10 @@ FollowResult follow(const Request& req, const orbiscore::BlurQuad& seed, int64_t
         return res;
     stitch::NativeStitchSource src;
     std::shared_ptr<orbiscore::GyroStabilizer> level;
-    if (!openStitch(req, src, level, &res.timing, res.error))
+    if (!openStitch(req, stop, src, level, &res.timing, res.error)) {
+        res.stopped = res.error.empty();
         return res;
+    }
     int n = 0;
     auto step = [&](bool backward) {
         return [&, backward](int64_t tMs, bool) {

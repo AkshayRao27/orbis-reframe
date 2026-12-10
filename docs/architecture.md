@@ -266,8 +266,9 @@ overlays read worked out from it after the track is handed over: a long
 GoPro take in chapters on a memory card takes seconds, and working out the
 motion about as long again. `StabilizerCache` builds when the track is in;
 the export, a screenshot, a crossfade's layer and the subject tracker wait
-for it on their own threads (`ClipJob::buildStab`). A track is kept only
-once a stabilizer has asked for it.
+for it on their own threads (`ClipJob::buildStab`), and so do the sync
+measurement and the plate scan (`TelemetryCache::trackWait`). A track is
+kept only once one of them has asked for it.
 
 Every path takes the de-rotation (and the stitch's capture-time correction,
 and the sync fine-tune's measurement) at the frame's exact time from the

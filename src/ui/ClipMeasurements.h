@@ -65,6 +65,12 @@ public:
         const stitch::LensCalibration *calibration, const std::atomic<bool> *cancel)>;
     void setSeamMeasure(SeamMeasure measure) { m_measureSeam = std::move(measure); }
 
+    // Where the sync measurement gets a file's IMU track: the window's one
+    // background read of each file (TelemetryCache::trackWait). Unset: it
+    // reads the file itself.
+    using Tracks = std::function<stitch::ImuWait(const QString &clipPath)>;
+    void setTracks(Tracks tracks) { m_tracks = std::move(tracks); }
+
     // Start whichever measurement is due next. Runs after the current event
     // (a load or add finishes first); not while playing.
     void schedule();
@@ -135,6 +141,7 @@ private:
     // during a job) and schedules again shortly.
     bool roomForAnother();
     bool m_roomRetry = false; // roomForAnother's schedule() pending
+    Tracks m_tracks;
     // What `clipPath` is measured as: its first main-track clip, if its file
     // is there; else, for the file previewed once it's due, the whole file
     // with its own stitch settings and measured values. None for a flat

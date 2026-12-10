@@ -330,9 +330,11 @@ void ClipMeasurements::maybeMeasureSync(const QString &clipPath)
     const auto guard = clip->sourceStitch.lensGuard;
     const auto cal = clip->sourceStitch.lensCalibration;
     const int session = m_session;
-    m_syncThread = QThread::create([this, path, in, out, clipPath, guard, cal, session] {
-        const stitch::ClipSyncResult r =
-            stitch::MeasureClipSync(path, in, out, &m_syncCancel, guard, cal ? &*cal : nullptr);
+    stitch::ImuWait imu = m_tracks ? m_tracks(clipPath) : stitch::ImuWait();
+    m_syncThread = QThread::create([this, path, in, out, clipPath, guard, cal, session,
+                                    imu = std::move(imu)] {
+        const stitch::ClipSyncResult r = stitch::MeasureClipSync(
+            path, in, out, &m_syncCancel, guard, cal ? &*cal : nullptr, imu);
         QMetaObject::invokeMethod(this, [this, clipPath, r, session] {
             m_syncThread->wait(); // its function has just returned
             m_syncThread->deleteLater();

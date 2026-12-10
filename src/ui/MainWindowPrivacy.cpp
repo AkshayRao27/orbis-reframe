@@ -21,6 +21,7 @@
 #include "ExportRunner.h"
 #include "PlaybackController.h"
 #include "SystemCheck.h"
+#include "TelemetryCache.h"
 #ifdef ORBIS_REFRAME_HAVE_PLATE_SCAN
 #include "PlateJobController.h"
 #endif
@@ -197,6 +198,7 @@ platescan::Request MainWindow::plateRequestFor(const ClipItem &c)
     req.seamColourBlend = c.sourceStitch.seamColourBlend;
     req.seamFlow = c.sourceStitch.seamFlow;
     req.captureTiming = StabilizerCache::captureTimingOn(c);
+    req.imu = m_telemetry->trackWait(c.sourcePath);
     return req;
 }
 #endif

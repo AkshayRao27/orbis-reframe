@@ -254,6 +254,7 @@ void MainWindow::setupModel()
     m_timeline = m_project->timeline();
     m_autosave = new Autosave(m_project, Autosave::kDefaultIntervalMs, this);
     m_measurements = new ClipMeasurements(m_project, m_clipBackend.measure, this);
+    m_measurements->setTracks(tracks());
     m_exports = new ExportRunner(this);
     connect(m_exports, &ExportRunner::busyChanged, this, [this] {
         updateExportEnabled();

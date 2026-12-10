@@ -17,7 +17,7 @@ namespace stitch {
 ClipSyncResult MeasureClipSync(const std::string& clipPath, int64_t trimInMs, int64_t trimOutMs,
                                const std::atomic<bool>* cancel,
                                PreviewStitchConfig::LensGuard lensGuard,
-                               const LensCalibration* calibration)
+                               const LensCalibration* calibration, const ImuWait& imuWait)
 {
     ClipSyncResult out;
     const auto fail = [&out](MeasureFailure why, std::string message) {
@@ -33,7 +33,9 @@ ClipSyncResult MeasureClipSync(const std::string& clipPath, int64_t trimInMs, in
     if (const MeasureFailure why = PrepareClipMeasurement(clipPath, lensGuard, calibration, calib, params, err);
         why != MeasureFailure::None)
         return fail(why, err);
-    const auto imu = camera::ReadClipImu(clipPath);
+    const auto imu = MeasurementImu(clipPath, imuWait, cancel);
+    if (cancel && cancel->load())
+        return fail(MeasureFailure::Cancelled, "cancelled");
     if (!imu)
         return fail(MeasureFailure::NoGyro, "no IMU track");
     // A timelapse's orientation per frame: the camera timed each frame's

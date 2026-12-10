@@ -14,12 +14,14 @@
 #include <PlateScanner.h> // privacy::FollowResult
 
 #include <IStitchSource.h> // stitch::PreviewStitchConfig
+#include <orbis-core/metadata/Imu.h>          // orbiscore::ImuTrack
 #include <orbis-core/stitch/LensColour.h>     // orbiscore::LensColour
 #include <orbis-core/stitch/SeamCorrection.h> // orbiscore::SeamCorrection
 
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 
 namespace platescan {
@@ -42,6 +44,13 @@ struct Request {
     // The capture-time correction, as playback has it: on with the
     // stabilization on (when the clip has a gyro track).
     bool captureTiming = true;
+    // The clip's IMU track (for the levelling), waited for on the job's
+    // thread: the window's one background read of each file
+    // (TelemetryCache::trackWait); null when it has none or the wait was
+    // stopped. Empty: the job reads the file itself.
+    std::function<std::shared_ptr<const orbiscore::ImuTrack>(
+        const std::function<bool(double fraction)>& progress)>
+        imu;
 };
 
 struct Result {

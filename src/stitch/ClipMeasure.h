@@ -1,6 +1,8 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -40,6 +42,20 @@ MeasureFailure PrepareClipMeasurement(const std::string& clipPath,
                                       orbiscore::CameraCalibration& calib,
                                       orbiscore::StitchParams& params, std::string& err,
                                       std::shared_ptr<const camera::ClipMetadata>* clip = nullptr);
+
+// A clip file's IMU track, waited for on the calling thread: the app's one
+// background read of each file (TelemetryCache::trackWait), so a measurement
+// doesn't read the file again beside it. Null when the file has none, or
+// `progress` returned false. Empty: the measurement reads the file itself
+// (tests, tools).
+using ImuWait = std::function<std::shared_ptr<const orbiscore::ImuTrack>(
+    const camera::ReadProgress& progress)>;
+
+// `clipPath`'s IMU track through `wait`, or read from the file when that's
+// empty. `cancel` (optional) ends a wait early, with null.
+std::shared_ptr<const orbiscore::ImuTrack> MeasurementImu(const std::string& clipPath,
+                                                          const ImuWait& wait,
+                                                          const std::atomic<bool>* cancel);
 
 // The time a measurement reads its frame at, for `ms` in `clip`: a video's
 // nearest keyframe (orbiscore::SnapToKeyframeMs), so the seek decodes one

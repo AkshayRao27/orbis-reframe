@@ -26,6 +26,18 @@ MeasureFailure PrepareClipMeasurement(const std::string& clipPath,
     return MeasureFailure::None;
 }
 
+std::shared_ptr<const orbiscore::ImuTrack> MeasurementImu(const std::string& clipPath,
+                                                          const ImuWait& wait,
+                                                          const std::atomic<bool>* cancel)
+{
+    if (wait)
+        return wait([cancel](double) { return !cancel || !cancel->load(); });
+    auto imu = camera::ReadClipImu(clipPath);
+    if (!imu)
+        return nullptr;
+    return std::make_shared<const orbiscore::ImuTrack>(std::move(*imu));
+}
+
 int64_t MeasureFrameMs(const camera::ClipMetadata& clip, int64_t ms, double fps)
 {
     return clip.photoCount > 0 ? ms : orbiscore::SnapToKeyframeMs(ms, fps);

@@ -27,10 +27,12 @@ struct ClipSyncResult {
 // spread across it). `cancel` (optional) is polled between frames.
 // `lensGuard` selects the stitch's lens profile, as in the preview;
 // `calibration` the camera's own lens calibration (null: the file's).
+// `imu`: where its IMU track comes from (empty: read from the file).
 ClipSyncResult MeasureClipSync(const std::string& clipPath, int64_t trimInMs, int64_t trimOutMs,
                                const std::atomic<bool>* cancel = nullptr,
                                PreviewStitchConfig::LensGuard lensGuard =
                                    PreviewStitchConfig::LensGuard::Premium,
-                               const LensCalibration* calibration = nullptr);
+                               const LensCalibration* calibration = nullptr,
+                               const ImuWait& imu = {});
 
 } // namespace stitch
