@@ -258,39 +258,39 @@ ClipTelemetry ReadClipTelemetry(const std::string& path, const ReadProgress& pro
             imuRead(nullptr);
         return out;
     }
-    if (c.clip->hasMotion) {
-        bool stopped = false;
-        const ReadProgress follow = [&](double f) {
-            stopped = progress && !progress(f);
-            return !stopped;
-        };
-        if (auto imu = c.reader->readImu(*c.clip, progress ? follow : ReadProgress()))
-            out.imu = std::make_shared<const orbiscore::ImuTrack>(std::move(*imu));
-        if (stopped) {
+    bool stopped = false;
+    const ReadProgress follow = [&](double f) {
+        stopped = progress && !progress(f);
+        return !stopped;
+    };
+    out.gps = c.reader->readTelemetry(
+        *c.clip, progress ? follow : ReadProgress(),
+        [&](std::optional<orbiscore::ImuTrack>&& imu) {
+            if (stopped) {
+                if (imuRead)
+                    imuRead(nullptr);
+                return false;
+            }
+            if (imu)
+                out.imu = std::make_shared<const orbiscore::ImuTrack>(std::move(*imu));
+            // The track to whoever stabilizes the clip now; the motion worked
+            // out from it after (as long again), unless the read is stopped
+            // meanwhile: the read's progress stays at the end, and returning
+            // false still stops it.
             if (imuRead)
-                imuRead(nullptr);
-            return {};
-        }
-    }
-    // The track to whoever stabilizes the clip now; the motion worked out
-    // from it after (as long again), unless the read was stopped meanwhile.
-    if (imuRead)
-        imuRead(out.imu);
-    if (out.imu) {
-        // The read's progress stays at the end meanwhile; returning false
-        // still stops it.
-        bool stopped = progress && !progress(1.0);
-        if (!stopped)
-            out.motion = orbiscore::BuildMotion(*out.imu, [&] {
-                stopped = stopped || (progress && !progress(1.0));
-                return stopped;
-            });
-        if (stopped)
-            return {};
-    }
-    if (c.clip->gpsFixes == 0)
-        return out;
-    out.gps = c.reader->readGps(*c.clip);
+                imuRead(out.imu);
+            if (out.imu) {
+                stopped = progress && !progress(1.0);
+                if (!stopped)
+                    out.motion = orbiscore::BuildMotion(*out.imu, [&] {
+                        stopped = stopped || (progress && !progress(1.0));
+                        return stopped;
+                    });
+            }
+            return !stopped && c.clip->gpsFixes > 0;
+        });
+    if (stopped)
+        return {};
     // The match is by the accelerometer, which a per-frame orientation doesn't have.
     if (!out.gps || !out.gps->clockStamped || !c.clip->hasMotion || c.clip->orientationPerFrame)
         return out;
@@ -308,6 +308,17 @@ ClipTelemetry ReadClipTelemetry(const std::string& path, const ReadProgress& pro
     for (orbiscore::GpsFix& f : out.gps->fixes)
         f.timeMs = fit->videoMs(f.timeMs);
     return out;
+}
+
+std::optional<orbiscore::GpsTrack> CameraReader::readTelemetry(const ClipMetadata& clip,
+                                                               const ReadProgress& progress,
+                                                               const ImuReady& imuReady) const {
+    std::optional<orbiscore::ImuTrack> imu;
+    if (clip.hasMotion)
+        imu = readImu(clip, progress);
+    if (!imuReady(std::move(imu)))
+        return std::nullopt;
+    return readGps(clip);
 }
 
 std::optional<Thumbnail> ReadClipThumbnail(const std::string& path) {

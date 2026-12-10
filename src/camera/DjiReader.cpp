@@ -71,7 +71,11 @@ struct Mp4 {
     // The other streams are discarded unread. False, with `err`, when the
     // track can't be read to its end: a clip whose metadata stops partway
     // would otherwise look as if it had no motion or GPS after that point.
-    bool samples(size_t max, std::vector<Bytes>& out, std::string& err) {
+    // `progress` (0..1, by the samples' time through the file) follows it:
+    // one sample a frame, spread over the whole file. When it asks to stop,
+    // false with `stopped` set and `err` empty.
+    bool samples(size_t max, std::vector<Bytes>& out, std::string& err,
+                 const ReadProgress& progress = {}, bool* stopped = nullptr) {
         out.clear();
         if (djmd < 0)
             return true;
@@ -82,10 +86,29 @@ struct Mp4 {
             err = "out of memory reading the DJI metadata";
             return false;
         }
+        // The track's own length: the file's isn't known without probing
+        // its streams, which this open doesn't.
+        const AVRational us{1, AV_TIME_BASE};
+        const AVStream* track = fmt->streams[djmd];
+        const int64_t fileUs = track->duration > 0 ? av_rescale_q(track->duration, track->time_base, us)
+                               : fmt->duration > 0 ? fmt->duration
+                                                   : 0;
         int rc = 0;
         while ((max == 0 || out.size() < max) && (rc = av_read_frame(fmt, pkt)) >= 0) {
-            if (pkt->stream_index == djmd && pkt->size > 0)
+            if (pkt->stream_index == djmd && pkt->size > 0) {
                 out.emplace_back(pkt->data, pkt->data + pkt->size);
+                if (progress && fileUs > 0 && pkt->pts != AV_NOPTS_VALUE &&
+                    !progress(std::clamp(
+                        static_cast<double>(av_rescale_q(pkt->pts, track->time_base, us)) /
+                            static_cast<double>(fileUs),
+                        0.0, 1.0))) {
+                    av_packet_unref(pkt);
+                    av_packet_free(&pkt);
+                    if (stopped)
+                        *stopped = true;
+                    return false;
+                }
+            }
             av_packet_unref(pkt);
         }
         av_packet_free(&pkt);
@@ -158,16 +181,19 @@ std::optional<orbiscore::DjiClipMeta> clipMeta(const Bytes& first,
 // The clip's frame metadata, every sample, from the clip itself. Not from
 // the proxy: it keeps one frame's sample in four (docs/formats/dji-360.md
 // §1), and reading only the djmd track of the clip costs about the same.
-// nullopt, with `err`, when the track can't be read.
+// nullopt, with `err`, when the track can't be read; nullopt with `err`
+// empty and `stopped` set when `progress` asked the read to stop.
 std::optional<std::vector<orbiscore::DjiFrameMeta>> frames(const ClipMetadata& clip,
-                                                           std::string& err) {
+                                                           std::string& err,
+                                                           const ReadProgress& progress = {},
+                                                           bool* stopped = nullptr) {
     Mp4 mp4;
     if (!mp4.open(clip.path)) {
         err = "the file can't be opened again to read its DJI metadata";
         return std::nullopt;
     }
     std::vector<Bytes> samples;
-    if (!mp4.samples(0, samples, err))
+    if (!mp4.samples(0, samples, err, progress, stopped))
         return std::nullopt;
     std::vector<orbiscore::DjiFrameMeta> out;
     for (const Bytes& s : samples)
@@ -341,48 +367,77 @@ CameraReader::Result DjiReader::read(const std::vector<orbiscore::InsvStreamInfo
     return Result::Read;
 }
 
-std::optional<orbiscore::ImuTrack> DjiReader::readImu(const ClipMetadata& clip,
-                                                  const ReadProgress&) const {
+namespace {
+
+// What the motion and the GPS are both made from: the clip metadata and
+// every frame's. nullopt when they can't be read (logged as `what`'s, unless
+// `stopped`).
+struct Telemetry {
+    orbiscore::DjiClipMeta meta;
+    const orbiscore::DjiModel* model = nullptr;
+    std::vector<orbiscore::DjiFrameMeta> frames;
+};
+std::optional<Telemetry> readTelemetryOf(const ClipMetadata& clip, const char* what,
+                                         const ReadProgress& progress, bool* stopped) {
     std::string err;
     const auto first = firstSample(clip.path, err);
     if (!first) {
-        logUnread(clip.path, "motion", err);
+        logUnread(clip.path, what, err);
         return std::nullopt;
     }
-    const orbiscore::DjiModel* model = nullptr;
+    Telemetry t;
     bool known = false;
-    const auto meta = clipMeta(*first, model, known, clip.path);
+    auto meta = clipMeta(*first, t.model, known, clip.path);
     if (!meta)
         return std::nullopt;
-    const auto all = frames(clip, err);
+    t.meta = std::move(*meta);
+    auto all = frames(clip, err, progress, stopped);
     if (!all) {
-        logUnread(clip.path, "motion", err);
+        logUnread(clip.path, what, err);
         return std::nullopt;
     }
-    return orbiscore::MakeDjiAttitudeTrack(*all, *meta, *model, clip.fps);
+    t.frames = std::move(*all);
+    return t;
+}
+
+std::optional<orbiscore::GpsTrack> gpsOf(const Telemetry& t) {
+    orbiscore::GpsTrack gps = orbiscore::MakeDjiGpsTrack(t.frames, t.meta.clipTimestampUs);
+    if (gps.fixes.empty())
+        return std::nullopt;
+    return gps;
+}
+
+} // namespace
+
+std::optional<orbiscore::ImuTrack> DjiReader::readImu(const ClipMetadata& clip,
+                                                  const ReadProgress& progress) const {
+    const auto t = readTelemetryOf(clip, "motion", progress, nullptr);
+    if (!t)
+        return std::nullopt;
+    return orbiscore::MakeDjiAttitudeTrack(t->frames, t->meta, *t->model, clip.fps);
 }
 
 std::optional<orbiscore::GpsTrack> DjiReader::readGps(const ClipMetadata& clip) const {
-    std::string err;
-    const auto first = firstSample(clip.path, err);
-    if (!first) {
-        logUnread(clip.path, "GPS", err);
+    const auto t = readTelemetryOf(clip, "GPS", {}, nullptr);
+    return t ? gpsOf(*t) : std::nullopt;
+}
+
+std::optional<orbiscore::GpsTrack> DjiReader::readTelemetry(const ClipMetadata& clip,
+                                                            const ReadProgress& progress,
+                                                            const ImuReady& imuReady) const {
+    // The motion and the GPS are in the same samples, one a frame: the file
+    // is gone through once for both. Without motion, only the GPS's read,
+    // if it's wanted.
+    if (!clip.hasMotion)
+        return CameraReader::readTelemetry(clip, progress, imuReady);
+    bool stopped = false;
+    const auto t = readTelemetryOf(clip, "motion or GPS", progress, &stopped);
+    std::optional<orbiscore::ImuTrack> imu;
+    if (t)
+        imu = orbiscore::MakeDjiAttitudeTrack(t->frames, t->meta, *t->model, clip.fps);
+    if (!imuReady(std::move(imu)) || !t || stopped)
         return std::nullopt;
-    }
-    const orbiscore::DjiModel* model = nullptr;
-    bool known = false;
-    const auto meta = clipMeta(*first, model, known, clip.path);
-    if (!meta)
-        return std::nullopt;
-    const auto all = frames(clip, err);
-    if (!all) {
-        logUnread(clip.path, "GPS", err);
-        return std::nullopt;
-    }
-    orbiscore::GpsTrack t = orbiscore::MakeDjiGpsTrack(*all, meta->clipTimestampUs);
-    if (t.fixes.empty())
-        return std::nullopt;
-    return t;
+    return gpsOf(*t);
 }
 
 std::optional<Thumbnail> DjiReader::readThumbnail(const std::string& path) const {

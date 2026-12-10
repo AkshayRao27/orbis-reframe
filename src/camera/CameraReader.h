@@ -6,6 +6,7 @@
 
 #include <nlohmann/json_fwd.hpp>
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -43,6 +44,16 @@ public:
     // The GPS track lined up with the video; nullopt when the clip has none
     // or the file doesn't say how it lines up.
     virtual std::optional<orbiscore::GpsTrack> readGps(const ClipMetadata& clip) const = 0;
+    // Both, for ReadClipTelemetry: the motion (none when !clip.hasMotion)
+    // handed to `imuReady` as soon as it's read -- whoever stabilizes the
+    // clip needn't wait for the rest -- then, if that returns true, the GPS.
+    // `progress` follows the motion's read, as readImu's. By default
+    // readImu() and readGps(); a family whose two come from the same pass
+    // over the file reads it once.
+    using ImuReady = std::function<bool(std::optional<orbiscore::ImuTrack>&& imu)>;
+    virtual std::optional<orbiscore::GpsTrack> readTelemetry(const ClipMetadata& clip,
+                                                             const ReadProgress& progress,
+                                                             const ImuReady& imuReady) const;
     // By its name (or, renamed, the name the file holds): the clip file
     // `path` would belong to if it is another file of a take (a lens's own
     // file, the camera's proxy); nullopt for any other file. ClipFileOf

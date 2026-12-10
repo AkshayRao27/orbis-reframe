@@ -11,6 +11,7 @@
 // Exit code is the failure count.
 
 #include "ClipMetadata.h"
+#include "DjiReader.h"
 #include "GoproReader.h"
 #include "MediaInfo.h"
 #include <orbis-core/stitch/BlurQuads.h>
@@ -1421,6 +1422,57 @@ void testDjiAvata360(const std::filesystem::path& osv, const std::filesystem::pa
     if (tele.gps && !tele.gps->fixes.empty())
         CHECK(tele.gps->fixes.front().timeMs >= 0 && tele.gps->fixes.front().timeMs < 200 &&
               tele.gps->fixes.back().timeMs > 80000);
+    // Its motion and GPS come from one pass over the file
+    // (DjiReader::readTelemetry): the same as each read on its own.
+    {
+        const auto gpsAlone = camera::DjiReader().readGps(*clip);
+        CHECK(tele.imu && imu && tele.imu->orientation.size() == imu->orientation.size() &&
+              tele.imu->frameTimes.size() == imu->frameTimes.size() &&
+              tele.imu->offsetSec == imu->offsetSec && tele.imu->readoutSec == imu->readoutSec);
+        if (tele.imu && imu && tele.imu->orientation.size() == imu->orientation.size()) {
+            bool same = true;
+            for (size_t i = 0; i < imu->orientation.size(); ++i)
+                same = same && tele.imu->orientation[i].timestamp == imu->orientation[i].timestamp &&
+                       std::equal(std::begin(tele.imu->orientation[i].up),
+                                  std::end(tele.imu->orientation[i].up),
+                                  std::begin(imu->orientation[i].up));
+            CHECK(same);
+        }
+        CHECK(gpsAlone && tele.gps && gpsAlone->fixes.size() == tele.gps->fixes.size());
+        if (gpsAlone && tele.gps && gpsAlone->fixes.size() == tele.gps->fixes.size()) {
+            bool same = true;
+            for (size_t i = 0; i < gpsAlone->fixes.size(); ++i) {
+                const orbiscore::GpsFix &a = gpsAlone->fixes[i], &b = tele.gps->fixes[i];
+                same = same && a.timeMs == b.timeMs && a.latitude == b.latitude &&
+                       a.longitude == b.longitude && a.speedMps == b.speedMps &&
+                       a.altitudeM == b.altitudeM;
+            }
+            CHECK(same);
+        }
+        // The read is followed through the file (by the samples' time), and
+        // stopped part-way it ends with nothing -- not the part read.
+        int calls = 0;
+        double last = 0.0;
+        bool rising = true;
+        camera::ReadClipTelemetry(osv.string(), [&](double f) {
+            ++calls;
+            rising = rising && f >= last;
+            last = f;
+            return true;
+        });
+        CHECK(calls > 1000 && rising && last == 1.0);
+        bool handedOver = false;
+        double stoppedAt = 0.0;
+        const camera::ClipTelemetry stopped = camera::ReadClipTelemetry(
+            osv.string(),
+            [&](double f) {
+                stoppedAt = f;
+                return f < 0.3;
+            },
+            [&](const std::shared_ptr<const orbiscore::ImuTrack>& t) { handedOver = t != nullptr; });
+        CHECK(!stopped.imu && !stopped.gps && stopped.motion.empty() && !handedOver);
+        CHECK(stoppedAt >= 0.3 && stoppedAt < 0.35);
+    }
 
     // The proxy names the clip.
     std::filesystem::path lrf = osv;
