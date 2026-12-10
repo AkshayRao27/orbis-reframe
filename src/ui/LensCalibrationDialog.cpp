@@ -364,8 +364,8 @@ void LensCalibrationDialog::start()
         return;
     }
     if (clip->lenses[0].model != orbiscore::LensModel::Mei) {
-        m_status->setText(tr("Calibrate lenses works on Insta360 recordings so far. This camera "
-                             "describes its lenses another way; its clips stitch with the "
+        m_status->setText(tr("Calibrate lenses doesn't work on this camera's recordings yet: it "
+                             "describes its lenses another way, and its clips stitch with the "
                              "calibration in their files."));
         return;
     }

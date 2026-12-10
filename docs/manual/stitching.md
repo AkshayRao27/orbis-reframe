@@ -84,9 +84,10 @@ can be off by a few tenths of a degree: far-away things along the seam then
 don't quite line up, and the picture as a whole sits slightly differently
 from where Insta360 Studio puts it. **Calibrate lenses…** measures your own
 camera's lenses with a chart on your monitor, so the two pictures line up
-better than with the model in the file. It works on Insta360 cameras: the
-DJI Avata 360 describes its lenses another way, and its clips are always
-stitched with the model in their file.
+better than with the model in the file. It works on Insta360 cameras
+except the ONE R: the ONE R and the DJI Avata 360 describe their lenses
+another way, and their clips are always stitched with the model in their
+file.
 
 **Lens calibration** says which model a clip is stitched with:
 
