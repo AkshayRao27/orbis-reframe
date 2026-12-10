@@ -803,6 +803,14 @@ double CaptureScale(const InsvTelemetry& tele, double fps) {
     return 1.0;
 }
 
+std::string InsvLogProfile(const std::string& gamma_mode) {
+    if (gamma_mode == "I_Log")
+        return "I-Log";
+    if (gamma_mode == "log")
+        return "LOG";
+    return {};
+}
+
 std::optional<InsvThumbnail> ReadInsvThumbnail(const std::string& file_path) {
     std::ifstream file(file_path, std::ios::binary);
     if (!file) return std::nullopt;

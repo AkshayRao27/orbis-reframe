@@ -3630,6 +3630,11 @@ void testTrailerRecords()
         CHECK(near(t->rolling_shutter_ms, 21.244, 1e-12));
         CHECK(near(t->gyro_timestamp_ms, 1.6, 1e-12));
         CHECK(t->gamma_mode == "I_Log");
+        CHECK(orbiscore::InsvLogProfile(t->gamma_mode) == "I-Log");
+        CHECK(orbiscore::InsvLogProfile("log") == "LOG"); // the ONE R's
+        CHECK(orbiscore::InsvLogProfile("standard").empty() &&
+              orbiscore::InsvLogProfile("linear").empty() &&
+              orbiscore::InsvLogProfile("vivid").empty() && orbiscore::InsvLogProfile("").empty());
         CHECK(t->imu.size() == 3);
         if (t->imu.size() == 3) {
             CHECK(t->imu[1].timestamp == 1001000);

@@ -110,7 +110,8 @@ What's left before it's supported:
 Experimental, with the Dual-Lens 360 Mod in its 5.7K mode. Its clips are
 the ONE X2's three files (`VID_…_00_…`, `VID_…_10_…` and `LRV_…_11_…`) and
 come in the same way; they open, stitch, [stabilize](stabilization.md) and
-export, in H.264 or H.265, on the camera's old and new firmware. The
+export, in H.264 or H.265, on the camera's old and new firmware; LOG goes
+through the camera maker's LUT (see [Colour](colour.md#luts)). The
 camera writes a simpler lens calibration than the X-series, so the stitch
 takes its lenses as ideal fisheye lenses, and it hasn't been compared
 with Insta360 Studio's yet. **Calibrate lenses…** doesn't work on its

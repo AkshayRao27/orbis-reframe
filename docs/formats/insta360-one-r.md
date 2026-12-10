@@ -130,13 +130,16 @@ Framed as on the ONE X2 (ONE X2 §4): footer version 3, no Offsets table.
 | # | name | ONE R | notes |
 |---|---|---|---|
 | 5 | `offset` | **the only calibration** (§5) | |
+| 11 | `gps` | 3 doubles: the start fix (latitude, longitude, altitude); zeros or absent on a take without one | the five local takes: a fix on two, zeros on two, absent on one |
 | 17 | `original_offset` | absent to v1.2.66, empty from v2.0.0 | |
-| 22 | `gamma_mode` | `linear`, `log` (v1), `vivid` (v2) | the colour profile; ❓ which `linear` is |
+| 22 | `gamma_mode` | `linear`, `log` (v1), `vivid` (v2) | the colour profile; `log` is the LOG mode (*Modes and sample clips*); ❓ which `linear` is |
 | 24 | `first_frame_timestamp` | ms to v1.2.66, **µs from v2.0.0** | v1: 6-11 ms before the nearest exposure stamp (the ONE X2: 5 ms); v2: equal to one, as on the X5 |
 | 25 | `rolling_shutter_time` | 35.22 (v1, 25 fps), 23.52 (v1, 29.97), 31.20 (v2, 25), 22.28 (v2, 29.97) ms | one value per firmware generation and rate |
 | 28 | `gyro_timestamp` | −12 (v1, 25 fps), −6 (v1, 29.97), +0.35 (v2, 25), +1.5 (v2, 29.97) ms | the same split (§7) |
+| 31 | `gyro_calib` | 6 × f64 and the calibration's Unix time in seconds, one per camera | **already applied to the IMU record** (§6) |
+| 36 | `first_gps_timestamp` | Unix ms on a take with GPS, field 24's value on one without | the first frame's time on the GPS clock? (§8) |
 | 53-56, 111, 112, 145 | the other calibrations, lens profiles | **absent** | the ONE X2 has 53-56 |
-| 57, 58, 61-65 | | from v2.0.0 only | **62 `is_raw_gyro` = 1**, 65 `gyro_cfg_info` {32, 2000} |
+| 57, 58, 61-65 | | 57 and 58 from v1.2.66 (the one local take of it), 61-65 from v2.0.0 | **62 `is_raw_gyro` = 1**, 65 `gyro_cfg_info` {32, 2000} |
 | 60 | `photo_rot` | absent | |
 
 ## 5. Calibration ✅
@@ -236,6 +239,17 @@ them, scaled by field 27's crop (3040 → 2880 per lens) as there.
   timestamps**; from v2.0.0 the X5's 20-byte raw samples scaled by field 65
   at **~995 Hz, µs timestamps** (853-995 Hz on the v2.0.0 takes ❓).
 - The IMU starts 0.2-1.8 s before the first frame.
+- ✅ **The camera's own calibration is already applied** (field 31, checked
+  2026-12-10 on the five local takes). Field 31 holds six values between
+  0.0007 and 0.031 and the time it was made: one set per camera, made again
+  on camera A between v1.1.43 and v1.2.66. A take with no motion (v1.2.66,
+  31 s) reads under 0.001 rad/s (0.06°/s) on each gyro axis, while five of
+  its camera's six values are 0.004-0.028, whichever three are the gyro's:
+  they aren't to be subtracted again. The stabilizer's own bias fit takes
+  whatever is left.
+- At rest the accelerometer reads 0.99-1.01 g on camera A (v1) and
+  0.97-0.98 g on camera B (v2, scaled by field 65). The levelling uses its
+  direction only.
 - ✅ **Axes `-z,x,-y`** (sphere X ← −raw z, Y ← raw x, Z ← −raw y): the
   ONE X2's `z,x,y` turned 180° about sphere Y. The clip report's axis fit
   (`--clip-report --measure`) on six takes with turns, 33 s to 8 min, five
@@ -274,6 +288,17 @@ Record `0x0700` holds fixes at 1 Hz on 22 takes, but nothing places them on
 the video's clock (no field 98, no flight speed to match), so the app
 doesn't use them and says so. ❓ Their source and how they line up.
 
+- ⚠️ **Field 36 may place them** (checked 2026-12-10 on the five local
+  takes). On the four with record `0x0700` it is a Unix time in ms, and
+  the first fix follows it by 2.3-3.1 s; on the one without, it equals
+  field 24, the first frame's time on the device clock. So it is likely the
+  first frame's time on the GPS clock, which would put a fix at
+  `fix time − field 36` in the video. Not checked against motion: the fixes
+  are few for that. They cover only the start of each take, with gaps:
+  4 fixes over 3 s of 209 s, 29 over 28 s of 31 s, 45 over 107 s of 631 s
+  (gaps up to 26 s), 14 over 59 s of 498 s. Speeds are walking pace or
+  below.
+
 ## Modes and sample clips
 
 The Dual-Lens 360 Mod's modes 📖 (the ONE R manual's video and photo FAQs,
@@ -286,7 +311,7 @@ the firmware notes), with our clips. The status words are the X5's (X5
 | 360 Video 4K | 3840×1920, 50 / 30 | ❓ one file or two | none | **wanted**: the layout below 5.7K |
 | 360 Video 3K | 3008×1504, 100 | ❓ | none | wanted |
 | HDR Video | ❓ | | ❓ (field 26, §1) | **wanted**, labelled |
-| LOG | | | 19 takes (v1.1.43, 29.97) | opens and stitches; ❓ no LUT published for the ONE R |
+| LOG | | | 19 takes (v1.1.43, 29.97) | opens and stitches; field 22 `log`. Insta360 publishes a LUT for it: `DUAL-LENS-360.CUBE` (65³) in its ONE R LUT pack, with `1-INCH.CUBE` and `4K-WIDE-ANGLE.CUBE` for the flat mods. ❓ not yet tried on a LOG take |
 | Vivid | | | 7 takes (v2, 29.97) | opens and stitches |
 | Timelapse, TimeShift, Bullet Time | | | none | wanted |
 | Split recording | | ❓ | none: 21 min 8 s is one file | wanted, low |
@@ -308,6 +333,9 @@ Read (2026-12-10):
 - **The preview** from records 0x200 / 0x500, H.264 or HEVC (§3).
 - **The IMU axes `-z,x,-y`** (§6), the ONE X2's capture time (§7), and a
   lens correction for the model (§5).
+- **The colour profile** (field 22): `log` is the log profile LOG, so a LOG
+  clip shows it in Media information and asks for its LUT in the Colour
+  section, as an X5 I-Log clip does (since 2026-12-10).
 
 ## 10. Open questions
 
@@ -316,7 +344,7 @@ Read (2026-12-10):
 2. The 4K and 3K modes' files.
 3. How much the lens departs from equidistant inside the circle (§5): a
    comparison with Insta360 Studio's stitch of a frame.
-4. Where the GPS fixes come from and how they line up (§8).
+4. Where the GPS fixes come from, and whether field 36 lines them up (§8).
 5. Whether a longer take splits.
 
 ## Before it's supported
@@ -334,6 +362,9 @@ it stays experimental until all five hold.
 
 ## Sources
 
+- Insta360 LUT downloads (the ONE R's LUT pack, `Insta360 ONE R LUT.zip`,
+  three 65³ `.cube` files, dated 2025-04-22):
+  <https://www.insta360.com/download/i-log>
 - Our clips (above), 2026-12-10: `ffprobe`, `insv_trailer_dump`, a trailer
   and protobuf walk following X5 §4–§5, the app's clip report.
 - Insta360 ONE R online manual, FAQ: hardware, video, photo:

@@ -145,7 +145,8 @@ struct InsvTelemetry {
     double rolling_shutter_ms = 0;
     // Field 22: the colour profile the clip was filmed in -- "standard", or
     // "I_Log" for Insta360's log profile (§3.3; the stream itself is tagged
-    // the same either way). Empty when absent.
+    // the same either way); the ONE R writes "linear", "log" or "vivid".
+    // Empty when absent.
     std::string gamma_mode;
     // Record 128 (TimeMap), written by Insta360 software on trimmed exports:
     // the original recording time (ms) of this file's video at t = 0. Field
@@ -310,6 +311,10 @@ double ReadInsvTelemetryTickUs(const std::string& file_path, double fps);
 // records run on the camera's clock, so this turns video time into theirs
 // (docs/formats/antigravity-a1.md, *Slow motion and timelapse*).
 double CaptureScale(const InsvTelemetry& tele, double fps);
+
+// The log profile a field 22 value is, by Insta360's name ("I-Log" for
+// "I_Log", "LOG" for the ONE R's "log"); "" when it isn't one.
+std::string InsvLogProfile(const std::string& gamma_mode);
 
 // One GPS fix from the trailer's 0x700 record (docs/formats/insta360-x5.md §8).
 struct InsvGpsFix {

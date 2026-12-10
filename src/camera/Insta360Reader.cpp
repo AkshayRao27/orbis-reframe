@@ -781,7 +781,7 @@ CameraReader::Result Insta360Reader::read(const std::vector<orbiscore::InsvStrea
             out.captureFps = tele->capture_fps;
         // Field 22 (§3.3): the stream itself is tagged the same either way.
         out.colorProfile = tele->gamma_mode;
-        out.logProfile = tele->gamma_mode == "I_Log" ? "I-Log" : "";
+        out.logProfile = orbiscore::InsvLogProfile(tele->gamma_mode);
         out.gpsRecords = static_cast<int64_t>(tele->gps_records);
         out.gpsFixes = tickUs > 0 ? static_cast<int64_t>(tele->gps_fixes) : 0;
         out.gpsRateHz = tele->gps_rate_hz;
