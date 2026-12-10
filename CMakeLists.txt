@@ -155,7 +155,9 @@ endif()
 # imgproc into `features`, findHomography / estimateAffinePartial2D from
 # calib3d into `geometry`. ORBIS_OPENCV_HAS_FEATURES: feature-point tracking
 # is there (the sync fine-tune, residual_stab, the plate scan); the seam flow
-# and stitch_bench's measures need only the three modules above.
+# and stitch_bench's measures need only the three modules above. The sources
+# take the matching headers from <orbis-core/opencv/Features.h> and
+# Geometry.h, which test the same version: change both together.
 set(ORBIS_OPENCV_HAS_FEATURES ${OpenCV_FOUND})
 if(OpenCV_FOUND AND OpenCV_VERSION VERSION_GREATER_EQUAL 5)
     if(NOT TARGET opencv_features)

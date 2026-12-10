@@ -255,6 +255,10 @@ if(ORBIS_OPENCV_HAS_FEATURES)
         # The camera's turn between frames, from the picture (FitImuAxisMap's input).
         orbis-core/stab/ImageTurnTracker.h
         orbis-core/stab/ImageTurnTracker.cpp
+        # OpenCV's headers for what moved between modules in OpenCV 5
+        # (Geometry.h is for the app's plate scan).
+        orbis-core/opencv/Features.h
+        orbis-core/opencv/Geometry.h
     )
     target_include_directories(orbiscore_optical PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} PRIVATE ${OpenCV_INCLUDE_DIRS})
     target_link_libraries(orbiscore_optical PUBLIC orbiscore

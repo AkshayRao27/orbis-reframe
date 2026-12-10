@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 #include <orbis-core/stab/ImageTurnTracker.h>
 
+#include <orbis-core/opencv/Features.h>
+
 #include <opencv2/imgproc.hpp>
 #include <opencv2/video/tracking.hpp>
 
