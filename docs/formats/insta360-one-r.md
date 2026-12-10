@@ -186,27 +186,32 @@ them, scaled by field 27's crop (3040 → 2880 per lens) as there.
   lenses where field 5 says on stills (golblick, against 14 exported
   scenes, 0.03°), so ❓ where the video's turn comes from.
 - ✅ **A lens correction for the model** (`InsvModel::lensCorrection`,
-  measured 2026-12-10): lens 1 turned (+0.78, −0.65, +0.05)°, the median of
-  the per-clip fit over all 86 takes, its turn only. Scored the same way on
-  every take:
+  measured 2026-12-10): lens 1 turned (+0.49, −0.98, +0.05)°, its turn
+  only: yaw and pitch the mean of the two cameras' own medians of the
+  per-clip fit, roll the median over all 86 takes. ⚠️ The two cameras'
+  medians differ (yaw +0.79 / +0.19°, pitch −0.63 / −1.33°), so part of
+  the turn is each unit's; each camera counts as one sample of the model,
+  where the median over all takes would be mostly camera A's (81 of 86).
+  Scored the same way on every take:
 
   | correction | camera A (81) | camera B (5) | worse than none |
   |---|---|---|---|
   | none | 0.388° | 0.304° | |
-  | **the median turn (the row's)** | **0.120°** | **0.193°** | 3 takes |
+  | the median turn over all takes (+0.78, −0.65, +0.05)° | 0.120° | 0.193° | 3 takes |
   | the median, centre and radius too | 0.122° | 0.231° | 2 |
-  | the mean of the two cameras' medians | 0.171° | 0.162° | 2 |
+  | **the mean of the two cameras' medians (the row's)** | **0.171°** | **0.162°** | 2 |
   | camera A's own median | 0.119° | 0.259° | 3 |
   | camera B's own median | 0.306° | 0.159° | 15 |
 
-  The three it makes worse start close already (0.09, 0.12, 0.24°). On
-  20-30 s of each take long enough (80), frames it wasn't fitted on: 0.364
-  → 0.111° on camera A, 0.299 → 0.177° on camera B, worse on 4, two of
-  them clearly (0.13 → 0.23°, 0.09 → 0.28°). ⚠️ The two cameras' own
-  medians differ (yaw +0.79 / +0.19°, pitch −0.63 / −1.33°), so part of
-  the turn is each unit's: camera B is left 0.19° apart, and a third
-  camera may be left further. The per-clip seam correction still fits a
-  clip on its own.
+  The median over all takes does a little better on camera A and worse
+  on B. On 20-30 s of each take long enough (80), frames it wasn't fitted
+  on, it went 0.364 → 0.111° on camera A and 0.299 → 0.177° on camera B,
+  worse on 4; the row's value isn't scored that way yet. Checked again
+  on four takes (three of A's, one of B's; first 10 s, 8 frames): none
+  0.54 / 0.59 / 0.33 / 0.37°, the median 0.35 / 0.16 / 0.11 / 0.27°, the
+  row's 0.30 / 0.17 / 0.13 / 0.25°. A third camera may be left further
+  apart than either; the per-clip seam correction still fits a clip on
+  its own.
 - ⚠️ **No lens curve.** The equidistant model is exact only at the axis and
   where the seam fit checks it, at ~97°. A curve fitted against Insta360
   Studio's stitch of ONE R stills (golblick's `insta360-agent-notes.md`,
