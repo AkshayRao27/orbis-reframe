@@ -13,8 +13,7 @@ struct TelemetryCache::Job {
     std::shared_ptr<std::promise<Track>> imuPromise;
     std::shared_ptr<std::atomic<double>> progress;
 
-    // Nothing read: whoever waits gets nothing (the cache going, or the
-    // file forgotten before its turn).
+    // Nothing read: whoever waits gets nothing (the cache going).
     void callOff(const Readings &r = {}) const
     {
         imuPromise->set_value(r.imu);
@@ -319,15 +318,18 @@ void TelemetryCache::forget(const QStringList &paths)
 {
     std::lock_guard lk(m_core->mx);
     for (const QString &p : paths) {
-        m_core->entries.remove(p);
         m_core->tracks.removeAll(p);
-        // Not read for nothing: a read still waiting its turn is called off
-        // (one under way finishes, and isn't kept).
-        const auto queued = std::find_if(m_core->queue.begin(), m_core->queue.end(),
-                                         [&](const Job &j) { return j.path == p; });
-        if (queued != m_core->queue.end()) {
-            queued->callOff();
-            m_core->queue.erase(queued);
-        }
+        // A read still waiting its turn hasn't opened the file yet, so it
+        // reads it as it is now: kept, and whoever waits for it (an export
+        // about to stabilize the clip) gets that read. Only what it gave
+        // before, of the old file, goes. One under way finishes, and isn't
+        // kept.
+        const bool queued = std::any_of(m_core->queue.begin(), m_core->queue.end(),
+                                        [&](const Job &j) { return j.path == p; });
+        const auto it = m_core->entries.find(p);
+        if (queued && it != m_core->entries.end())
+            it->before = {};
+        else
+            m_core->entries.remove(p);
     }
 }

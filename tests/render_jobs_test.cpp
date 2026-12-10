@@ -996,7 +996,7 @@ void testTelemetryCache()
     cache.forget({"/c/ride.insv"});
     gate.lock();
     CHECK(!cache.readings("/c/ride.insv").gps);
-    for (int i = 0; i < 200 && reads < 3; ++i) // under way (one waiting is called off)
+    for (int i = 0; i < 200 && reads < 3; ++i) // under way, not waiting its turn
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     cache.forget({"/c/ride.insv"});
     CHECK(!cache.pending("/c/ride.insv"));
@@ -1013,7 +1013,8 @@ void testTelemetryCache()
 // stop waiting at once; a track is kept only once a stabilizer asked for it,
 // and then those of the last kTracks files used, an older one's read again
 // when asked for (its motion kept meanwhile); a file forgotten before its
-// turn isn't read; and a read running when the cache goes is stopped.
+// turn is read once, as it is now, for whoever waited; and a read running
+// when the cache goes is stopped.
 void testTelemetryCacheTracks()
 {
     std::atomic<int> reads{0};
@@ -1130,19 +1131,36 @@ void testTelemetryCacheTracks()
         CHECK(cache.track("/c/c.360") && reads == 7);
         CHECK(cache.track("/c/a.360") && cache.track("/c/e.360") && reads == 7);
 
-        // Forgotten before its turn: not read, and whoever waited gets
-        // nothing.
+        // Forgotten (replaced in place) before its turn: its read stays,
+        // reads the file as it is then, once, and whoever waited for it (an
+        // export about to stabilize the clip) gets that track, not nothing.
         gate.lock();
         cache.readings("/c/f.360"); // being read
-        cache.readings("/c/g.360"); // waiting its turn
+        const TelemetryCache::TrackWait gWait = cache.trackWait("/c/g.360"); // waits its turn
         for (int i = 0; i < 200 && reads < 8; ++i)
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        cache.forget({"/c/g.360"});
-        CHECK(!cache.pending("/c/g.360"));
-        gate.unlock();
-        cache.await("/c/f.360");
-        pump();
+        std::shared_ptr<const orbiscore::ImuTrack> gTrack;
+        std::atomic<bool> gWaiting{false};
+        std::thread gWaiter([&] {
+            gTrack = gWait([&](double) {
+                gWaiting = true;
+                return true;
+            });
+        });
+        for (int i = 0; i < 200 && !gWaiting; ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
         CHECK(reads == 8 && !order.contains("/c/g.360"));
+        cache.forget({"/c/g.360"});
+        CHECK(cache.pending("/c/g.360"));
+        gate.unlock();
+        gWaiter.join();
+        CHECK(gTrack && gTrack->axisMap == "/c/g.360");
+        cache.await("/c/f.360");
+        cache.await("/c/g.360");
+        pump();
+        CHECK(reads == 9 && order.count("/c/g.360") == 1);
+        CHECK(cache.track("/c/g.360") == gTrack); // kept, not read again
+        CHECK(reads == 9);
     }
 
     // The cache going stops a running read: the reader is asked to.

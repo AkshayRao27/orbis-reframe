@@ -103,7 +103,8 @@ public:
     // turn, 1 once the track is in).
     double progressOf(const QString &path) const;
     // Read these files again when next asked: replaced in place, or
-    // relinked. A read of one still waiting its turn is called off.
+    // relinked. A read of one still waiting its turn stays and reads the
+    // file as it is now, for whoever waits.
     void forget(const QStringList &paths);
 
 signals:
