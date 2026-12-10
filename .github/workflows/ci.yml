@@ -6,7 +6,9 @@
 # optional dependencies (OpenCV, ONNX Runtime, ncnn), which
 # docs/dev-environment.md promises still builds. Debian 13's full build
 # treats warnings as errors: its GCC is the oldest we ship with, and one
-# target is enough to keep the tree free of them. No GPU here: ctest runs
+# target is enough to keep the tree free of them. A last job builds on Arch,
+# which isn't a release target but moves first: a new OpenCV, Qt or FFmpeg
+# shows there before Debian testing has it. No GPU here: ctest runs
 # offscreen, and the GPU checks stay with gpu.yml and scripts/release_test.sh.
 # Commit messages are checked by commits.yml, for every push and pull request.
 name: CI
@@ -81,6 +83,40 @@ jobs:
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           -DORBIS_REQUIRE_ALL_FEATURES="$REQUIRE_ALL"
           -DCMAKE_COMPILE_WARNING_AS_ERROR="$WERROR"
+      - name: Build
+        run: cmake --build build -j"$(nproc)"
+      - name: Test
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ctest --test-dir build --output-on-failure -j"$(nproc)"
+
+  # Arch's packages, every feature on. Allowed to fail: a rolling release
+  # breaks on its own updates, so a red job is an early warning of what the
+  # release targets get next, not a merge blocker.
+  arch:
+    name: Build + test (arch, allowed to fail)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    continue-on-error: true
+    container: docker.io/library/archlinux:base-devel
+    steps:
+      # The image has no fonts; the tests that draw titles need one.
+      - name: Install build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+              cmake ninja pkgconf \
+              qt6-base qt6-wayland qt6-svg \
+              vulkan-headers vulkan-icd-loader glslang nlohmann-json zlib ffmpeg \
+              opencv ncnn onnxruntime-cpu \
+              git ttf-dejavu > /dev/null
+          pacman -Q gcc qt6-base ffmpeg opencv ncnn onnxruntime-cpu
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # git describe needs the tags for the version
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Configure
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DORBIS_REQUIRE_ALL_FEATURES=ON
       - name: Build
         run: cmake --build build -j"$(nproc)"
       - name: Test
