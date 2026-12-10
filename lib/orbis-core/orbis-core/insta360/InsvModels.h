@@ -232,7 +232,10 @@ struct InsvModel {
     // (metadata field 5, ParseParametersString), in degrees, for a model
     // whose files carry no MEI string: the lenses are then calibrated from
     // field 5 as equidistant lenses that reach this angle at the circle's
-    // radius, which the file doesn't give. 0: not calibrated from field 5.
+    // radius, which the file doesn't give. The radius is taken in field
+    // 27's window, as the MEI strings' fx are (the centres in the string's
+    // frame), and the angle is measured in that reading. 0: not calibrated
+    // from field 5.
     double parametersFovDeg = 0;
 
     // lensCorrection for the model's photos where it differs from its
