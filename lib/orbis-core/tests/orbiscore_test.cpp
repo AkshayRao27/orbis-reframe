@@ -4225,6 +4225,23 @@ void testMotion()
         x.accel[0] = x.accel[1] = x.accel[2] = 0.0;
     CHECK(orbiscore::BuildMotion(noAccel).empty());
     CHECK(orbiscore::BuildMotion({}).empty());
+
+    // Stopped part-way (the app closing): asked again as it goes, and ends
+    // empty at the next ask; never stopped, the same as without.
+    const orbiscore::ImuTrack weaveTrack = ride::record(weave, 90.0);
+    int asks = 0;
+    CHECK(orbiscore::BuildMotion(weaveTrack, [&] { return ++asks >= 3; }).empty());
+    CHECK(asks == 3);
+    asks = 0;
+    const orbiscore::MotionTrack whole = orbiscore::BuildMotion(weaveTrack, [&] {
+        ++asks;
+        return false;
+    });
+    const auto same = [](const std::vector<float>& a, const std::vector<float>& b) {
+        return a.size() == b.size() && std::memcmp(a.data(), b.data(), a.size() * sizeof(float)) == 0;
+    };
+    CHECK(asks > 3 && same(whole.leanDeg, m.leanDeg) && same(whole.forwardG, m.forwardG) &&
+          same(whole.lateralG, m.lateralG) && whole.travelFit == m.travelFit);
 }
 
 // A GPS track timed by the camera's clock stamp, running behind the video by

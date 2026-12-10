@@ -277,9 +277,16 @@ ClipTelemetry ReadClipTelemetry(const std::string& path, const ReadProgress& pro
     if (imuRead)
         imuRead(out.imu);
     if (out.imu) {
-        if (progress && !progress(1.0))
+        // The read's progress stays at the end meanwhile; returning false
+        // still stops it.
+        bool stopped = progress && !progress(1.0);
+        if (!stopped)
+            out.motion = orbiscore::BuildMotion(*out.imu, [&] {
+                stopped = stopped || (progress && !progress(1.0));
+                return stopped;
+            });
+        if (stopped)
             return {};
-        out.motion = orbiscore::BuildMotion(*out.imu);
     }
     if (c.clip->gpsFixes == 0)
         return out;

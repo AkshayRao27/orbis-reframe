@@ -60,9 +60,12 @@ constexpr double kMinTurnRms = 0.02;
 
 } // namespace
 
-MotionTrack BuildMotion(const ImuTrack& track)
+MotionTrack BuildMotion(const ImuTrack& track, const std::function<bool()>& stop)
 {
     MotionTrack out;
+    // Asked between the steps, and every few thousand rounds of a loop.
+    constexpr size_t kStopEvery = 4096;
+    const auto stopped = [&stop] { return stop && stop(); };
     // A timelapse's orientation alone (no samples): the lean, but no
     // accelerometer for the g values.
     const bool orientationOnly = track.samples.size() < 2 && track.orientation.size() >= 2;
@@ -75,9 +78,11 @@ MotionTrack BuildMotion(const ImuTrack& track)
     if (!anyAccel && !orientationOnly)
         return out;
 
+    if (stopped())
+        return out;
     GyroStabilizer level;
     level.build(track, StabConfig::preset(StabMode::HorizonLock));
-    if (!level.ready())
+    if (!level.ready() || stopped())
         return out;
 
     std::vector<ImuSample> s = track.samples;
@@ -115,6 +120,8 @@ MotionTrack BuildMotion(const ImuTrack& track)
     std::vector<char> ok(n, 0);
     size_t j = 0;
     for (size_t i = 0; orientationOnly && i < n; ++i) {
+        if (i % kStopEvery == 0 && stopped())
+            return {};
         // The turn over one step of video, from the orientation (the camera's
         // clock runs captureScale times the video's).
         const double t = static_cast<double>(i) * step;
@@ -128,6 +135,8 @@ MotionTrack BuildMotion(const ImuTrack& track)
         ok[i] = 1;
     }
     for (size_t i = 0; !orientationOnly && i < n; ++i) {
+        if (i % kStopEvery == 0 && stopped())
+            return {};
         const double t = static_cast<double>(i) * step;
         while (j < s.size() && videoTime(s[j]) < t - step / 2)
             ++j;
@@ -148,6 +157,8 @@ MotionTrack BuildMotion(const ImuTrack& track)
         toWorld[i] = matrixOf(level.rawOrientation(t));
         ok[i] = 1;
     }
+    if (stopped())
+        return {};
     // World up in the body: the fusion's level, which it takes only from
     // where the vehicle isn't turning (GyroStabilizer), so a corner doesn't
     // lean it.
@@ -179,6 +190,8 @@ MotionTrack BuildMotion(const ImuTrack& track)
     // against it. (Not a least-squares fit of the turn rate on the tilt: the
     // lean is all of the tilt that follows the turns, so its two components
     // are near collinear and such a fit takes any direction across them.)
+    if (stopped())
+        return {};
     {
         const std::vector<double> turn = GaussianSmooth(turnRight, step, kTurnSmoothSec);
         double m1 = 0, m2 = 0, mt = 0;
@@ -212,6 +225,8 @@ MotionTrack BuildMotion(const ImuTrack& track)
         }
     }
 
+    if (stopped())
+        return {};
     out.leanDeg.assign(n, std::numeric_limits<float>::quiet_NaN());
     out.lateralG.assign(n, std::numeric_limits<float>::quiet_NaN());
     out.forwardG.assign(n, std::numeric_limits<float>::quiet_NaN());
@@ -231,8 +246,14 @@ MotionTrack BuildMotion(const ImuTrack& track)
         out.lateralG[i] = static_cast<float>(dot(a, rightLevel));
         out.forwardG[i] = static_cast<float>(dot(a, fwdLevel));
     }
+    if (stopped())
+        return {};
     out.leanDeg = GaussianSmooth(out.leanDeg, step, kLeanSmoothSec);
+    if (stopped())
+        return {};
     out.lateralG = GaussianSmooth(out.lateralG, step, kAccelSmoothSec);
+    if (stopped())
+        return {};
     out.forwardG = GaussianSmooth(out.forwardG, step, kAccelSmoothSec);
     return out;
 }

@@ -303,8 +303,8 @@ std::optional<orbiscore::ImuTrack> ReadClipImu(const std::string& path,
 // ReadClipImu's; stopped, the result is empty. `imuRead`, if given, gets the
 // track as soon as it's read (null when the clip has none), before the
 // motion is worked out from it -- that takes as long again as the read --
-// so a stabilizer needn't wait for it; it's asked once more, at 1, before
-// the motion is worked out, and stops it there too.
+// so a stabilizer needn't wait for it; it's asked again, at 1, before and
+// while the motion is worked out, and stops it there too.
 struct ClipTelemetry {
     std::optional<orbiscore::GpsTrack> gps;
     orbiscore::MotionTrack motion;
