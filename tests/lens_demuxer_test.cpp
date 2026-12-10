@@ -281,6 +281,13 @@ void testSideBySide(const std::string& dir)
     CHECK(demux.readNextPair(f0, f1, nullptr, err) && f0 && f1 && f0->data[0] == f1->data[0]);
     av_frame_free(&f0);
     av_frame_free(&f1);
+
+    // The same reader opening a file by its path next: whole frames, not
+    // the halves the last file's lenses were cut to.
+    CHECK(d.open(path, err));
+    CHECK(d.lensWidth(0) == 128 && d.lensHeight(0) == 64);
+    // ... and cut again when opened with halves.
+    CHECK(d.open({{path, 0, right}, {path, 0, left}}, err) && d.lensWidth(0) == 64);
 }
 
 // What a decoded pair holds: a picture per stream (both lenses in one stream

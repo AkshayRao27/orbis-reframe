@@ -19,6 +19,9 @@ FisheyeDemux::~FisheyeDemux() { close(); }
 void FisheyeDemux::close()
 {
     m_demux.close();
+    // What the next file's lenses are cut to is its own: whole frames unless
+    // its open says otherwise.
+    m_rect[0] = m_rect[1] = LensRect{};
     if (m_sws) {
         sws_freeContext(m_sws);
         m_sws = nullptr;
