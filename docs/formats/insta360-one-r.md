@@ -212,6 +212,16 @@ them, scaled by field 27's crop (3040 → 2880 per lens) as there.
   row's 0.30 / 0.17 / 0.13 / 0.25°. A third camera may be left further
   apart than either; the per-clip seam correction still fits a clip on
   its own.
+- ✅ **The frame cuts the circle** (measured 2026-12-10). The 2880² frame
+  shows the circle's sides only to ~1440 px from its centre; its rim is at
+  ~1500 px (~98°), and the corners are black. With the calibration's
+  centres a lens leaves its frame at **94.0°** off axis (camera A; B: 93.8°),
+  inside the stitch's blend band (90 ± 7.5° at the default 200° field of
+  view, with no lens-profile table). A lens sampled past it drops out of
+  the blend at once, which showed as a thin line on each side of the seam
+  where the frame ends, most visibly in plain areas with the seam flow
+  off. The stitch ends its band at the frame's edge
+  (`FisheyeStitcher::configure`): ±4.0° on camera A, ±3.8° on B.
 - ⚠️ **No lens curve.** The equidistant model is exact only at the axis and
   where the seam fit checks it, at ~97°. A curve fitted against Insta360
   Studio's stitch of ONE R stills (golblick's `insta360-agent-notes.md`,
@@ -292,7 +302,8 @@ Read (2026-12-10):
   names; a single-stream `_00_` file whose `_10_` is missing gets the ONE
   X2's message.
 - **The calibration from field 5**, as an equidistant lens at 194° (§5),
-  the stitch otherwise the ONE X2's.
+  the stitch otherwise the ONE X2's, its blend band ending where the frame
+  cuts the circle (§5).
 - **The telemetry tick per file** (§7).
 - **The preview** from records 0x200 / 0x500, H.264 or HEVC (§3).
 - **The IMU axes `-z,x,-y`** (§6), the ONE X2's capture time (§7), and a

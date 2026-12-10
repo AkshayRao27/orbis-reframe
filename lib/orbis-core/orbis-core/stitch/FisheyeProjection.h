@@ -459,6 +459,12 @@ public:
     static constexpr double kLensMaskRampDeg = 2.0;
 
 private:
+    // project() without its cut-off at thetaMaxRad.
+    bool projectUnbounded(int lens, const Vec3& world, double& u, double& v,
+                          double& theta) const;
+    // The smallest off-axis angle (radians) at which lens i's picture leaves
+    // the video frame, at most circleRad (the circle's own edge).
+    double frameEdgeThetaRad(int lens, double circleRad) const;
     bool m_ready = false;
     bool m_accessory = false; // accessory radial scale active
     StitchParams m_params;

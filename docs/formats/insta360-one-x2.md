@@ -117,9 +117,11 @@ trailer         _00_ and LRV only: the inst records, raw, to EOF
   **tagged BT.601** (`smpte170m` primaries, transfer and matrix), where the
   X5 says BT.709. Read the matrix from the stream (it's tagged), don't assume
   the X5's.
-- The fisheye circle doesn't fill the frame: the calibration radius is
-  ~1481 px in the 3040² sensor frame, so ~1403 stream px in the 2880² frame,
-  with a black margin around it (X5: the circle touches the frame edge).
+- The fisheye circle runs past the frame's sides, its corners black (§7):
+  the calibration radius is ~1481 px in the 3040² sensor frame, ~1403 stream
+  px in the 2880² frame, but that is where the calibration puts ~100°, not
+  the circle's rim, and the picture reaches the frame's edge (on
+  `152716_002`, lens 0's left side).
 - The `_10_` file is **one frame shorter** than `_00_` on every 25 fps take
   (7735 vs 7736, 4703 vs 4704, ...) and on most 30 fps ones; the same length
   on two 30 fps takes (`152938_003`, `152306_001`), so neither the frame rate
@@ -316,6 +318,12 @@ k3 p1 p2 w h lensType` (X5 §5.3), trailing flag 199680 (0x30C00):
   frames of the take is 0.07–0.10°.
 - With no lens-profile table (field 145) the stitch takes the bare lens at
   its default 200° field of view.
+- ✅ **The frame cuts the circle** (measured 2026-12-10): with the
+  calibration's centres a lens leaves its 2880² frame at **93.5°** off axis
+  (lens 1; lens 0 at 94.7°), inside the blend band at 200° (90 ± 7.5°).
+  The stitch ends its band at the frame's edge (`FisheyeStitcher::
+  configure`), ±3.5°: past it a lens drops out of the blend at once, a
+  line along the seam.
 - 📖 telemetry-parser's rig code mentions a ONE X2 lens type 42 (a lens guard
   whose optical table differs from its mask table). Our clips say 41,
   presumably the bare lens ⚠️.

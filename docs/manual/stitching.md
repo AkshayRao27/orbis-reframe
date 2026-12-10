@@ -230,7 +230,12 @@ one lens only, something close that the seam flow can't line up -- a
 narrow blend would draw a line along the seam, so along that stretch the
 blend widens to the whole overlap. It widens as soon as such a difference
 appears and narrows again over a few frames, so it doesn't flicker. With
-either setting off, the pictures are blended over the whole overlap.
+either setting off, the pictures are blended over the whole overlap. Where
+a camera's video cuts the lens's circle short at the sides -- the ONE R,
+the ONE X2, and the X4 at 8K and 5.7K+ or behind a lens guard -- the
+overlap ends where the video does, so it is narrower there: blended any
+further, a lens would stop part way across the blend and leave a thin line
+along the seam.
 
 When you jump to a frame, orbis-reframe looks at the quarter second before it as
 it gets there, so a frame looks the same however you get to it: played,

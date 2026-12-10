@@ -467,6 +467,55 @@ void testParametersCalibration()
     CHECK(st.configure(c, 2880, 2880, params));
 }
 
+// Where the video frame cuts a lens's circle short, the seam band ends at
+// the frame's edge, not the circle's: a lens sampled past it would drop out
+// of the blend at once. Where the circle fits, the band is the field of
+// view's, to the bit.
+void testFrameCutsBand()
+{
+    std::printf("  seam band inside the frame\n");
+    // ONE R-shaped: an equidistant circle of ~98 deg in a 2880 frame that
+    // ends ~94 deg out on its sides.
+    orbiscore::CameraCalibration c;
+    CHECK(orbiscore::ParseParametersString(kOneRParams, 194.0, c));
+    for (auto& e : c.lensesExt)
+        e.focalRefW = 2880.0;
+    orbiscore::StitchParams params = insta360Params();
+    params.lensModel = orbiscore::LensModel::ThetaPoly;
+    orbiscore::FisheyeStitcher st;
+    CHECK(st.configure(c, 2880, 2880, params));
+    // With no distortion the radius is fx * theta, so a lens leaves its
+    // frame first towards the nearest side.
+    double edge = std::numbers::pi;
+    for (int i = 0; i < 2; ++i) {
+        const orbiscore::LensProjection& L = st.lensProjection(i);
+        const double d = std::min({L.cx, L.cy, 2879.0 - L.cx, 2879.0 - L.cy});
+        edge = std::min(edge, d / L.fx);
+    }
+    CHECK(edge > 93.0 * kDeg && edge < 95.0 * kDeg);
+    const orbiscore::StitchGpuParams g = st.gpuParams();
+    CHECK(near(params.seamDeg * kDeg + g.bandRad, edge, 1e-6));
+    CHECK(near(g.thetaRef, edge + orbiscore::StitchParams::kSeamMarginDeg * kDeg, 1e-6));
+    double u, v, theta;
+    const orbiscore::Vec3 seam = st.seamDir(0.0, 0.0);
+    CHECK(st.project(0, seam, u, v, theta) && theta < edge);
+
+    // The X5's circle fits its frame: the band of the field of view, bare
+    // (100 deg) and behind a guard (97.5).
+    for (const double fov : {200.0, 195.0}) {
+        orbiscore::StitchParams x5 = insta360Params();
+        x5.fovDeg = fov;
+        orbiscore::FisheyeStitcher s5;
+        CHECK(s5.configure(x5Calibration(), 3840, 3840, x5));
+        const orbiscore::StitchGpuParams g5 = s5.gpuParams();
+        const double feather = std::min(x5.featherDeg,
+                                        0.5 * fov - x5.seamDeg -
+                                            orbiscore::StitchParams::kSeamMarginDeg);
+        CHECK(g5.bandRad == static_cast<float>(feather * kDeg));
+        CHECK(g5.thetaRef == static_cast<float>(0.5 * fov * kDeg));
+    }
+}
+
 void testCalibrationV3()
 {
     std::printf("  offset_v3 calibration\n");
@@ -4935,6 +4984,7 @@ int main()
     testVideoWindow();
     testCalibrationV3();
     testParametersCalibration();
+    testFrameCutsBand();
     testExtrinsicsOrder();
     testMeiProjection();
     testThetaPolyProjection();

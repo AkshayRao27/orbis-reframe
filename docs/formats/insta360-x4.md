@@ -169,6 +169,18 @@ same chip powers the X4; the X5 adds two imaging chips).
   X4 keeps its radial models as written. The readout time (field 25)
   tells the two windows apart: 30.76 ms at 8K and 5.7K+, 8.96 ms at 5.7K
   and 4K (presumably the whole sensor read, against a binned read).
+- ✅ **X4: the video window cuts the circle** (measured 2026-12-10, the
+  30 fps sample clips): with the calibration's centres a lens leaves its
+  square window, off axis, at **95.8°** at 8K and 5.7K+ (5632² of the
+  8000×6000 frame) and 98.7° at 5.7K and 4K (5760²); behind a guard, which
+  draws the picture larger, at 94.2° (Standard) and 94.0° (Premium) at 8K
+  and 5.7K+, 96.9° and 96.6° at 5.7K and 4K. The stitch's blend band
+  (90 ± 7.5°, the X4's profiles keep the 200° field of view) reached past
+  it in every case but the bare 5.7K and 4K, and a lens sampled past its
+  window drops out of the blend at once, a line along the seam. The stitch
+  ends its band at the window's edge (`FisheyeStitcher::configure`):
+  ±5.8° bare at 8K and 5.7K+, ±4.0-4.2° with a guard, ±6.6-6.9° at 5.7K
+  and 4K with a guard; bare 5.7K and 4K keep ±7.5°.
 - ✅ X4 Air lens profiles (X5 §5.4, field 145): our clip carries a table
   in the X5's layout -- `bare` 200°, `ProtectorA`, `ProtectorS`,
   `ProtectorAS` 195° (one polynomial for all three), `InvisibleDiveWater`

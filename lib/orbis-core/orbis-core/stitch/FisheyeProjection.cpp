@@ -101,16 +101,8 @@ bool FisheyeStitcher::configure(const CameraCalibration& cal, int streamW, int s
     m_params = params;
     m_streamW = streamW;
     m_streamH = streamH;
-    // The circle edge sits at half the usable FOV, and the seam band must end
-    // inside it (with lens guards past ~97.5 deg is the guard's rim).
-    m_thetaRefRad = std::max(0.5 * params.fovDeg * kDeg, 1e-3);
-    const double featherDeg =
-        std::clamp(0.5 * params.fovDeg - params.seamDeg - StitchParams::kSeamMarginDeg, 1.0,
-                   params.featherDeg);
     m_accessory = params.accessory;
     m_thetaSeamRad = params.seamDeg * kDeg;
-    m_bandRad = std::max(featherDeg * kDeg, 1e-4);
-    m_thetaMaxRad = (params.seamDeg + featherDeg + 2.0) * kDeg;
 
     // sensor -> video scaling for the MEI intrinsics (insv-stitch
     // x5_pipeline.py `_sensor_to_video`): fx/fy divide by the focal
@@ -182,6 +174,25 @@ bool FisheyeStitcher::configure(const CameraCalibration& cal, int streamW, int s
         m_lens[i].pr[0] = e.pr[0];
         m_lens[i].pr[1] = e.pr[1];
     }
+
+    // The circle edge sits at half the usable FOV, and the seam band must end
+    // inside it (with lens guards past ~97.5 deg is the guard's rim). Where
+    // the video frame cuts a lens's circle short, the frame's edge is the
+    // picture's: a lens sampled past it drops out of the blend at once, and
+    // that step shows as a line along the seam. The ONE R's frame ends at
+    // ~94 deg off axis on four sides (its circle at ~98), the ONE X2's at
+    // ~93.5, the X4's 8K at ~96.
+    const double circleRad = 0.5 * params.fovDeg * kDeg;
+    const double frameRad =
+        std::min(frameEdgeThetaRad(0, circleRad), frameEdgeThetaRad(1, circleRad));
+    const double halfFovDeg =
+        std::min(0.5 * params.fovDeg, frameRad / kDeg + StitchParams::kSeamMarginDeg);
+    m_thetaRefRad = std::max(halfFovDeg * kDeg, 1e-3);
+    const double featherDeg =
+        std::clamp(halfFovDeg - params.seamDeg - StitchParams::kSeamMarginDeg, 1.0,
+                   params.featherDeg);
+    m_bandRad = std::max(featherDeg * kDeg, 1e-4);
+    m_thetaMaxRad = (params.seamDeg + featherDeg + 2.0) * kDeg;
 
     m_outRot = mul(mul(rotY(params.outYawDeg * kDeg), rotX(params.outPitchDeg * kDeg)),
                    rotZ(params.outRollDeg * kDeg));
@@ -491,6 +502,36 @@ double lensRadial(const LensProjection& L, double theta)
 }
 } // namespace
 
+double FisheyeStitcher::frameEdgeThetaRad(int i, double circleRad) const
+{
+    // Per azimuth, the off-axis angle where the lens's sample point reaches
+    // the frame's edge (the stitch's in-frame test: 0 .. size - 1),
+    // bisected between the axis and the circle's edge; the smallest over the
+    // azimuths. A circle inside its frame gives circleRad.
+    const Mat3 lensToWorld = transpose(m_lens[i].worldToLens);
+    const auto inFrame = [&](double theta, double phi) {
+        const Vec3 d{std::sin(theta) * std::cos(phi), std::sin(theta) * std::sin(phi),
+                     std::cos(theta)};
+        double u, v, th;
+        return projectUnbounded(i, apply(lensToWorld, d), u, v, th) && u >= 0.0 && v >= 0.0 &&
+               u <= m_streamW - 1.0 && v <= m_streamH - 1.0;
+    };
+    constexpr int kAzimuths = 720;
+    double edge = circleRad;
+    for (int a = 0; a < kAzimuths; ++a) {
+        const double phi = 2.0 * kPi * a / kAzimuths;
+        double lo = 0.0, hi = edge;
+        if (inFrame(hi, phi))
+            continue;
+        for (int k = 0; k < 40; ++k) {
+            const double mid = 0.5 * (lo + hi);
+            (inFrame(mid, phi) ? lo : hi) = mid;
+        }
+        edge = std::min(edge, lo);
+    }
+    return edge;
+}
+
 double FisheyeStitcher::accessoryScale(double theta) const
 {
     if (!m_accessory)
@@ -518,10 +559,19 @@ double FisheyeStitcher::radiusForTheta(double theta) const
 
 bool FisheyeStitcher::project(int i, const Vec3& world, double& u, double& v, double& theta) const
 {
+    // Past the reach, out early: most of the sphere is, for each lens.
     const Vec3 d = normalize(apply(m_lens[i].worldToLens, world));
     theta = std::acos(std::clamp(d.z, -1.0, 1.0));
     if (theta > m_thetaMaxRad)
         return false;
+    return projectUnbounded(i, world, u, v, theta);
+}
+
+bool FisheyeStitcher::projectUnbounded(int i, const Vec3& world, double& u, double& v,
+                                       double& theta) const
+{
+    const Vec3 d = normalize(apply(m_lens[i].worldToLens, world));
+    theta = std::acos(std::clamp(d.z, -1.0, 1.0));
 
     const LensProjection& L = m_lens[i];
     // Calibration image axes (u right, v down): our lens frame has both
