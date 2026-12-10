@@ -240,6 +240,10 @@ struct ClipMetadata {
     double captureScale = 1.0;
     double captureFps = 0.0;
     double timelapseIntervalSec = 0.0;
+    // The motion data's clock tick in microseconds, as the reader found it
+    // (on an Insta360, orbiscore::FindInsvTelemetryTickUs); 0 where it isn't
+    // known, and then the motion, marks and GPS aren't used.
+    double telemetryTickUs = 0.0;
     // GPS track: presence only, never positions -- the panel is what people
     // screenshot for bug reports. The track itself comes from ReadClipTelemetry.
     // The counts and seconds are every part's together.

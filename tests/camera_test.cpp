@@ -211,13 +211,13 @@ void testOneR(const std::filesystem::path& dir)
                   l.calibration.focalRefW == 2880.0);
         CHECK(std::fabs(clip->lenses[0].calibration.fx - 1480.5 / halfFov) < 1e-9);
         CHECK(clip->lenses[1].calibration.cx == 4563.5 && clip->lenses[0].calibration.roll == -178.75);
-        CHECK(clip->hasMotion);
+        CHECK(clip->hasMotion && clip->telemetryTickUs == (ms == 1 ? 1000.0 : 1.0));
         CHECK(clip->imuRateHz > 499.0 && clip->imuRateHz < 501.0); // each clock read as its own
     }
     // No exposure record: the clock isn't known, so the motion isn't used,
     // but the clip opens.
     const auto clip = camera::ReadClipMetadata(take("20240301_130000", 0, 1000));
-    CHECK(clip && clip->calibrated && !clip->hasMotion);
+    CHECK(clip && clip->calibrated && !clip->hasMotion && clip->telemetryTickUs == 0.0);
 
     // Lens 1's file missing: the ONE X2's message, naming it.
     const std::string lone = take("20240301_140000", 40, 1);
