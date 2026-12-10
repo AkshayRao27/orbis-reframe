@@ -128,7 +128,7 @@ std::vector<LensSource> proxyLensesOf(const std::string& proxy, const orbiscore:
 }
 
 // The second lens's file of a clip whose own file holds lens 0 only (the
-// ONE X2 at 5.7K, docs/formats/insta360-one-x2.md §1). Found by its name
+// ONE X2 and ONE R at 5.7K, docs/formats/insta360-one-x2.md §1). Found by its name
 // beside the clip; taken only if it is a one-lens file of the same shape and
 // length (it may end one frame early) without a trailer of its own -- a file
 // with one is another clip's. False with `err` set otherwise; else `other`
@@ -171,11 +171,19 @@ bool findSecondLens(const std::string& path, const orbiscore::InsvStreamInfo& le
 
 
 // A preview for a file whose trailer has no stitched one but each lens's
-// first frame as an H.264 picture (the ONE X2: records 0x200 and 0x500,
+// first frame as one keyframe (the ONE X2 and ONE R: records 0x200 and 0x500,
 // docs/formats/insta360-one-x2.md §4, §5): stitched here, small, with the
 // clip's own calibration and the bare lens, as the playback stitch does.
 constexpr int kThumbLensSide = 720; // a lens picture, decoded down to this
 constexpr int kThumbWidth = 1024;   // the equirect preview's width
+
+// The keyframe is in the video's codec: H.264, or HEVC on a ONE R take
+// recorded in H.265 (docs/formats/insta360-one-r.md §3).
+bool decodeLensPicture(const std::vector<uint8_t>& rec, orbiscore::Image& out, std::string& err) {
+    return orbiscore::DecodeStillPicture(rec, "h264", kThumbLensSide, out, err) ||
+           orbiscore::DecodeStillPicture(rec, "hevc", kThumbLensSide, out, err);
+}
+
 std::optional<Thumbnail> stitchedThumbnail(const std::string& path) {
     const auto rec0 = orbiscore::ReadInsvRecord(path, 0x200);
     const auto rec1 = rec0 ? orbiscore::ReadInsvRecord(path, 0x500) : std::nullopt;
@@ -186,8 +194,7 @@ std::optional<Thumbnail> stitchedThumbnail(const std::string& path) {
         return std::nullopt;
     orbiscore::Image lens[2];
     std::string err;
-    if (!orbiscore::DecodeStillPicture(*rec0, "h264", kThumbLensSide, lens[0], err) ||
-        !orbiscore::DecodeStillPicture(*rec1, "h264", kThumbLensSide, lens[1], err)) {
+    if (!decodeLensPicture(*rec0, lens[0], err) || !decodeLensPicture(*rec1, lens[1], err)) {
         orbiscore::Warn("[camera] no preview from the lens pictures in %s: %s\n",
                         path.c_str(), err.c_str());
         return std::nullopt;
@@ -199,8 +206,11 @@ std::optional<Thumbnail> stitchedThumbnail(const std::string& path) {
         calib.lensesExt.push_back(l.calibration);
     orbiscore::StitchParams params;
     orbiscore::ApplyLensProfile(params, clip->bareLens ? &*clip->bareLens : nullptr, nullptr);
-    for (int i = 0; i < 2; ++i)
+    for (int i = 0; i < 2; ++i) {
         params.lensPose[i] = clip->lenses[i].pose;
+        params.thetaK5[i] = clip->lenses[i].k5;
+    }
+    params.lensModel = clip->lenses[0].model;
     params.outYawDeg = clip->mountYawDeg;
     params.outPitchDeg = clip->mountPitchDeg;
     params.outRollDeg = clip->mountRollDeg;
@@ -308,7 +318,8 @@ std::string firstFileName(const std::string& self, const std::string& identify) 
 // software re-wrote takes its other copies, not the camera's files), from
 // the same camera,
 // naming the same first file and further on by field 26's index, in that
-// order, each starting where the one before ends by the camera's clock --
+// order, each starting where the one before ends by the camera's clock
+// (its tick `tickUs`, 0 when not known: where the one before ends) --
 // or later, a part between them missing, which leaves a gap. A re-written
 // copy's video starts its time map's offset after field 24's frame. The first that
 // doesn't follow on ends the clip there: streams not like the first part's,
@@ -317,7 +328,7 @@ std::string firstFileName(const std::string& self, const std::string& identify) 
 // (`mayContinueIn`).
 void findParts(ClipMetadata& out, const orbiscore::InsvModel& model,
                const orbiscore::InsvMakerNotes& notes,
-               const orbiscore::InsvStreamInfo& s0) {
+               const orbiscore::InsvStreamInfo& s0, double tickUs) {
     if (notes.file_group_identify.empty())
         return;
     namespace fs = std::filesystem;
@@ -382,11 +393,11 @@ void findParts(ClipMetadata& out, const orbiscore::InsvModel& model,
         // By the camera's clock the next part starts where this one ends, to
         // the frame clock's drift from the nominal rate (tens of ppm).
         part.startUs = prev.startUs + prev.durationUs;
-        if (prevFirstFrame != 0 && c.firstFrame != 0) {
+        if (tickUs > 0 && prevFirstFrame != 0 && c.firstFrame != 0) {
             // From video start to video start: field 24 names the
             // recording's frame, a re-written copy's video starts later.
             const double gapSec = static_cast<double>(static_cast<int64_t>(c.firstFrame - prevFirstFrame)) *
-                                      model.telemetryTickUs * 1e-6 +
+                                      tickUs * 1e-6 +
                                   (offsetMs - prevOffsetMs) * 1e-3 * out.captureScale;
             const double expectSec = static_cast<double>(prev.durationUs) * 1e-6 * out.captureScale;
             const double slackSec = std::max(1.0, 0.01 * expectSec);
@@ -474,16 +485,20 @@ void readLensProfiles(ClipMetadata& out, const orbiscore::InsvMakerNotes& notes,
                         out.path.c_str(), model.name);
 }
 
-// The MEI calibration Insta360 Studio stitches with, into `out.lenses`
-// (sized 2): the 56-token string (every X5 file carries it), else the
-// shorter offset_v3 (field 54; the ONE X2's only one). Sets `calibrated`.
+// The lens calibration, into `out.lenses` (sized 2): the MEI calibration
+// Insta360 Studio stitches with, the 56-token string (every X5 file carries
+// it), else the shorter offset_v3 (field 54; the ONE X2's only one); else,
+// where the model's row gives the angle it reaches, field 5's equidistant
+// lens (the ONE R's only one). Sets `calibrated`.
 void readCalibration(ClipMetadata& out, const orbiscore::InsvMakerNotes& notes,
                      const orbiscore::InsvModel& model) {
     orbiscore::CameraCalibration calib;
     const auto ext = orbiscore::ReadInsvExtendedCalibrationString(out.path);
-    if (((ext && orbiscore::ParseExtendedCalibrationString(*ext, calib)) ||
-         orbiscore::ParseCalibrationV3String(notes.offset_v3, calib)) &&
-        calib.lensesExt.size() == 2) {
+    const bool mei = (ext && orbiscore::ParseExtendedCalibrationString(*ext, calib)) ||
+                     orbiscore::ParseCalibrationV3String(notes.offset_v3, calib);
+    const bool equidistant =
+        !mei && orbiscore::ParseParametersString(notes.parameters, model.parametersFovDeg, calib);
+    if ((mei || equidistant) && calib.lensesExt.size() == 2) {
         // fx / fy are given in field 27's sensor window.
         const orbiscore::InsvFocalReference ref =
             orbiscore::FindInsvFocalReference(notes.crop_dst_w, model, calib);
@@ -501,9 +516,13 @@ void readCalibration(ClipMetadata& out, const orbiscore::InsvMakerNotes& notes,
                             std::string(ref.from) == "model" ? "model's row"
                                                              : "calibration's frame",
                             focalRefW);
-        orbiscore::ApplyInsvModelCalibration(model, calib);
+        // The model's corrections are to its MEI strings.
+        if (mei)
+            orbiscore::ApplyInsvModelCalibration(model, calib);
         out.calibrated = true;
         for (int i = 0; i < 2; ++i) {
+            out.lenses[i].model =
+                equidistant ? orbiscore::LensModel::ThetaPoly : orbiscore::LensModel::Mei;
             out.lenses[i].calibration = calib.lensesExt[i];
             out.lenses[i].calibration.focalRefW = focalRefW;
             out.lenses[i].pose = orbiscore::Insta360LensPose(i);
@@ -623,12 +642,18 @@ CameraReader::Result readPhotoSeries(const std::vector<orbiscore::InsvStreamInfo
             out.missingFirst = first;
     }
     // The time between photos, the camera's clock per photo: the median gap
-    // (they're 9.9 to 23.1 s apart on the samples, 10.3 s typical).
-    if (photos.size() >= 2) {
+    // (they're 9.9 to 23.1 s apart on the samples, 10.3 s typical). A model
+    // whose tick is told from a video's frames has none for a photo.
+    const double tickUs = model.telemetryTickUs;
+    if (photos.size() >= 2 && tickUs == 0)
+        orbiscore::Warn("[camera] %s: the %s's telemetry clock isn't known for photos; the "
+                        "series isn't timed or levelled\n",
+                        out.path.c_str(), notes.model.c_str());
+    if (photos.size() >= 2 && tickUs > 0) {
         std::vector<double> gaps;
         for (size_t i = 1; i < photos.size(); ++i)
             gaps.push_back(static_cast<double>(photos[i].taken - photos[i - 1].taken) *
-                           model.telemetryTickUs * 1e-6);
+                           tickUs * 1e-6);
         std::nth_element(gaps.begin(), gaps.begin() + gaps.size() / 2, gaps.end());
         out.timelapseIntervalSec = gaps[gaps.size() / 2];
         out.captureScale = out.timelapseIntervalSec * kPhotoSeriesFps;
@@ -643,8 +668,8 @@ CameraReader::Result readPhotoSeries(const std::vector<orbiscore::InsvStreamInfo
         out.recordedLocal = nameTime(out.path);
     // Each photo's gravity (record 0x300), where the model's axes for it are
     // known: levelled photo by photo, no heading (readImu).
-    if (const auto tele = orbiscore::ReadInsvTelemetry(out.path, 1, model.telemetryTickUs);
-        tele && !tele->imu.empty() && model.photoGravityAxes && photos.size() >= 2) {
+    if (const auto tele = orbiscore::ReadInsvTelemetry(out.path, 1, tickUs);
+        tele && !tele->imu.empty() && model.photoGravityAxes && photos.size() >= 2 && tickUs > 0) {
         out.hasMotion = out.orientationPerFrame = true;
         out.heading = false;
     }
@@ -725,9 +750,16 @@ CameraReader::Result Insta360Reader::read(const std::vector<orbiscore::InsvStrea
                         out.recordedLocal.empty() ? "none" : out.recordedLocal.c_str());
     }
 
+    // The telemetry's clock: without it the motion, marks and GPS can't be
+    // put on the video, and aren't used.
+    const double tickUs = orbiscore::FindInsvTelemetryTickUs(model, out.path, out.fps);
+    if (tickUs == 0)
+        orbiscore::Warn("[camera] %s: the telemetry clock's tick isn't told by its exposure "
+                        "records at %.3f fps; its motion, marks and GPS aren't used\n",
+                        out.path.c_str(), out.fps);
     if (const auto tele =
-            orbiscore::ReadInsvTelemetry(out.path, kImuProbeSamples, model.telemetryTickUs)) {
-        if (tele->imu.size() >= 2) {
+            orbiscore::ReadInsvTelemetry(out.path, kImuProbeSamples, tickUs > 0 ? tickUs : 1.0)) {
+        if (tele->imu.size() >= 2 && tickUs > 0) {
             out.hasMotion = true;
             // Microseconds, whatever the model's tick (ReadInsvTelemetry).
             const double spanSec =
@@ -735,7 +767,7 @@ CameraReader::Result Insta360Reader::read(const std::vector<orbiscore::InsvStrea
             if (spanSec > 0)
                 out.imuRateHz = (tele->imu.size() - 1) / spanSec;
         } else if (!tele->timelapse_quats.empty() && model.timelapseQuatAxes &&
-                   !tele->frame_timestamps.empty()) {
+                   !tele->frame_timestamps.empty() && tickUs > 0) {
             // A timelapse's orientation per frame (MakeInsvImuTrack's conditions).
             out.hasMotion = out.orientationPerFrame = true;
         }
@@ -750,11 +782,11 @@ CameraReader::Result Insta360Reader::read(const std::vector<orbiscore::InsvStrea
         out.colorProfile = tele->gamma_mode;
         out.logProfile = tele->gamma_mode == "I_Log" ? "I-Log" : "";
         out.gpsRecords = static_cast<int64_t>(tele->gps_records);
-        out.gpsFixes = static_cast<int64_t>(tele->gps_fixes);
+        out.gpsFixes = tickUs > 0 ? static_cast<int64_t>(tele->gps_fixes) : 0;
         out.gpsRateHz = tele->gps_rate_hz;
         out.gpsTrackSec = tele->gps_track_s;
     }
-    findParts(out, model, *notes, streams[0]);
+    findParts(out, model, *notes, streams[0], tickUs);
     // A later part of a recording whose first file isn't beside it (field
     // 26 names that file): the clip starts here.
     if (notes->file_group_index > 0 && !notes->file_group_identify.empty()) {
@@ -775,10 +807,10 @@ CameraReader::Result Insta360Reader::read(const std::vector<orbiscore::InsvStrea
         }
     for (size_t k = 1; k < out.parts.size(); ++k)
         if (const auto tele = orbiscore::ReadInsvTelemetry(out.parts[k].path, kImuProbeSamples,
-                                                           model.telemetryTickUs)) {
+                                                           tickUs > 0 ? tickUs : 1.0)) {
             out.exposureRecords += static_cast<int64_t>(tele->exposure.size());
             out.gpsRecords += static_cast<int64_t>(tele->gps_records);
-            out.gpsFixes += static_cast<int64_t>(tele->gps_fixes);
+            out.gpsFixes += tickUs > 0 ? static_cast<int64_t>(tele->gps_fixes) : 0;
             out.gpsTrackSec += tele->gps_track_s;
             if (out.gpsRateHz == 0.0)
                 out.gpsRateHz = tele->gps_rate_hz;
@@ -787,7 +819,8 @@ CameraReader::Result Insta360Reader::read(const std::vector<orbiscore::InsvStrea
     // time from its first recorded frame, on the camera's clock; a trimmed
     // file's video starts the time map's offset (video time) later.
     for (const Part& part : out.parts) {
-        const auto marks = orbiscore::ReadInsvHighlights(part.path, model.telemetryTickUs);
+        const auto marks =
+            tickUs > 0 ? orbiscore::ReadInsvHighlights(part.path, tickUs) : std::nullopt;
         if (!marks)
             continue;
         const int64_t startMs = part.startUs / 1000;
@@ -826,8 +859,12 @@ std::optional<orbiscore::ImuTrack> Insta360Reader::readImu(const ClipMetadata& c
         }
         return orbiscore::MakeInsvPhotoTrack(photos, clip.captureScale, model);
     }
-    auto tele = orbiscore::ReadInsvTelemetry(clip.path, 0, model.telemetryTickUs);
-    if (!tele || !clip.hasMotion)
+    // The clip's motion is used only with its clock known (read).
+    const double tickUs = orbiscore::FindInsvTelemetryTickUs(model, clip.path, clip.fps);
+    if (!clip.hasMotion || tickUs == 0)
+        return std::nullopt;
+    auto tele = orbiscore::ReadInsvTelemetry(clip.path, 0, tickUs);
+    if (!tele)
         return std::nullopt;
     if (clip.parts.size() <= 1)
         return orbiscore::MakeInsvImuTrack(std::move(*tele), clip.fps, model);
@@ -836,7 +873,7 @@ std::optional<orbiscore::ImuTrack> Insta360Reader::readImu(const ClipMetadata& c
     for (size_t k = 0; k < clip.parts.size(); ++k) {
         const Part& part = clip.parts[k];
         if (k > 0)
-            tele = orbiscore::ReadInsvTelemetry(part.path, 0, model.telemetryTickUs);
+            tele = orbiscore::ReadInsvTelemetry(part.path, 0, tickUs);
         if (!tele) {
             orbiscore::Warn("[camera] no motion data in %s, part %zu of %s\n",
                             part.path.c_str(), k + 1, clip.path.c_str());
@@ -852,12 +889,14 @@ std::optional<orbiscore::ImuTrack> Insta360Reader::readImu(const ClipMetadata& c
 std::optional<orbiscore::GpsTrack> Insta360Reader::readGps(const ClipMetadata& clip) const {
     if (clip.gpsFixes == 0)
         return std::nullopt;
+    const double tickUs =
+        orbiscore::FindInsvTelemetryTickUs(orbiscore::FindInsvModel(clip.model), clip.path, clip.fps);
+    if (tickUs == 0)
+        return std::nullopt;
     // Each part's fixes by its own file, in clip time.
     std::optional<orbiscore::GpsTrack> track;
     for (const Part& part : clip.parts) {
-        const auto gps =
-            orbiscore::ReadInsvGps(part.path, orbiscore::FindInsvModel(clip.model).telemetryTickUs,
-                                   clip.captureScale);
+        const auto gps = orbiscore::ReadInsvGps(part.path, tickUs, clip.captureScale);
         if (!gps || gps->fixes.empty())
             continue;
         // The fixes carry Unix time; field 98.3 says when the first frame was
@@ -1111,11 +1150,15 @@ nlohmann::ordered_json Insta360Reader::report(const ClipMetadata* clip,
                 {{{1}, report::ProtobufMask::Serial}, {{11}, report::ProtobufMask::Position}},
                 &serials);
 
-        // The timed records: how many, how often, and against the first frame.
+        // The timed records: how many, how often, and against the first frame,
+        // in microseconds where the clock's tick is known (tick_us 0: the
+        // file's own ticks).
+        const double tickUs = orbiscore::FindInsvTelemetryTickUs(model, f, fps);
         auto tele = orbiscore::ReadInsvTelemetry(f, clip && clip->parts.size() > 1 ? 0 : 1,
-                                                 model.telemetryTickUs);
+                                                 tickUs > 0 ? tickUs : 1.0);
         if (tele) {
-            ojson t = {{"first_frame_us", tele->first_frame_timestamp},
+            ojson t = {{"tick_us", tickUs},
+                       {"first_frame_us", tele->first_frame_timestamp},
                        {"gyro_timestamp_ms", tele->gyro_timestamp_ms},
                        {"rolling_shutter_ms", tele->rolling_shutter_ms},
                        {"gamma_mode", tele->gamma_mode},

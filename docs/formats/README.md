@@ -13,7 +13,7 @@ differences from it, or, for another vendor, from scratch.
 | Insta360 X6 | 360, one `.insv`, 10-bit modes | [`insta360-x6.md`](insta360-x6.md) | experimental: opens, stitches, stabilizes and exports, 10-bit, I-Log and HLG through LUTs; the IMU axes and Dolby Vision export confirmed (contributors' clips; not yet run by the maintainer); open: lens guards, the HLG LUT's highlight roll-off, 8K 50 real time |
 | Insta360 ONE X2 | 360, one `.insv` per lens at 5.7K | [`insta360-one-x2.md`](insta360-one-x2.md) | experimental: 5.7K clips open from any of the take's files, stitch, stabilize and export (the maintainer's clips); open: a check against Insta360 Studio's stitch, a turning clip to confirm the IMU axes, the 4K / 3K one-file modes |
 | Insta360 X3 | 360, one `.insv` per lens at 5.7K | [`insta360-x3.md`](insta360-x3.md) | not yet; desk research, no clips |
-| Insta360 ONE R | modular: 360 mods (presumably one `.insv` per lens at 5.7K), flat 4K and 1-inch mods (`.mp4`) | [`insta360-one-r.md`](insta360-one-r.md) | not yet; desk research, no clips |
+| Insta360 ONE R | modular: 360 mods (one `.insv` per lens at 5.7K), flat 4K and 1-inch mods (`.mp4`) | [`insta360-one-r.md`](insta360-one-r.md) | experimental: the Dual-Lens 360 Mod's 5.7K clips open from any of the take's files, stitch (the file's short calibration read as an equidistant lens), stabilize and export, on firmware v1 and v2 (a contributor's clips, two cameras); open: a check against Insta360 Studio's stitch, a turning clip to confirm the IMU axes, the 4K / 3K modes and the flat mods |
 | Antigravity A1 | 360 drone, one `.insv` with both lenses | [`antigravity-a1.md`](antigravity-a1.md) | supported: 8K, 5.2K and 4K 100 clips, H.265 or H.264, open, stitch, play, stabilize (leveled by the drone's own attitude) and export (a contributor's clips); GPS lined up with the video by the drone's own speed, Direction lock held by its attitude; a renamed clip found again by the name it holds; open: photos |
 | Insta360 Luna (Pro / Ultra) | flat gimbal camera, `.mp4` | [`insta360-luna.md`](insta360-luna.md) | not yet; desk research, no clips |
 | DJI Osmo 360, Osmo 360 II / Air, Avata 360 | 360, `.osv` | [`dji-360.md`](dji-360.md) | Avata 360 experimental: opens, stitches (DJI's own lens model), plays and exports, GPS for titles and gauges, D-Log M through DJI's LUT, stabilization from the camera's fused attitude (a contributor's clips); open: other modes; the Osmo 360 family not yet, desk research |
@@ -59,7 +59,8 @@ have clips of: so far the
 the list when their first clips arrive.
 Most of the documents above are desk research: **we need short clips from
 every camera above that isn't supported yet** (except the ONE X2: the
-maintainer has one) to find out what the files really hold. If you own one, please
+maintainer has one; for the ONE R, its other modes) to find out what the
+files really hold. If you own one, please
 [offer some clips](https://github.com/Schabo/orbis-reframe/issues/new?template=sample_clips.yml).
 
 **A clip report first.** orbis-reframe can describe a clip without sending

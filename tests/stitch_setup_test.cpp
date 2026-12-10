@@ -75,12 +75,12 @@ camera::ClipMetadata a1Clip()
 
 void testModels()
 {
-    // Insta360's videos line the lenses up as they are; the A1's need a
-    // correction.
+    // Insta360's videos line the lenses up as they are, except the ONE R's,
+    // calibrated from field 5 alone; the A1's need a correction.
     for (const orbiscore::InsvModel& m : orbiscore::InsvModels()) {
         const bool none = m.lensCorrection == orbiscore::SeamCorrection{};
         if (std::string(m.maker) == "Insta360")
-            CHECK(none);
+            CHECK(none == (std::string(m.name) != "Insta360 OneR"));
         else
             CHECK(!none);
         // A model without a photo correction gives a photo its videos'.

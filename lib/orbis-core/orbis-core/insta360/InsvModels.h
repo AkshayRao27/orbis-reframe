@@ -104,6 +104,8 @@ struct InsvModel {
     // The trailer's telemetry clock tick (IMU, exposure and field 24
     // timestamps), in microseconds: 1 on the X5 / X6, 1000 on the ONE X2,
     // whose stamps are milliseconds (docs/formats/insta360-one-x2.md §8).
+    // 0 where it isn't the model's but the firmware's: each file's is then
+    // told from its exposure records (FindInsvTelemetryTickUs).
     double telemetryTickUs = 0;
 
     // File names on the card, taken from the clip's own (`VID_…`, the file
@@ -226,6 +228,13 @@ struct InsvModel {
     // How the model's calibration string lays out its distortion terms.
     InsvDistortionReading distortionReading = InsvDistortionReading::ThinPrism;
 
+    // The angle across the image circle of the "Parameters" string
+    // (metadata field 5, ParseParametersString), in degrees, for a model
+    // whose files carry no MEI string: the lenses are then calibrated from
+    // field 5 as equidistant lenses that reach this angle at the circle's
+    // radius, which the file doesn't give. 0: not calibrated from field 5.
+    double parametersFovDeg = 0;
+
     // lensCorrection for the model's photos where it differs from its
     // videos' -- the same strings, the lenses placed another way by the
     // camera's photo pipeline. Null: a photo takes lensCorrection.
@@ -273,5 +282,11 @@ struct InsvFocalReference {
 };
 InsvFocalReference FindInsvFocalReference(double cropDstW, const InsvModel& model,
                                           const CameraCalibration& calib);
+
+// The telemetry clock tick of `model`'s file `filePath`, in microseconds:
+// the row's (InsvModel::telemetryTickUs), or where the row has none, the
+// file's own (ReadInsvTelemetryTickUs; `fps` is the video's rate). 0 when
+// neither says.
+double FindInsvTelemetryTickUs(const InsvModel& model, const std::string& filePath, double fps);
 
 } // namespace orbiscore

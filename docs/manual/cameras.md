@@ -20,6 +20,7 @@ still open; each camera's section below links to the list.
 | [Insta360 X4 Air](#insta360-x4-air) | Experimental | 8K, 6K, 4K |
 | [Insta360 X4](#insta360-x4) | Experimental | 8K, 5.7K, 4K 100 |
 | [Insta360 ONE X2](#insta360-one-x2) | Experimental | 5.7K |
+| [Insta360 ONE R](#insta360-one-r) | Experimental | 5.7K |
 | [Antigravity A1](#antigravity-a1) (drone) | Supported | 8K, 5.2K, 4K 100 |
 | [DJI Avata 360](#dji-avata-360) (drone) | Experimental | 8K, 6K, 4K 100 |
 | [GoPro MAX](#gopro-max) | Experimental | 5.6K |
@@ -103,6 +104,19 @@ Insta360 Studio's yet. The ONE X2's 4K and 3K modes (one file for both
 lenses) aren't supported yet.
 What's left before it's supported:
 [its format notes](../formats/insta360-one-x2.md#before-its-supported).
+
+## Insta360 ONE R
+
+Experimental, with the Dual-Lens 360 Mod in its 5.7K mode. Its clips are
+the ONE X2's three files (`VID_…_00_…`, `VID_…_10_…` and `LRV_…_11_…`) and
+come in the same way; they open, stitch, [stabilize](stabilization.md) and
+export, in H.264 or H.265, on the camera's old and new firmware. The
+camera writes a simpler lens calibration than the X-series, so the stitch
+takes its lenses as ideal fisheye lenses, and it hasn't been compared
+with Insta360 Studio's yet. The 4K and 3K modes, the flat 4K and 1-Inch
+mods and the ONE RS aren't supported yet.
+What's left before it's supported:
+[its format notes](../formats/insta360-one-r.md#before-its-supported).
 
 ## Antigravity A1
 
