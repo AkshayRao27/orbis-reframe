@@ -113,8 +113,9 @@ come in the same way; they open, stitch, [stabilize](stabilization.md) and
 export, in H.264 or H.265, on the camera's old and new firmware. The
 camera writes a simpler lens calibration than the X-series, so the stitch
 takes its lenses as ideal fisheye lenses, and it hasn't been compared
-with Insta360 Studio's yet. The 4K and 3K modes, the flat 4K and 1-Inch
-mods and the ONE RS aren't supported yet.
+with Insta360 Studio's yet. **Calibrate lenses…** doesn't work on its
+clips. The 4K and 3K modes, the flat 4K and 1-Inch mods and the ONE RS
+aren't supported yet.
 What's left before it's supported:
 [its format notes](../formats/insta360-one-r.md#before-its-supported).
 
