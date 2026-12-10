@@ -267,13 +267,14 @@ const InsvModel kModels[] = {
     // permutation); no clip turned about each axis on purpose yet. Capture
     // time: the ONE X2's lag; the per-clip sync on these takes scatters from
     // -6 to +2 ms around it and doesn't tell another. Lens correction: lens
-    // 1's turn alone, the median of the per-clip seam fit over all 86 takes,
-    // since the file's calibration leaves the lenses apart at the seam on
-    // every one (0.38 deg mean, 0.08-0.60): with it 0.12 deg on camera A and
-    // 0.19 on camera B, worse on 3 of 86; on 20-30 s, which it wasn't
-    // fitted on, 0.36 -> 0.11 and 0.30 -> 0.18, worse on 4 of 80. The two
-    // units' own medians differ (yaw +0.79 / +0.19, pitch -0.63 / -1.33
-    // deg), so part of it is each camera's own.
+    // 1's turn alone, since the file's calibration leaves the lenses apart
+    // at the seam on every take (0.38 deg mean, 0.08-0.60). The two units'
+    // own medians of the per-clip seam fit differ (yaw +0.79 / +0.19, pitch
+    // -0.63 / -1.33 deg), so part of the turn is each camera's own: the row
+    // takes the mean of the two, each camera one sample of the model, not
+    // the median over all takes, 81 of them camera A's. Roll: the median
+    // over all takes. With it 0.17 deg on camera A and 0.16 on camera B,
+    // worse on 2 of 86.
     {
         .name = "Insta360 OneR",
         .maker = "Insta360",
@@ -288,7 +289,7 @@ const InsvModel kModels[] = {
         .proxyToken = "_11_",
         .proxyExt = ".insv",
         .proxyLens0Left = true,
-        .lensCorrection = {{0.78, -0.65, 0.05}, {0.0, 0.0}, 1.0},
+        .lensCorrection = {{0.49, -0.98, 0.05}, {0.0, 0.0}, 1.0},
         .midExposure = false,
         .captureLagMs = -2.3,
         .parametersFovDeg = 194.0,
