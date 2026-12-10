@@ -57,36 +57,6 @@ void MainWindow::exportFlatVideo()
                                             m_project->mediaPool())))
         return;
 
-    // A voice mode that can't run here: the clip's sound goes out with its
-    // background noise. Said first; the user may want it anyway.
-    if (const auto voiced = renderjobs::voiceModeClips(*m_timeline); !voiced.empty()) {
-        std::string why;
-        if (!orbiscore::voiceModesReady(&why)) {
-            const QString reason = QString::fromStdString(why);
-            QString text;
-            if (voiced.size() == 1) {
-                text = tr("“%1” uses “%2”, which can't run on this computer (%3). Its audio will "
-                          "be exported without it.")
-                           .arg(voiced[0].first, noiseModeName(voiced[0].second), reason);
-            } else {
-                QStringList clips;
-                for (const auto &[name, mode] : voiced)
-                    clips << tr("“%1” (%2)").arg(name, noiseModeName(mode));
-                clips.removeDuplicates();
-                text = tr("These clips use a voice mode, which can't run on this computer (%1): "
-                          "%2. Their audio will be exported without it.")
-                           .arg(reason, clips.join(QStringLiteral(", ")));
-            }
-            QMessageBox box(QMessageBox::Warning, tr("Export flat video"), text,
-                            QMessageBox::Cancel, this);
-            QPushButton *go = box.addButton(tr("Export anyway"), QMessageBox::AcceptRole);
-            box.setDefaultButton(QMessageBox::Cancel);
-            box.exec();
-            if (box.clickedButton() != go)
-                return;
-        }
-    }
-
     if (exportPart(*m_timeline, 0, 0).scope.rangeMs < 100) {
         QMessageBox::warning(this, tr("Export flat video"),
                              tr("The timeline is too short to export."));
@@ -183,6 +153,38 @@ void MainWindow::exportFlatVideo()
                 stale << w;
         if (!confirmStalePrivacy(tr("Export flat video"), stale))
             return;
+    }
+
+    // A voice mode that can't run here: the clip's sound goes out with its
+    // background noise. Asked for the clips whose sound the part plays; the
+    // user may want it anyway.
+    if (const auto voiced = renderjobs::voiceModeClips(*m_timeline, part.fromMs, part.toMs);
+        !voiced.empty()) {
+        std::string why;
+        if (!orbiscore::voiceModesReady(&why)) {
+            const QString reason = QString::fromStdString(why);
+            QString text;
+            if (voiced.size() == 1) {
+                text = tr("“%1” uses “%2”, which can't run on this computer (%3). Its audio will "
+                          "be exported without it.")
+                           .arg(voiced[0].first, noiseModeName(voiced[0].second), reason);
+            } else {
+                QStringList clips;
+                for (const auto &[name, mode] : voiced)
+                    clips << tr("“%1” (%2)").arg(name, noiseModeName(mode));
+                clips.removeDuplicates();
+                text = tr("These clips use a voice mode, which can't run on this computer (%1): "
+                          "%2. Their audio will be exported without it.")
+                           .arg(reason, clips.join(QStringLiteral(", ")));
+            }
+            QMessageBox box(QMessageBox::Warning, tr("Export flat video"), text,
+                            QMessageBox::Cancel, this);
+            QPushButton *go = box.addButton(tr("Export anyway"), QMessageBox::AcceptRole);
+            box.setDefaultButton(QMessageBox::Cancel);
+            box.exec();
+            if (box.clickedButton() != go)
+                return;
+        }
     }
 
     const QString path = askOutputPath(tr("Export flat video"),

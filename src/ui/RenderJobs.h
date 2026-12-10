@@ -38,8 +38,10 @@ std::vector<orbiscore::MixClip> mixClips(const Timeline &timeline);
 
 // The clips mixClips mixes whose noise mode is a voice mode (which needs ONNX
 // Runtime and its model to do anything): each one's file name and mode, in
-// track order.
-std::vector<std::pair<QString, orbiscore::NoiseMode>> voiceModeClips(const Timeline &timeline);
+// track order. With a part [fromMs, toMs) of the timeline, only the clips
+// whose mixed sound reaches into it; toMs <= fromMs: the whole timeline.
+std::vector<std::pair<QString, orbiscore::NoiseMode>>
+voiceModeClips(const Timeline &timeline, qint64 fromMs = 0, qint64 toMs = 0);
 
 // When each source file was recorded (recordedTime), by its path: what a
 // title's clock reads. Looked up on the GUI thread (the files' media

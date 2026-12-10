@@ -124,6 +124,16 @@ void testMix()
     voice.mode = orbiscore::NoiseMode::Wind;
     t.setAudioClipNoise(a, voice);
     CHECK(renderjobs::voiceModeClips(t).empty());
+
+    // Exporting a part [fromMs, toMs): only the clips whose sound reaches
+    // into it (a's is 1-6 s).
+    voice.mode = orbiscore::NoiseMode::Voice;
+    t.setAudioClipNoise(a, voice);
+    CHECK(renderjobs::voiceModeClips(t, 0, 0).size() == 1); // the whole timeline
+    CHECK(renderjobs::voiceModeClips(t, 6000, 9000).empty());
+    CHECK(renderjobs::voiceModeClips(t, 0, 1000).empty());
+    CHECK(renderjobs::voiceModeClips(t, 5999, 9000).size() == 1);
+    CHECK(renderjobs::voiceModeClips(t, 0, 1001).size() == 1);
 }
 
 void testOverlays()
@@ -1805,6 +1815,25 @@ void testTransitions()
     CHECK(mb->startFrame == 7500 * 48 && mb->inFrame == 2000 * 48 && mb->fadeInFrames == 1000 * 48);
     // ... and at its own end into c (a 2 s transition).
     CHECK(mb->lengthFrames == (500 + 5000 + 1000) * 48 && mb->fadeOutFrames == 2000 * 48);
+
+    // A part of the timeline after the cut still plays a's sound for the
+    // crossfade's second half (to 8.5 s): its voice mode counts for it.
+    {
+        orbiscore::NoiseReduction voice;
+        voice.mode = orbiscore::NoiseMode::Voice;
+        int sound = 0;
+        for (int i = 0; i < t.trackCount(); ++i)
+            for (const TrackClip &tc : t.trackAt(i).clips)
+                if (tc.linkedClipId == a)
+                    sound = tc.id;
+        CHECK(sound != 0);
+        t.setAudioClipNoise(sound, voice);
+        const auto voiced = renderjobs::voiceModeClips(t, 8400, 9000);
+        CHECK(voiced.size() == 1 && voiced[0].first == "a.insv");
+        CHECK(renderjobs::voiceModeClips(t, 8500, 9000).empty());
+        voice.mode = orbiscore::NoiseMode::Off;
+        t.setAudioClipNoise(sound, voice);
+    }
 
     // One that can't play (no footage before c's start) has no layers.
     t.setClipTrimIn(c, 0);

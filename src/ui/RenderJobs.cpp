@@ -289,9 +289,14 @@ std::vector<TransitionLayer> transitionLayers(const Timeline &timeline)
     return layers;
 }
 
-std::vector<orbiscore::MixClip> mixClips(const Timeline &timeline)
+namespace {
+
+constexpr int kMixFramesPerMs = 48; // playback and export both mix at 48 kHz
+
+// Each audio-track clip that is mixed, with what the mixer gets of it:
+// f(const TrackClip &, orbiscore::MixClip &&).
+template <typename F> void forEachMixed(const Timeline &timeline, F &&f)
 {
-    constexpr int kFramesPerMs = 48; // playback and export both mix at 48 kHz
     // Each transition's half span, by the clip it runs on past (its end at
     // the cut) and by the one it starts early (its start at the cut).
     struct Cross {
@@ -307,7 +312,6 @@ std::vector<orbiscore::MixClip> mixClips(const Timeline &timeline)
             beforeStart[t.rightClipId] = {span.cutMs, span.durationMs / 2, t.usesHandles()};
         }
     }
-    std::vector<orbiscore::MixClip> mix;
     for (int i = 0; i < timeline.trackCount(); ++i) {
         const Track &t = timeline.trackAt(i);
         if (t.muted || t.kind != Track::Kind::Audio)
@@ -318,13 +322,13 @@ std::vector<orbiscore::MixClip> mixClips(const Timeline &timeline)
             orbiscore::MixClip m;
             m.parts = camera::ClipAudioParts(c.sourcePath.toStdString());
             m.stream = c.stream;
-            m.startFrame = c.startMs * kFramesPerMs;
-            m.lengthFrames = c.timelineDurationMs() * kFramesPerMs;
-            m.inFrame = c.trimInMs * kFramesPerMs;
+            m.startFrame = c.startMs * kMixFramesPerMs;
+            m.lengthFrames = c.timelineDurationMs() * kMixFramesPerMs;
+            m.inFrame = c.trimInMs * kMixFramesPerMs;
             m.speed = c.speed;
             m.gain = static_cast<float>(std::pow(10.0, (c.gainDb + t.gainDb) / 20.0));
-            m.fadeInFrames = c.fadeInMs * kFramesPerMs;
-            m.fadeOutFrames = c.fadeOutMs * kFramesPerMs;
+            m.fadeInFrames = c.fadeInMs * kMixFramesPerMs;
+            m.fadeOutFrames = c.fadeOutMs * kMixFramesPerMs;
             // A clip's own sound at a transition, its edge on the cut (a
             // couple of ms of rounding either way). A crossfade's: on past it
             // / from before it, fading over the whole transition. A dip's:
@@ -335,44 +339,56 @@ std::vector<orbiscore::MixClip> mixClips(const Timeline &timeline)
                 x != pastEnd.end() && std::abs(c.endMs() - x->second.cutMs) <= kOnCutMs) {
                 const qint64 half = x->second.half;
                 if (x->second.handles) {
-                    m.lengthFrames += half * kFramesPerMs;
-                    m.fadeOutFrames = 2 * half * kFramesPerMs;
+                    m.lengthFrames += half * kMixFramesPerMs;
+                    m.fadeOutFrames = 2 * half * kMixFramesPerMs;
                 } else {
-                    m.fadeOutFrames = std::max<int64_t>(m.fadeOutFrames, half * kFramesPerMs);
+                    m.fadeOutFrames = std::max<int64_t>(m.fadeOutFrames, half * kMixFramesPerMs);
                 }
             }
             if (const auto x = beforeStart.find(c.linkedClipId);
                 x != beforeStart.end() && std::abs(c.startMs - x->second.cutMs) <= kOnCutMs) {
                 const qint64 half = x->second.half;
                 if (x->second.handles) {
-                    m.startFrame -= half * kFramesPerMs;
-                    m.inFrame -= std::llround(half * c.speed) * kFramesPerMs;
-                    m.lengthFrames += half * kFramesPerMs;
-                    m.fadeInFrames = 2 * half * kFramesPerMs;
+                    m.startFrame -= half * kMixFramesPerMs;
+                    m.inFrame -= std::llround(half * c.speed) * kMixFramesPerMs;
+                    m.lengthFrames += half * kMixFramesPerMs;
+                    m.fadeInFrames = 2 * half * kMixFramesPerMs;
                 } else {
-                    m.fadeInFrames = std::max<int64_t>(m.fadeInFrames, half * kFramesPerMs);
+                    m.fadeInFrames = std::max<int64_t>(m.fadeInFrames, half * kMixFramesPerMs);
                 }
             }
             m.noise = c.noise;
-            mix.push_back(std::move(m));
+            f(c, std::move(m));
         }
     }
+}
+
+} // namespace
+
+std::vector<orbiscore::MixClip> mixClips(const Timeline &timeline)
+{
+    std::vector<orbiscore::MixClip> mix;
+    forEachMixed(timeline,
+                 [&](const TrackClip &, orbiscore::MixClip &&m) { mix.push_back(std::move(m)); });
     return mix;
 }
 
-std::vector<std::pair<QString, orbiscore::NoiseMode>> voiceModeClips(const Timeline &timeline)
+std::vector<std::pair<QString, orbiscore::NoiseMode>> voiceModeClips(const Timeline &timeline,
+                                                                     qint64 fromMs, qint64 toMs)
 {
+    // What the mix plays of a clip, a transition's run past its edges
+    // included: a clip counts only if that reaches into the part.
+    const bool whole = toMs <= fromMs;
     std::vector<std::pair<QString, orbiscore::NoiseMode>> out;
-    for (int i = 0; i < timeline.trackCount(); ++i) {
-        const Track &t = timeline.trackAt(i);
-        if (t.muted || t.kind != Track::Kind::Audio)
-            continue;
-        for (const TrackClip &c : t.clips)
-            if (!c.muted && !c.mediaMissing &&
-                (c.noise.mode == orbiscore::NoiseMode::Voice ||
-                 c.noise.mode == orbiscore::NoiseMode::VoiceAmbience))
-                out.emplace_back(QFileInfo(c.sourcePath).fileName(), c.noise.mode);
-    }
+    forEachMixed(timeline, [&](const TrackClip &c, orbiscore::MixClip &&m) {
+        if (m.noise.mode != orbiscore::NoiseMode::Voice &&
+            m.noise.mode != orbiscore::NoiseMode::VoiceAmbience)
+            return;
+        if (!whole && (m.startFrame >= toMs * kMixFramesPerMs ||
+                       m.startFrame + m.lengthFrames <= fromMs * kMixFramesPerMs))
+            return;
+        out.emplace_back(QFileInfo(c.sourcePath).fileName(), m.noise.mode);
+    });
     return out;
 }
 
