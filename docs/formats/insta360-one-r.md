@@ -165,6 +165,14 @@ them, scaled by field 27's crop (3040 → 2880 per lens) as there.
   is +0.06 % at the median on camera A's 81 takes and +0.03 % on camera
   B's 5 (−0.21 to +0.79 % per take), so 194° holds on both units to about
   0.1°.
+- ⚠️ **The angle is in the app's reading of the radius.** The radius is
+  scaled as the MEI strings' `fx` are, by field 27's window (2880 px a
+  lens), and the centres by the 6080 × 3040 frame (3040 a lens). If the
+  radius is in the frame's pixels like the centres, the same lens is
+  194° · 2880 / 3040 ≈ 184° across that circle; the stitch is the same
+  either way, since the angle was fitted in this reading. ❓ Which pixels
+  the radius is in, and so whether golblick's 194° (Sources) confirms this
+  value or only comes close to it.
 - ✅ **The reading**: the angles taken as the ONE X2's (the roll less 90°,
   lens 0 turned 180°) give an upright, level stitch (checked by eye on
   camera A), and the per-clip seam fit (`stitch::MeasureClipSeam`, first
