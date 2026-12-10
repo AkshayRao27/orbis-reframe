@@ -24,6 +24,7 @@
 #include <orbis-core/insta360/InsvModels.h>
 #include <orbis-core/insta360/InsvTrailer.h>
 #include <orbis-core/Log.h>
+#include <orbis-core/media/Mp4Box.h>
 #include <orbis-core/media/Mp4BoxTree.h>
 #include <orbis-core/Protobuf.h>
 #include <orbis-core/stab/AxisMapFit.h>
@@ -4744,6 +4745,68 @@ void testMp4BoxTree()
     CHECK(!orbiscore::ReadMp4BoxTree(path));
 }
 
+// The video track's frame rate from the MP4's header, for the tools that
+// read only the metadata: the `vide` track, not the first, at its timescale
+// over the duration most samples have; mdhd's version 1 times are 64-bit.
+void testMp4VideoFrameRate()
+{
+    std::printf("  MP4 video frame rate\n");
+    const auto be32 = [](Bytes& b, uint32_t v) {
+        b.u8(uint8_t(v >> 24)).u8(uint8_t(v >> 16)).u8(uint8_t(v >> 8)).u8(uint8_t(v));
+    };
+    const auto box = [&](const char* type, const std::vector<uint8_t>& payload) {
+        Bytes h;
+        be32(h, uint32_t(8 + payload.size()));
+        h.raw(std::vector<uint8_t>(type, type + 4)).raw(payload);
+        return h.b;
+    };
+    const auto trak = [&](const char* handler, uint8_t version, uint32_t timescale,
+                          std::vector<std::pair<uint32_t, uint32_t>> stts) {
+        Bytes hdlr;
+        hdlr.u32(0).u32(0).raw(std::vector<uint8_t>(handler, handler + 4)).raw(std::vector<uint8_t>(12, 0));
+        Bytes mdhd;
+        mdhd.u8(version).raw(std::vector<uint8_t>(3, 0)).raw(std::vector<uint8_t>(version == 1 ? 16 : 8, 0));
+        be32(mdhd, timescale);
+        mdhd.raw(std::vector<uint8_t>(version == 1 ? 8 : 4, 0)).u32(0);
+        Bytes table;
+        table.u32(0);
+        be32(table, uint32_t(stts.size()));
+        for (const auto& [count, delta] : stts) {
+            be32(table, count);
+            be32(table, delta);
+        }
+        Bytes mdia;
+        mdia.raw(box("mdhd", mdhd.b)).raw(box("hdlr", hdlr.b))
+            .raw(box("minf", box("stbl", box("stts", table.b))));
+        return box("trak", box("mdia", mdia.b));
+    };
+    const auto write = [&](const char* name, const std::vector<uint8_t>& moov) {
+        Bytes file;
+        file.raw(box("ftyp", std::vector<uint8_t>(8, 'f'))).raw(box("mdat", std::vector<uint8_t>(64, 0)));
+        if (!moov.empty())
+            file.raw(box("moov", moov));
+        file.raw(std::vector<uint8_t>(40, 0xff)); // a trailer: no box
+        const std::string path = (std::filesystem::temp_directory_path() / name).string();
+        std::ofstream f(path, std::ios::binary);
+        f.write(reinterpret_cast<const char*>(file.b.data()), std::streamsize(file.b.size()));
+        return path;
+    };
+    Bytes ntsc; // sound first, then 29.97 fps video with a longer first frame
+    ntsc.raw(trak("soun", 0, 48000, {{100, 1024}})).raw(trak("vide", 0, 30000, {{1, 1500}, {99, 1001}}));
+    const std::string a = write("orbis_fps_ntsc.mp4", ntsc.b);
+    CHECK(std::fabs(orbiscore::ReadMp4VideoFrameRate(a) - 30000.0 / 1001.0) < 1e-9);
+    const std::string b = write("orbis_fps_v1.mp4", trak("vide", 1, 90000, {{50, 3600}}));
+    CHECK(std::fabs(orbiscore::ReadMp4VideoFrameRate(b) - 25.0) < 1e-9);
+    // No video track, no moov, no file: 0.
+    const std::string c = write("orbis_fps_sound.mp4", trak("soun", 0, 48000, {{100, 1024}}));
+    CHECK(orbiscore::ReadMp4VideoFrameRate(c) == 0.0);
+    const std::string d = write("orbis_fps_none.mp4", {});
+    CHECK(orbiscore::ReadMp4VideoFrameRate(d) == 0.0);
+    for (const std::string& p : {a, b, c, d})
+        std::filesystem::remove(p);
+    CHECK(orbiscore::ReadMp4VideoFrameRate("/nonexistent/clip.mp4") == 0.0);
+}
+
 // A protobuf message decoded without its schema: text stays text (even
 // text that would parse as fields), nested messages are decoded, other
 // bytes stay bytes, and a buffer that isn't a whole message is refused.
@@ -4924,6 +4987,7 @@ int main()
     testEacCube();
     testYcbcrRows();
     testMp4BoxTree();
+    testMp4VideoFrameRate();
     testSchemalessProtobuf();
     testLogCapture();
     testAxisMapFit();

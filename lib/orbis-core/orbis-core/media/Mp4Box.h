@@ -26,4 +26,11 @@ bool FindMp4Box(std::ifstream& file, int64_t pos, int64_t end, const char* type,
 std::optional<std::vector<uint8_t>> ReadMp4UserBox(const std::string& file_path, const char* type,
                                                    size_t max_bytes);
 
+// The frame rate of the file's first video track (handler `vide`), from its
+// header alone: the media timescale (`mdhd`) over the sample duration most
+// of its samples have (`stts`). 0 when the file has no such track or the
+// boxes don't read. For a tool that reads only the metadata: the app takes
+// the rate from FFmpeg's probe.
+double ReadMp4VideoFrameRate(const std::string& file_path);
+
 } // namespace orbiscore

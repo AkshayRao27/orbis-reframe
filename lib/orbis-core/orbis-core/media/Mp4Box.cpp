@@ -38,6 +38,60 @@ bool ReadBoxHeader(std::ifstream& file, int64_t pos, int64_t end, char type[4], 
     return size >= header && pos + size <= end;
 }
 
+// `n` bytes at `pos` of `file`; false on a read error.
+bool ReadAt(std::ifstream& file, int64_t pos, uint8_t* out, size_t n) {
+    file.seekg(pos, std::ios::beg);
+    file.read(reinterpret_cast<char*>(out), static_cast<std::streamsize>(n));
+    return static_cast<bool>(file);
+}
+
+uint32_t Be32(const uint8_t* b) {
+    return (static_cast<uint32_t>(b[0]) << 24) | (static_cast<uint32_t>(b[1]) << 16) |
+           (static_cast<uint32_t>(b[2]) << 8) | b[3];
+}
+
+// The frame rate of the track whose `trak` payload is [trak, trakEnd), 0
+// when it isn't a video track or doesn't read.
+double TrackFrameRate(std::ifstream& file, int64_t trak, int64_t trakEnd) {
+    int64_t mdia = 0, mdiaEnd = 0, box = 0, boxEnd = 0;
+    if (!FindMp4Box(file, trak, trakEnd, "mdia", mdia, mdiaEnd))
+        return 0;
+    // hdlr: version and flags, pre_defined, then the handler type.
+    uint8_t handler[4];
+    if (!FindMp4Box(file, mdia, mdiaEnd, "hdlr", box, boxEnd) || boxEnd - box < 12 ||
+        !ReadAt(file, box + 8, handler, 4) || std::memcmp(handler, "vide", 4) != 0)
+        return 0;
+    // mdhd: the timescale after the version's two times (32 or 64 bits each).
+    uint8_t version = 0, scale[4];
+    if (!FindMp4Box(file, mdia, mdiaEnd, "mdhd", box, boxEnd) || !ReadAt(file, box, &version, 1))
+        return 0;
+    const int64_t scaleAt = box + (version == 1 ? 20 : 12);
+    if (scaleAt + 4 > boxEnd || !ReadAt(file, scaleAt, scale, 4))
+        return 0;
+    const uint32_t timescale = Be32(scale);
+    int64_t minf = 0, minfEnd = 0, stbl = 0, stblEnd = 0;
+    if (timescale == 0 || !FindMp4Box(file, mdia, mdiaEnd, "minf", minf, minfEnd) ||
+        !FindMp4Box(file, minf, minfEnd, "stbl", stbl, stblEnd) ||
+        !FindMp4Box(file, stbl, stblEnd, "stts", box, boxEnd))
+        return 0;
+    // stts: version and flags, the entry count, then (count, duration) pairs.
+    uint8_t countBytes[4];
+    if (boxEnd - box < 8 || !ReadAt(file, box + 4, countBytes, 4))
+        return 0;
+    const int64_t entries = std::min<int64_t>(Be32(countBytes), (boxEnd - box - 8) / 8);
+    uint32_t mostCount = 0, delta = 0;
+    for (int64_t i = 0; i < entries; ++i) {
+        uint8_t e[8];
+        if (!ReadAt(file, box + 8 + 8 * i, e, 8))
+            return 0;
+        if (Be32(e) > mostCount) {
+            mostCount = Be32(e);
+            delta = Be32(e + 4);
+        }
+    }
+    return delta > 0 ? static_cast<double>(timescale) / delta : 0;
+}
+
 } // namespace
 
 bool FindMp4Box(std::ifstream& file, int64_t pos, int64_t end, const char* type,
@@ -72,6 +126,22 @@ std::optional<std::vector<uint8_t>> ReadMp4UserBox(const std::string& file_path,
     file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
     if (!file) return std::nullopt;
     return bytes;
+}
+
+double ReadMp4VideoFrameRate(const std::string& file_path) {
+    std::ifstream file(file_path, std::ios::binary);
+    if (!file) return 0;
+    file.seekg(0, std::ios::end);
+    const int64_t file_size = static_cast<int64_t>(file.tellg());
+    int64_t moov = 0, moov_end = 0;
+    if (!FindMp4Box(file, 0, file_size, "moov", moov, moov_end))
+        return 0;
+    int64_t trak = 0, trak_end = 0;
+    for (int64_t pos = moov; FindMp4Box(file, pos, moov_end, "trak", trak, trak_end);
+         pos = trak_end)
+        if (const double fps = TrackFrameRate(file, trak, trak_end); fps > 0)
+            return fps;
+    return 0;
 }
 
 } // namespace orbiscore

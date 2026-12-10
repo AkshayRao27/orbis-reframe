@@ -1238,13 +1238,17 @@ int main(int argc, char** argv)
                 imu->orientation.clear();
         }
         // In µs like the IMU, whatever the camera's clock tick (the ONE X2's
-        // is a millisecond).
+        // is a millisecond; the ONE R's is told per file). None where the
+        // tick isn't known.
         if (imu && a.diagnose) {
             const auto notes = orbiscore::ReadInsvMakerNotes(a.input);
             const double tickUs =
-                notes ? orbiscore::FindInsvModel(notes->model).telemetryTickUs : 1.0;
-            if (auto tele = orbiscore::ReadInsvTelemetry(a.input, 1, tickUs))
-                exposure = std::move(tele->exposure);
+                notes ? orbiscore::FindInsvTelemetryTickUs(orbiscore::FindInsvModel(notes->model),
+                                                           a.input, probe.fps)
+                      : 1.0;
+            if (tickUs > 0)
+                if (auto tele = orbiscore::ReadInsvTelemetry(a.input, 1, tickUs))
+                    exposure = std::move(tele->exposure);
         }
         if (imu) {
             gcfg = withAxes(gcfg);
