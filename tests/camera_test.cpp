@@ -39,6 +39,7 @@ extern "C" {
 #include <fstream>
 #include <numbers>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -144,6 +145,87 @@ Take writeTake(const std::filesystem::path& dir, const std::string& stamp = "202
     CHECK(writeLens(t.second, 64, 49, fps));
     CHECK(writeLens(t.proxy, 32, 49, fps));
     return t;
+}
+
+// A ONE R take (docs/formats/insta360-one-r.md): a lens per file as the ONE
+// X2's, field 5 its only calibration, and its telemetry clock the
+// firmware's: milliseconds on 1.x, microseconds from 2.0, told from the
+// exposure record (one a frame). `stepTicks` is that record's step and the
+// IMU's 2 ms in the same ticks (0: no exposure record). The real 2.x IMU
+// is raw 20-byte samples (field 62); the doubles here are what the tick is
+// checked on.
+std::vector<uint8_t> oneRTrailer(uint64_t frameTicks, uint64_t msTicks)
+{
+    Bytes meta;
+    meta.pbString(1, "IXSE0000000002").pbString(2, "Insta360 OneR").pbString(3, "v2.0.8_build3");
+    meta.pbString(5, "2_1480.5_1515.25_1518.75_-0.25_0.75_-178.75_"
+                     "1478.25_4563.5_1516_0.625_0.5_0.125_6080_3040_3105");
+    meta.pbVarint(24, 100 * msTicks);
+    Bytes crop;
+    crop.pbVarint(1, 3040).pbVarint(2, 3040).pbVarint(3, 2880).pbVarint(4, 2880);
+    meta.pbBytes(27, crop.b);
+    Bytes imu;
+    for (int i = 0; i < 101; ++i) {
+        imu.u64(90 * msTicks + uint64_t(i) * 2 * msTicks);
+        for (double v : {0.0, 0.0, 1.0, 0.0, 0.0, 0.0}) imu.f64(v);
+    }
+    std::vector<testtrailer::TrailerRecord> records = {{0x300, imu.b}};
+    if (frameTicks) {
+        Bytes exposure;
+        for (int i = 0; i < 50; ++i)
+            exposure.u64(100 * msTicks + uint64_t(i) * frameTicks).f64(0.004);
+        records.push_back({0x400, exposure.b});
+    }
+    records.push_back({0x101, meta.b});
+    return testtrailer::insvTrailer(records, false);
+}
+
+void testOneR(const std::filesystem::path& dir)
+{
+    std::printf("  ONE R: field 5's lenses, the clock told per file\n");
+    const auto take = [&](const std::string& stamp, uint64_t frameTicks, uint64_t msTicks) {
+        const std::string lead = (dir / ("VID_" + stamp + "_00_002.insv")).string();
+        CHECK(writeLens(lead, 64, 50));
+        appendTo(lead, oneRTrailer(frameTicks, msTicks));
+        CHECK(writeLens((dir / ("VID_" + stamp + "_10_002.insv")).string(), 64, 49));
+        return lead;
+    };
+    const double halfFov = 0.5 * orbiscore::FindInsvModel("Insta360 OneR").parametersFovDeg *
+                           std::numbers::pi / 180.0;
+    // 25 fps: 40 ms a frame on 1.x, 40000 us on 2.x.
+    for (const auto& [stamp, frame, ms] : {std::tuple{"20200301_120000", 40ull, 1ull},
+                                           std::tuple{"20240301_120000", 40000ull, 1000ull}}) {
+        std::string err;
+        const auto clip = camera::ReadClipMetadata(take(stamp, frame, ms), &err);
+        CHECK(clip);
+        if (!clip) {
+            std::printf("  %s\n", err.c_str());
+            continue;
+        }
+        CHECK(!clip->untestedModel); // a 64 px lens: no mode of its own, not an untested model
+        CHECK(clip->calibrated && clip->lenses.size() == 2);
+        if (clip->lenses.size() != 2)
+            continue;
+        for (const camera::Lens& l : clip->lenses)
+            CHECK(l.model == orbiscore::LensModel::ThetaPoly && l.calibration.xi == 0.0 &&
+                  l.calibration.focalRefW == 2880.0);
+        CHECK(std::fabs(clip->lenses[0].calibration.fx - 1480.5 / halfFov) < 1e-9);
+        CHECK(clip->lenses[1].calibration.cx == 4563.5 && clip->lenses[0].calibration.roll == -178.75);
+        CHECK(clip->hasMotion);
+        CHECK(clip->imuRateHz > 499.0 && clip->imuRateHz < 501.0); // each clock read as its own
+    }
+    // No exposure record: the clock isn't known, so the motion isn't used,
+    // but the clip opens.
+    const auto clip = camera::ReadClipMetadata(take("20240301_130000", 0, 1000));
+    CHECK(clip && clip->calibrated && !clip->hasMotion);
+
+    // Lens 1's file missing: the ONE X2's message, naming it.
+    const std::string lone = take("20240301_140000", 40, 1);
+    std::filesystem::remove(dir / "VID_20240301_140000_10_002.insv");
+    std::string err;
+    CHECK(!camera::ReadClipMetadata(lone, &err));
+    CHECK(err.find("the second lens's file is missing (VID_20240301_140000_10_002.insv)") !=
+          std::string::npos);
 }
 
 // A seek of the take that fails for the second lens's file (the first's has
@@ -1883,6 +1965,7 @@ int main(int argc, char** argv)
     testMissingParts(dir);
     testIntervalPhotos(dir);
     testUntestedModel(dir);
+    testOneR(dir);
     testGoproStripSizeMode();
     if (argc > 1) {
         // Found by name: the sample folder is sorted into sub-folders by

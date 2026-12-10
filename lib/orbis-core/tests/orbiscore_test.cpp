@@ -91,8 +91,8 @@ orbiscore::StitchParams insta360Params()
     return p;
 }
 
-// The short "Parameters" maker-note string from the X5 sample clips -- not
-// parsed any more; only used to check the extended parser rejects it.
+// The short "Parameters" maker-note string from the X5 sample clips: an
+// equidistant lens per side, which the extended parser rejects.
 const char* kX5Params =
     "2 2663.208 2705.380 2687.820 0.326 -0.017 89.997 "
     "2648.963 8071.630 2687.090 -0.283 -0.065 88.577 10752 5376 1137";
@@ -172,7 +172,8 @@ void testExtendedCalibration()
               x5.distortionReading == orbiscore::InsvDistortionReading::ThinPrism);
         CHECK(!m.radialModelsExchanged && !m.photoGravityAxes && !m.timelapseQuatAxes &&
               !m.photoLensCorrection && m.lensProfiles.empty() && m.fileLimitSec == 0.0 &&
-              m.lensCorrection == orbiscore::SeamCorrection{} && m.focalRefW == 0.0);
+              m.lensCorrection == orbiscore::SeamCorrection{} && m.focalRefW == 0.0 &&
+              m.parametersFovDeg == 0.0);
         CHECK(std::string(m.maker) == "Insta360" && std::string(m.imuAxes) == x5.imuAxes &&
               m.telemetryTickUs == 1.0 && m.mountDeg[0] == 180.0 && m.midExposure &&
               m.captureLagMs == x5.captureLagMs);
@@ -409,6 +410,61 @@ const char* kOneX2V3 =
     "1.728590_2318.480_2318.720_4554.650_1542.810_-0.848_-0.368_1.421_"
     "0.000174_-0.001947_-0.021072_0.24361213_-0.22786462_-0.84430271_"
     "0.00129106_-0.00041729_6080_3040_41_199680";
+
+// A ONE R-shaped "Parameters" string (metadata field 5): per lens the image
+// circle's radius and centre and the three angles, then the frame and one
+// token (docs/formats/insta360-one-r.md). Lopsided numbers, so a value read
+// from the wrong place shows.
+const char* kOneRParams = "2_1480.5_1515.25_1518.75_-0.25_0.75_-178.75_"
+                          "1478.25_4563.5_1516_0.625_0.5_0.125_6080_3040_3105";
+
+void testParametersCalibration()
+{
+    std::printf("  field 5 calibration\n");
+    orbiscore::CameraCalibration c;
+    CHECK(orbiscore::ParseParametersString(kOneRParams, 194.0, c));
+    CHECK(c.lensesExt.size() == 2);
+    if (c.lensesExt.size() != 2)
+        return;
+    // The radius reaches half the field of view: fx = r / (97 deg in rad).
+    const double halfFov = 97.0 * std::numbers::pi / 180.0;
+    const auto& e0 = c.lensesExt[0];
+    const auto& e1 = c.lensesExt[1];
+    CHECK(near(e0.fx, 1480.5 / halfFov, 1e-9) && e0.fy == e0.fx);
+    CHECK(near(e1.fx, 1478.25 / halfFov, 1e-9) && e1.fy == e1.fx);
+    CHECK(e0.cx == 1515.25 && e0.cy == 1518.75 && e1.cx == 4563.5 && e1.cy == 1516.0);
+    CHECK(e0.yaw == -0.25 && e0.pitch == 0.75 && e0.roll == -178.75);
+    CHECK(e1.yaw == 0.625 && e1.pitch == 0.5 && e1.roll == 0.125);
+    CHECK(e0.w == 6080.0 && e0.h == 3040.0 && e1.w == 6080.0 && e1.h == 3040.0);
+    // Nothing of the MEI model: no mirror, no distortion.
+    CHECK(e0.xi == 0.0 && e0.k[0] == 0.0 && e0.p[0] == 0.0 && e0.s[0] == 0.0);
+
+    // As the maker notes hand it over (spaces), and the X5's, which has the
+    // same shape.
+    orbiscore::CameraCalibration x5;
+    CHECK(orbiscore::ParseParametersString(kX5Params, 190.0, x5) && x5.lensesExt.size() == 2 &&
+          x5.lensesExt[1].cx == 8071.630 && x5.lensesExt[0].w == 10752.0);
+
+    // No angle, too few numbers, or not two lenses: nothing, `out` untouched.
+    orbiscore::CameraCalibration bad;
+    CHECK(!orbiscore::ParseParametersString(kOneRParams, 0.0, bad));
+    CHECK(!orbiscore::ParseParametersString(kOneRParams, 400.0, bad));
+    CHECK(!orbiscore::ParseParametersString("2_1480.5_1515.25_1518.75_-0.25_0.75_-178.75_6080_3040",
+                                            194.0, bad));
+    CHECK(!orbiscore::ParseParametersString("3_1480.5_1515.25_1518.75_-0.25_0.75_-178.75_"
+                                            "1478.25_4563.5_1516_0.625_0.5_0.125_6080_3040",
+                                            194.0, bad));
+    CHECK(!orbiscore::ParseParametersString("", 194.0, bad));
+    CHECK(bad.lensesExt.empty());
+
+    // The stitch takes it as a theta-polynomial with no terms.
+    for (auto& e : c.lensesExt)
+        e.focalRefW = 2880.0;
+    orbiscore::StitchParams params = insta360Params();
+    params.lensModel = orbiscore::LensModel::ThetaPoly;
+    orbiscore::FisheyeStitcher st;
+    CHECK(st.configure(c, 2880, 2880, params));
+}
 
 void testCalibrationV3()
 {
@@ -3651,6 +3707,71 @@ void testOneX2Trailer()
     std::filesystem::remove(path);
 }
 
+// A ONE R-shaped trailer on each side of its firmware's change of clock
+// (docs/formats/insta360-one-r.md): field 5 the only calibration, and the
+// exposure record a frame apart in milliseconds on 1.x, in microseconds on
+// 2.x, which is how the tick is told; the row has none of its own.
+void testOneRTrailer()
+{
+    std::printf("  ONE R trailer\n");
+    const auto write = [](const char* name, uint64_t step, uint64_t firstFrame) {
+        Bytes meta;
+        meta.pbString(1, "IXSE0000000002").pbString(2, "Insta360 OneR").pbString(3, "v1.2.66_build1");
+        meta.pbString(5, kOneRParams);
+        meta.pbVarint(24, firstFrame);
+        Bytes exposure; // one a frame
+        for (int i = 0; i < 9; ++i)
+            exposure.u64(firstFrame - 2 * step + uint64_t(i) * step).f64(0.004);
+        const std::string path = (std::filesystem::temp_directory_path() / name).string();
+        std::ofstream f(path, std::ios::binary);
+        const std::vector<uint8_t> video(64, 0x11); // stands in for the MP4 boxes
+        const std::vector<uint8_t> t = insvTrailer({{0x400, exposure.b}, {0x101, meta.b}}, false);
+        f.write(reinterpret_cast<const char*>(video.data()), std::streamsize(video.size()));
+        f.write(reinterpret_cast<const char*>(t.data()), std::streamsize(t.size()));
+        return path;
+    };
+    const std::string ms = write("insv_test_oner_ms.insv", 40, 49632);      // 25 fps, 1.x
+    const std::string us = write("insv_test_oner_us.insv", 33367, 78069087); // 29.97, 2.x
+
+    const auto notes = orbiscore::ReadInsvMakerNotes(ms);
+    CHECK(notes && notes->model == "Insta360 OneR" && notes->offset_v3.empty());
+    CHECK(notes && notes->parameters.find("2 1480.5 1515.25 ") == 0);
+    CHECK(!orbiscore::ReadInsvExtendedCalibrationString(ms).has_value());
+
+    bool known = false;
+    const orbiscore::InsvModel& model = orbiscore::FindInsvModel("Insta360 OneR", &known);
+    CHECK(known && model.telemetryTickUs == 0.0 && model.parametersFovDeg > 180.0);
+    CHECK(model.secondLensToken && std::string(model.secondLensToken) == "_10_");
+    CHECK(model.proxyToken && std::string(model.proxyToken) == "_11_" &&
+          std::string(model.proxyExt) == ".insv");
+    CHECK(std::string(model.captureMode(2880)) == "5.7K");
+
+    const double ntsc = 30000.0 / 1001.0;
+    CHECK(orbiscore::ReadInsvTelemetryTickUs(ms, 25.0) == 1000.0);
+    CHECK(orbiscore::ReadInsvTelemetryTickUs(us, ntsc) == 1.0);
+    CHECK(orbiscore::FindInsvTelemetryTickUs(model, ms, 25.0) == 1000.0);
+    CHECK(orbiscore::FindInsvTelemetryTickUs(model, us, ntsc) == 1.0);
+    // At a rate the steps aren't a frame of (slow motion, timelapse), or
+    // none given: not known.
+    CHECK(orbiscore::ReadInsvTelemetryTickUs(ms, 100.0) == 0.0);
+    CHECK(orbiscore::ReadInsvTelemetryTickUs(us, 25.0) == 0.0);
+    CHECK(orbiscore::ReadInsvTelemetryTickUs(ms, 0.0) == 0.0);
+    // A row with a tick of its own keeps it, whatever the file says.
+    CHECK(orbiscore::FindInsvTelemetryTickUs(orbiscore::FindInsvModel("Insta360 ONE X2"), us,
+                                             ntsc) == 1000.0);
+    const auto t = orbiscore::ReadInsvTelemetry(ms, 0, 1000.0);
+    CHECK(t && t->first_frame_timestamp == 49632000ull && t->exposure.size() == 9 &&
+          t->exposure[2].timestamp == 49632000ull);
+    std::filesystem::remove(ms);
+    std::filesystem::remove(us);
+
+    // A file without the exposure record: not known.
+    const std::string none = writeX5Trailer("insv_test_oner_none.insv", {{0x101, Bytes().b}});
+    CHECK(orbiscore::ReadInsvTelemetryTickUs(none, 25.0) == 0.0);
+    std::filesystem::remove(none);
+    CHECK(orbiscore::ReadInsvTelemetryTickUs("/nonexistent/clip.insv", 25.0) == 0.0);
+}
+
 // An Antigravity A1-shaped trailer: the offsets table is the only index, each
 // record starts a slot and no header follows it, so the walker takes every
 // record's id and size from its table entry (docs/formats/antigravity-a1.md).
@@ -4750,6 +4871,7 @@ int main()
     testX4AirCalibration();
     testVideoWindow();
     testCalibrationV3();
+    testParametersCalibration();
     testExtrinsicsOrder();
     testMeiProjection();
     testThetaPolyProjection();
@@ -4789,6 +4911,7 @@ int main()
     testHighlights();
     testGps();
     testOneX2Trailer();
+    testOneRTrailer();
     testA1Trailer();
     testCaptureTiming();
     testTimelapseOrientation();

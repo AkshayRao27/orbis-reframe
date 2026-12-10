@@ -289,6 +289,18 @@ std::optional<InsvTelemetry> ReadInsvTelemetry(const std::string& file_path,
                                                std::size_t max_imu_samples = 0,
                                                double tick_us = 1.0);
 
+// The telemetry clock tick of the file, in microseconds, told from its
+// exposure record (0x400), which has an entry a frame: the median step
+// between entries is the frame period of a video at `fps` in the clock's
+// own unit. 1 when the step is the period in microseconds, 1000 when it is
+// the period in milliseconds, each within 5 %. 0 when it is neither (slow
+// motion and timelapse, whose entries don't follow the stored rate), or
+// the file has fewer than two entries. For a model whose tick changes with
+// its firmware (InsvModel::telemetryTickUs 0): the ONE R's stamps are
+// milliseconds on firmware 1.x and microseconds from 2.0
+// (docs/formats/insta360-one-r.md).
+double ReadInsvTelemetryTickUs(const std::string& file_path, double fps);
+
 // Seconds of the camera's clock per second of the clip's video: 1 for a
 // normal clip; a timelapse's frame interval times the stored rate (60 for
 // one frame every 2 s at 29.97), from its frame times where it has them,

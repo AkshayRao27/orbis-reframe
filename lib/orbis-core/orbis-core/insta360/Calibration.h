@@ -7,11 +7,11 @@
 
 // Parses the Insta360 `.insv` lens calibration: the extended per-lens MEI string
 // (orbiscore::ReadInsvExtendedCalibrationString, InsvTrailer.h) that every
-// X5 clip carries, or the shorter `offset_v3` form older models carry, into
-// the stitch's lens types (orbis-core/stitch/LensModel.h). The
-// trailer's short "Parameters" maker-note string (InsvMakerNotes::parameters,
-// docs/formats/insta360-x5.md §5.2) is not parsed: it describes an equidistant
-// lens model, and the stitch uses MEI only.
+// X5 clip carries, the shorter `offset_v3` form older models carry, or the
+// short "Parameters" maker-note string (InsvMakerNotes::parameters,
+// docs/formats/insta360-x5.md §5.2), an equidistant lens and the only one
+// the ONE R writes, into the stitch's lens types
+// (orbis-core/stitch/LensModel.h).
 
 namespace orbiscore {
 
@@ -39,5 +39,21 @@ bool ParseExtendedCalibrationString(const std::string& s, CameraCalibration& out
 // the X5 carries both, and the 56-token string is the one to use there.
 // Same sanity checks and contract as ParseExtendedCalibrationString.
 bool ParseCalibrationV3String(const std::string& s, CameraCalibration& out);
+
+// Parses the "Parameters" string (metadata field 5) into `out.lensesExt` as
+// equidistant lenses, LensModel::ThetaPoly with no distortion terms: a
+// leading count, then per lens
+//
+//   radius cx cy yaw pitch roll
+//
+// (the image circle's radius and centre, and the angles as the MEI strings
+// give them), then the width and height of the frame the two lenses' pixels
+// are given in, side by side, and one more token
+// (docs/formats/insta360-one-r.md). The string doesn't say what angle the
+// circle reaches: `fovDeg` is the angle across it, from the model's row
+// (InsvModel::parametersFovDeg), and fx = fy = radius / (fovDeg / 2 in
+// radians). Same contract as ParseExtendedCalibrationString: false, `out`
+// unchanged, unless both radii, the frame and `fovDeg` are in range.
+bool ParseParametersString(const std::string& s, double fovDeg, CameraCalibration& out);
 
 } // namespace orbiscore

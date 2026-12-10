@@ -682,6 +682,28 @@ std::optional<InsvMakerNotes> ReadInsvMakerNotes(const std::string& file_path) {
     return result;
 }
 
+double ReadInsvTelemetryTickUs(const std::string& file_path, double fps) {
+    if (!(fps > 0))
+        return 0;
+    const auto payload = ReadInsvRecord(file_path, 0x400);
+    std::vector<ExposureSample> exposure;
+    if (payload)
+        ParseExposure(*payload, exposure);
+    std::vector<double> steps;
+    for (size_t i = 1; i < exposure.size(); ++i)
+        steps.push_back(static_cast<double>(exposure[i].timestamp) -
+                        static_cast<double>(exposure[i - 1].timestamp));
+    if (steps.empty())
+        return 0;
+    std::nth_element(steps.begin(), steps.begin() + steps.size() / 2, steps.end());
+    const double step = steps[steps.size() / 2];
+    const double periodUs = 1e6 / fps;
+    for (const double tick : {1.0, 1000.0})
+        if (std::fabs(step * tick / periodUs - 1.0) < 0.05)
+            return tick;
+    return 0;
+}
+
 std::optional<InsvTelemetry> ReadInsvTelemetry(const std::string& file_path,
                                                std::size_t max_imu_samples, double tick_us) {
     std::ifstream file(file_path, std::ios::binary);

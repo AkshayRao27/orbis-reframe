@@ -154,30 +154,39 @@ int main(int argc, char** argv)
     std::printf("model=%s fw=%s\n", rawCalib->model.c_str(), rawCalib->firmware.c_str());
     std::printf("Parameters: %s\n", rawCalib->parameters.c_str());
 
-    // Extended MEI calibration (Insta360 Studio's model).
+    const orbiscore::InsvModel& model = orbiscore::FindInsvModel(rawCalib->model);
+    // Extended MEI calibration (Insta360 Studio's model): the 56-token
+    // string, else the 40-token offset_v3 (the ONE X2's). Else field 5 as
+    // equidistant lenses at the model's angle (the ONE R's,
+    // InsvModel::parametersFovDeg), as the app's reader takes it.
     orbiscore::CameraCalibration calib;
     const auto ext = orbiscore::ReadInsvExtendedCalibrationString(clip);
-    // The 56-token string, else the 40-token offset_v3 (the ONE X2's).
-    if (!(ext && orbiscore::ParseExtendedCalibrationString(*ext, calib)) &&
-        !orbiscore::ParseCalibrationV3String(rawCalib->offset_v3, calib))
-        die("no MEI lens calibration in the trailer");
+    const bool mei = (ext && orbiscore::ParseExtendedCalibrationString(*ext, calib)) ||
+                     orbiscore::ParseCalibrationV3String(rawCalib->offset_v3, calib);
+    if (!mei && !orbiscore::ParseParametersString(rawCalib->parameters, model.parametersFovDeg, calib))
+        die("no lens calibration in the trailer");
     // fx / fy are in field 27's sensor window; the model's, or the
     // calibration frame's, when it's absent (FindInsvFocalReference).
-    const orbiscore::InsvFocalReference ref = orbiscore::FindInsvFocalReference(
-        rawCalib->crop_dst_w, orbiscore::FindInsvModel(rawCalib->model), calib);
+    const orbiscore::InsvFocalReference ref =
+        orbiscore::FindInsvFocalReference(rawCalib->crop_dst_w, model, calib);
     if (!ref.from)
         die("no focal reference: no field 27, none known for the model, no calibration frame");
     const double focalRefW = ref.w;
     for (orbiscore::LensCalibExt& e : calib.lensesExt)
         e.focalRefW = focalRefW;
-    // The model's corrections to the strings (InsvModel::radialModelsExchanged).
-    orbiscore::ApplyInsvModelCalibration(orbiscore::FindInsvModel(rawCalib->model), calib);
-    std::printf("extended MEI calibration: xi=%.3f fx=%.1f (lens 0), focal reference %g (%s)\n",
-                calib.lensesExt[0].xi, calib.lensesExt[0].fx, focalRefW, ref.from);
+    // The model's corrections to the MEI strings (InsvModel::radialModelsExchanged).
+    if (mei) {
+        orbiscore::ApplyInsvModelCalibration(model, calib);
+        std::printf("extended MEI calibration: xi=%.3f fx=%.1f (lens 0), focal reference %g (%s)\n",
+                    calib.lensesExt[0].xi, calib.lensesExt[0].fx, focalRefW, ref.from);
+    } else {
+        std::printf("equidistant calibration (field 5, %g deg): fx=%.1f (lens 0), focal reference %g (%s)\n",
+                    model.parametersFovDeg, calib.lensesExt[0].fx, focalRefW, ref.from);
+    }
 
     // How the camera holds its lenses: the model's (InsvModel::mountDeg).
-    const orbiscore::InsvModel& model = orbiscore::FindInsvModel(rawCalib->model);
-    const auto mount = [&model](orbiscore::StitchParams& p) {
+    const auto mount = [&model, mei](orbiscore::StitchParams& p) {
+        p.lensModel = mei ? orbiscore::LensModel::Mei : orbiscore::LensModel::ThetaPoly;
         for (int i = 0; i < 2; ++i)
             p.lensPose[i] = orbiscore::Insta360LensPose(i);
         p.outYawDeg = model.mountDeg[0];

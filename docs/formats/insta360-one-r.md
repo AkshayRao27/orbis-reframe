@@ -1,219 +1,335 @@
 # Insta360 ONE R file format
 
-**Desk research (2026-12-08), no ONE R file examined.** From Insta360's
-ONE R and ONE RS online manuals, its forum release notes, reviews,
-Gyroflow's telemetry-parser and lens-profile database, and press coverage
-(Sources). The ONE R's 360 mods are of the ONE X2's generation, so this is
-written as differences from the ONE X2
+**Examined on 86 takes from two cameras (2026-12-10)**, all from the
+Dual-Lens 360 Mod at 5.7K, firmware v1.1.43 to v2.0.8. The ONE R's 360 mod
+records the ONE X2's way, so this is written as differences from the ONE X2
 ([`insta360-one-x2.md`](insta360-one-x2.md), "ONE X2 §n" below) and the X5
-([`insta360-x5.md`](insta360-x5.md), "X5 §n"). Markers as in
-[`README.md`](README.md).
+([`insta360-x5.md`](insta360-x5.md), "X5 §n"). The other mods, and the modes
+we have no clip of, are still desk research from Insta360's manuals, its
+forum release notes, reviews and Gyroflow's telemetry-parser (Sources).
+Markers as in [`README.md`](README.md). The facts come from `ffprobe`,
+`insv_trailer_dump` and a trailer and protobuf walk over every take; field
+names are telemetry-parser's (X5 §13). The app reads the 5.7K take since
+2026-12-10; what's still open is in §10 and §11.
+
+Reference clips (one owner's, not in the repository): two cameras of the
+Dual-Lens 360 Mod, A (81 takes) and B (5 takes, firmware v2.0.8 only), 4.5 s
+to 21 min 8 s, 5.5 h in all. Every take is the three files of §1, but 16
+have no proxy beside them.
+
+| Firmware | Takes | 25 fps | 29.97 fps | H.264 | H.265 | `gamma_mode` | With the LRV |
+|---|---|---|---|---|---|---|---|
+| v1.1.43 | 33 | 2 | 31 | 4 | 29 | `linear` 14, `log` 19 | 19 |
+| v1.2.16, v1.2.64 | 2 | | 2 | | 2 | `linear` | 2 |
+| v1.2.66 | 11 | 10 | 1 | | 11 | `linear` | 11 |
+| v2.0.0 | 15 | 12 | 3 | 15 | | `linear` 12, `vivid` 3 | 15 |
+| v2.0.8 | 25 (B: 5) | 21 | 4 | 21 | 4 | `linear` 21, `vivid` 4 | 23 |
 
 ## The camera and its mods
 
 The ONE R (announced at CES on 2020-01-07) is **modular**: a **Core** (the
-processor, the screen, and, presumably, the IMU), a **Battery Base**, and one
-**lens mod** at a time, held together by a mounting bracket. Each mod is a
+processor, the screen and the IMU), a **Battery Base**, and one **lens
+mod** at a time, held together by a mounting bracket. Each mod is a
 different camera as far as the files go: two of them are 360 cameras, two
 are flat action cameras.
 
 | Mod | Kind | Lens | Video, top mode | Photo | Files |
 |---|---|---|---|---|---|
-| **Dual-Lens 360 Mod** | 360, two fisheye lenses back to back | 7.2 mm equivalent, f/2.0 | 5760×2880, 30 fps | 6080×3040 (2:1) | `.insv`; `.insp` and RAW |
+| **Dual-Lens 360 Mod** | 360, two fisheye lenses back to back | 7.2 mm equivalent, f/2.0 | 5760×2880, 30 fps | 6080×3040 (2:1) | `.insv` (§1); `.insp` and RAW |
 | **Split-Lens 360 Mod** (Aerial Edition) | 360, the same two lenses in two halves, one above and one below a drone | as the Dual-Lens ❓ | as the Dual-Lens | as the Dual-Lens | ❓ |
 | **4K Wide Angle Mod** | flat | 16.4 mm equivalent, f/2.8 | 3840×2160, 60 fps; 4000×3000, 30 fps | 4000×3000, 4000×2250 | `.mp4`; JPG and RAW |
 | **1-Inch Wide Angle Mod** (co-engineered with Leica) | flat, 1-inch sensor | 14.4 mm equivalent, f/3.2 | 5312×2988, 30 fps | 5312×3542, 5312×2988 | `.mp4`; JPG and RAW |
 
 - 📖 Mods, focal lengths, apertures and sizes: the ONE R manual's hardware
-  FAQ ("There are currently 3 ONE R lens Mods": 4K Wide Angle, Dual-Lens
-  360, 1-Inch Wide Angle). Video sizes, photo sizes and formats: its video
-  and photo FAQs.
+  FAQ. Video sizes, photo sizes and formats: its video and photo FAQs.
 - 📖 **Editions** at launch (Engadget): Twin Edition (Core, Battery Base,
   the 360 and 4K mods), 4K Edition, 1-Inch Edition, and the Aerial Edition
-  for the DJI Mavic Pro or Mavic 2. Retailers list a 360 Edition too (❓
-  its contents; presumably Core, Battery Base and the 360 mod).
+  for the DJI Mavic Pro or Mavic 2.
 - 📖 **Split-Lens 360 Mod**: the Aerial Edition's frame puts one lens
-  above the drone and one below it, so the drone is outside both lenses'
-  pictures. Its halves also assemble into an ordinary 360 camera with the
-  Core and the standard Battery Base. A retailer says it "has all the same
-  features as the Dual-Lens 360 Mod except that it is not waterproof". The
-  drone mount needs the Vertical Battery Base. ❓ How far apart the two
-  lenses are on the drone (a much longer baseline than the Dual-Lens mod's,
-  so far more parallax at the seam), and whether the camera's calibration
-  in the file says so.
-- 📖 **Sensors**: the 1-Inch mod's is 1-inch (Leica co-engineered, 8-bit
-  100 Mb/s per RedShark's review). A retailer lists the Aerial Edition with
-  an 18 MP 1/2.3" sensor, which fits the 360 mod's 6080×3040 photo (18.5
-  MP); ❓ the 4K mod's sensor. T3's review gives the 360 mod 12 MP photos;
-  the manual's 6080×3040 is the better source.
-- 📖 **Third-party mods**: Back-Bone Gear's **Ribcage** conversions of the
+  above the drone and one below it. Its halves also assemble into an
+  ordinary 360 camera with the Core and the standard Battery Base. ❓ How
+  far apart the two lenses are on the drone (far more parallax at the seam
+  than the Dual-Lens mod's), and whether the file says so.
+- 📖 **Third-party mods**: Back-Bone Gear's Ribcage conversions of the
   1-Inch and 4K mods take Micro Four Thirds or C-mount lenses (360rumors,
-  2020-07-15; a DIY kit for the 4K mod takes M12, CS- or C-mount lenses,
-  B&H). Gyroflow has lens profiles for ONE R footage through such lenses
-  (Laowa 6 mm and 7.5 mm MFT, Olympus 15 mm, Zeiss Tevidon 10 mm, a
-  Back-Bone 6 mm F0.95). They are flat footage with a lens the file knows
-  nothing about.
+  B&H). They are flat footage with a lens the file knows nothing about.
 - 📖 **The ONE RS** (2022) is the ONE R's successor with the same mount: the
-  ONE R's mods work on a ONE RS Core, and the ONE RS's **1-Inch 360 Lens**
-  works on a ONE R Core with the ONE RS Vertical Battery Base and its own
-  bracket (ONE RS manual, *Compatibility*). So a ONE R Core can record 360
-  video through a lens of the ONE RS generation; ❓ which model string such
-  a file states (below), and how the ONE RS's lenses record (no document
-  here yet).
+  ONE R's mods work on a ONE RS Core, and the ONE RS's 1-Inch 360 Lens
+  works on a ONE R Core with the ONE RS Vertical Battery Base (ONE RS
+  manual, *Compatibility*). ❓ Which model string such a file states.
+- 📖 **The flat mods record `.mp4`** since firmware v1.2.17 (2020-09-30),
+  `.insv` before (Digital Photography School, RedShark), in *Basic* mode
+  stabilized in the camera or *Pro* mode (`PRO_`-prefixed) for Insta360's
+  software. ❓ Whether they carry the `inst` trailer. They are flat video
+  for the app; no clip of them here.
 
-## Files and streams
+## 1. Files ✅
 
-- 📖 ⚠️ **The 360 mods' files are presumably the ONE X2's: one `.insv` per
-  lens** (`VID_…_00_NNN.insv` and `VID_…_10_NNN.insv`, ONE X2 §1).
-  telemetry-parser's rig code counts the ONE R among "every two-lens body
-  before the X4 (ONE X2, ONE R/RS, X3)" that records one lens per file and
-  states no layout in its metadata; Fstoppers calls the ONE R's 360 mod "the
-  same as the ONE X2". Insta360's file-format table, which says the ONE X2,
-  X3 and ONE X write two files at 5.7K and one below, doesn't list the ONE
-  R. ❓ Whether 4K and 3K are one file as on the ONE X2, where the `inst`
-  trailer is (the ONE X2 has it on `_00_` and the LRV only), and whether
-  there is an `LRV_…_11_….insv` proxy.
-- 📖 **The flat mods record `.mp4`** since firmware v1.2.17 (2020-09-30):
-  *Basic* mode with the camera's own stabilization, *Pro* mode (FlowState,
-  the earlier name) a `PRO_`-prefixed file that Insta360's app or Studio
-  stabilizes on export. Before that firmware they recorded `.insv`
-  (Digital Photography School, RedShark). ❓ Whether the `.mp4` files carry
-  the `inst` trailer with the IMU (the Pro mode's export needs the gyro, so
-  probably), and whether Basic mode's do.
-- 📖 **Codec**: H.264 or H.265, 100 Mb/s (manual: "The video bitrate of
-  ONE R is 100Mbps"; RedShark: "100Mbps 8-bit codec"). H.264 became the
-  default in v1.1.43 (2020-07-01). ❓ The matrix and range the streams are
-  tagged with (the ONE X2's say BT.601, ONE X2 §3.1).
-- 📖 **Colour**: LOG on all three mods (the 360 mod: "Supports HDR and LOG
-  videos"), Vivid on the 4K and 1-Inch mods since v1.2.17. ❓ Whether the
-  LOG curve is the ONE X2's (Insta360 publishes no ONE R LUT that we know
-  of).
-- 📖 **Photos**: the 360 mod writes `.insp` (6080×3040) and RAW; the flat
-  mods JPG and RAW (DNG per the reviews).
-- 📖 **Frame sizes beyond the manual's table**: Gyroflow's profiles were
-  calibrated on ONE R footage at 3072×1728 and 4352×2448 (1-Inch mod) and
-  3072×2304 and 2752×1530 (4K mod), and on 640×360 and 512×288, which look
-  like proxies. ⚠️ Probably Pro-mode sizes the manual doesn't list.
-- ❓ The 1-Inch mod: the manual says "For shooting in 5.7K, footage must be
-  shot in Pro Mode. Basic Mode has a maximum resolution of 5.3K", but lists
-  no 5.7K size. Gyroflow has ONE RS 1-Inch profiles named "5.7K" at
-  5312×2988.
+- **The ONE X2's three files** (ONE X2 §1): `VID_…_00_NNN.insv` (lens 0,
+  with the trailer), `VID_…_10_NNN.insv` (lens 1, no trailer: a plain MP4
+  ending in padding, on all 86) and the proxy `LRV_…_11_NNN.insv`, with
+  its own full trailer (all 70 here).
+- **The model string is `Insta360 OneR`** (field 2), as telemetry-parser
+  matches it. 📖 It doesn't say which mod recorded the file (telemetry-parser,
+  for the ONE RS: "every module states the same camera").
+- **Field 26** (`file_group_info`) is `{type, index 0, identify ""}`, the
+  LRV's index 1, as on the ONE X2. The type is **6 on every 25 fps take and
+  0 on every 29.97 fps one**; ❓ what it means (telemetry-parser's enum names
+  6 `VideoHdr` ⚠️, but the 25 fps takes needn't be HDR).
+- **No split recording**: the longest take, 21 min 8 s at 25 fps, is one
+  13.4 GiB file per lens. ❓ Whether a longer one splits, and where.
+- No field 7: the recording time comes from the file name, as on the ONE X2.
 
-## The `inst` trailer and the IMU
+## 2. Streams
 
-- 📖 **Model string `Insta360 OneR`** (the trailer's `camera_type`, as
-  telemetry-parser matches it; the ONE RS writes `Insta360 OneRS`).
-  telemetry-parser notes for the ONE RS that "every module states the same
-  camera", so the **model string doesn't say which mod** recorded the
-  file: the number of lenses in the calibration, the frame size and the
-  number of files have to. That is data the reader fills in, not a branch on
-  the model (*Common camera model* in the roadmap).
-- 📖 **IMU axes** (telemetry-parser, `src/insta360/mod.rs`): `Xyz` for an
-  `Insta360 OneR` file with an `offset_v3` calibration, `yXZ` for one
-  without. For the ONE RS it tells the 360 modules apart, because they
-  "mount the core, and with it the IMU, otherwise than the one-lens
-  modules" (`yXZ` with two lenses, `Xyz` with one); for the ONE R it
-  doesn't. ❓ Whether the ONE R's 360 mod writes `offset_v3` (the ONE X2
-  does, ONE X2 §7), and whether its IMU sits differently from the flat
-  mods' as on the ONE RS: a clip with deliberate turns settles it.
-- ❓ The IMU's layout, rate and units (the ONE X2's are doubles at 500 Hz,
-  timestamps in ms, ONE X2 §8), the lens profiles, and how the Split-Lens
-  mod's calibration describes two lenses far apart.
+### 2.1 `VID_…_00_` / `_10_` ✅
 
-## Modes and sample clips
+| index | what | details |
+|---|---|---|
+| 0 | the lens's fisheye video | **H.264 Main or HEVC**, 2880×2880, 25 or 29.97 fps, ~45-50 Mb/s; H.264 with `has_b_frames=2` |
+| 1 | audio | AAC-LC, 48 kHz stereo, 128 or 192 kb/s |
+| 2 | `mov_text`, from v1.2.16 | handler `Ambarella EXT`, an empty cue every 100 ms |
 
-The 360 mods' modes 📖 (the ONE R manual's video and photo FAQs, the
-firmware notes; Sources). We have no ONE R clip yet. The status words are
-the X5's (X5 §3.4).
+- `yuvj420p`, full range, **tagged BT.601 (`smpte170m`) up to v1.2.66 and
+  BT.709 from v2.0.0**, on every take of each. Read the matrix from the
+  stream, as for every camera.
+- **`_10_` is one frame shorter than `_00_` on all 86 takes** (the ONE X2:
+  most). ⚠️ Frame n of one is presumably frame n of the other, as there:
+  with the model's correction the lenses meet at the seam to about 0.1° on
+  takes with motion (§5), which a frame's shift wouldn't allow. Not tested
+  shift by shift as on the ONE X2.
+
+### 2.2 `LRV_…_11_` (proxy) ✅
+
+- **736×368, both lenses side by side, the `_00_` lens on the left**, in
+  the masters' codec at ~4 Mb/s (the ONE X2's: ~14 Mb/s H.264). One frame
+  shorter than `_00_` (two on three H.264 takes).
+- ✅ **Lens 0 is the left half on all 70 proxies** (both cameras, six
+  firmwares): each half's picture correlates with the same lens's master at
+  0.87-0.999 and with the other lens's at −0.43-0.72.
+
+## 3. The `inst` trailer ✅
+
+Framed as on the ONE X2 (ONE X2 §4): footer version 3, no Offsets table.
+
+| hdr id | ONE R | the ONE X2's |
+|---|---|---|
+| `0x0101` | metadata, ~450 B (§4) | 1.8 kB |
+| `0x0200` / `0x0500` | each lens's first frame, **one keyframe in the video's codec: HEVC on the H.265 takes** | H.264 |
+| `0x0300` | IMU: 56-byte doubles at 500 Hz to v1.2.66, **20-byte raw samples at ~1 kHz from v2.0.0** (§6) | 56-byte doubles |
+| `0x0400` | exposure, 16 B per frame (§7) | the same |
+| `0x0700` | **GPS on 22 takes** (both cameras, v1 and v2), 1 Hz ❓ (from a phone or a remote) | absent |
+| `0x0900`, `0x0a00` | as the ONE X2's ❓ | |
+| `0x0b00`, `0x0c00` | empty, from v1.2.64 | absent |
+
+- ✅ The preview's lens pictures decode as HEVC on an H.265 take; the app
+  tries H.264, then HEVC.
+
+## 4. Metadata (protobuf), against the ONE X2 ✅
+
+| # | name | ONE R | notes |
+|---|---|---|---|
+| 5 | `offset` | **the only calibration** (§5) | |
+| 17 | `original_offset` | absent to v1.2.66, empty from v2.0.0 | |
+| 22 | `gamma_mode` | `linear`, `log` (v1), `vivid` (v2) | the colour profile; ❓ which `linear` is |
+| 24 | `first_frame_timestamp` | ms to v1.2.66, **µs from v2.0.0** | v1: 6-11 ms before the nearest exposure stamp (the ONE X2: 5 ms); v2: equal to one, as on the X5 |
+| 25 | `rolling_shutter_time` | 35.22 (v1, 25 fps), 23.52 (v1, 29.97), 31.20 (v2, 25), 22.28 (v2, 29.97) ms | one value per firmware generation and rate |
+| 28 | `gyro_timestamp` | −12 (v1, 25 fps), −6 (v1, 29.97), +0.35 (v2, 25), +1.5 (v2, 29.97) ms | the same split (§7) |
+| 53-56, 111, 112, 145 | the other calibrations, lens profiles | **absent** | the ONE X2 has 53-56 |
+| 57, 58, 61-65 | | from v2.0.0 only | **62 `is_raw_gyro` = 1**, 65 `gyro_cfg_info` {32, 2000} |
+| 60 | `photo_rot` | absent | |
+
+## 5. Calibration ✅
+
+The ONE R carries **only field 5**, the 16-token `offset` string (X5 §5.2):
+per lens `radius cx cy yaw pitch roll`, in a 6080 × 3040 side-by-side frame,
+then `6080 3040 3105`. No `offset_v3` and no 56-token string, so no focal
+length, distortion or MEI ξ: the app reads it as an **equidistant lens**
+(`LensModel::ThetaPoly` with no polynomial terms), `fx = fy = radius / (½ ·
+field of view)`, the centres and angles as the ONE X2's `offset_v3` gives
+them, scaled by field 27's crop (3040 → 2880 per lens) as there.
+
+| | radius | cx cy | yaw pitch roll |
+|---|---|---|---|
+| A, lens 0 | 1478.32 | 1515.09 1518.95 | −0.170 0.734 −178.890 |
+| A, lens 1 | 1481.11 | 4563.81 1515.97 | 0.742 0.733 0.218 |
+| B, lens 0 | 1482.41 | 1512.69 1518.76 | −0.535 0.823 −179.155 |
+| B, lens 1 | 1478.06 | 4558.04 1523.27 | 0.655 0.816 0.380 |
+
+- **One string per camera**: A's 81 takes over five firmwares carry the
+  same, B's 5 theirs.
+- ✅ **The field of view: 194°**, the angle the string's radius stands for,
+  which the file doesn't give (`InsvModel::parametersFovDeg`). golblick
+  fits it by lens agreement and against Insta360 Studio's exports (Sources);
+  here the per-clip seam fit's radius term, which a wrong angle would move,
+  is +0.06 % at the median on camera A's 81 takes and +0.03 % on camera
+  B's 5 (−0.21 to +0.79 % per take), so 194° holds on both units to about
+  0.1°.
+- ✅ **The reading**: the angles taken as the ONE X2's (the roll less 90°,
+  lens 0 turned 180°) give an upright, level stitch (checked by eye on
+  camera A), and the per-clip seam fit (`stitch::MeasureClipSeam`, first
+  10 s) finds lens 1 within about a degree on every take.
+- ✅ **The lenses are still apart at the seam with the file's calibration
+  alone**, on every take: 0.38° on average (0.08-0.60°; first 10 s, 8
+  frames each, `orbis_stitch --seam-offset`). The fit turns lens 1 by
+  yaw +0.78 (−0.14 to +2.50), pitch −0.65 (−2.50 to +0.75), roll +0.05°
+  at the median; its centre and radius terms stay within 0.25 %. The
+  ONE X2 shows the same kind of tilt (ONE X2 §7). Studio places camera A's
+  lenses where field 5 says on stills (golblick, against 14 exported
+  scenes, 0.03°), so ❓ where the video's turn comes from.
+- ✅ **A lens correction for the model** (`InsvModel::lensCorrection`,
+  measured 2026-12-10): lens 1 turned (+0.78, −0.65, +0.05)°, the median of
+  the per-clip fit over all 86 takes, its turn only. Scored the same way on
+  every take:
+
+  | correction | camera A (81) | camera B (5) | worse than none |
+  |---|---|---|---|
+  | none | 0.388° | 0.304° | |
+  | **the median turn (the row's)** | **0.120°** | **0.193°** | 3 takes |
+  | the median, centre and radius too | 0.122° | 0.231° | 2 |
+  | the mean of the two cameras' medians | 0.171° | 0.162° | 2 |
+  | camera A's own median | 0.119° | 0.259° | 3 |
+  | camera B's own median | 0.306° | 0.159° | 15 |
+
+  The three it makes worse start close already (0.09, 0.12, 0.24°). On
+  20-30 s of each take long enough (80), frames it wasn't fitted on: 0.364
+  → 0.111° on camera A, 0.299 → 0.177° on camera B, worse on 4, two of
+  them clearly (0.13 → 0.23°, 0.09 → 0.28°). ⚠️ The two cameras' own
+  medians differ (yaw +0.79 / +0.19°, pitch −0.63 / −1.33°), so part of
+  the turn is each unit's: camera B is left 0.19° apart, and a third
+  camera may be left further. The per-clip seam correction still fits a
+  clip on its own.
+- ⚠️ **No lens curve.** The equidistant model is exact only at the axis and
+  where the seam fit checks it, at ~97°. A curve fitted against Insta360
+  Studio's stitch of ONE R stills (golblick's `insta360-agent-notes.md`,
+  *The lens is not exactly equidistant*) puts directions up to 1.45° off
+  the equidistant model at 70-80° from the axis, and 0.7° at 86°. Not
+  measured here: the seam can't see it.
+
+## 6. The IMU ✅
+
+- **Two layouts by firmware**, told by field 62: to v1.2.66 the ONE X2's
+  56-byte doubles (accel in g, gyro in rad/s) at **500 Hz, ms
+  timestamps**; from v2.0.0 the X5's 20-byte raw samples scaled by field 65
+  at **~995 Hz, µs timestamps** (853-995 Hz on the v2.0.0 takes ❓).
+- The IMU starts 0.2-1.8 s before the first frame.
+- ✅ **Axes `-z,x,-y`** (sphere X ← −raw z, Y ← raw x, Z ← −raw y): the
+  ONE X2's `z,x,y` turned 180° about sphere Y. The clip report's axis fit
+  (`--clip-report --measure`) on six takes with turns, 33 s to 8 min, five
+  from camera A (three on v1.1.43, one each on v2.0.0 and v2.0.8) and one
+  from camera B (v2.0.8), picks it on every one: 87-99 % of the picture's
+  turns explained, 2-17° from the free fit, gyro scale 0.89-1.01. The ONE
+  X2's map fits none of them. ⚠️ No clip turned deliberately about each
+  axis yet.
+
+## 7. Exposure and sync ✅
+
+- **The telemetry clock's tick depends on the firmware, not the model**: ms
+  to v1.2.66, µs from v2.0.0. The app tells it per file from the exposure
+  record, whose entries are one frame apart (40 or 33-34 ms; 40000 or
+  33366 µs): the tick whose step matches the frame period within 5 %
+  (`orbiscore::ReadInsvTelemetryTickUs`). It picks one, and the
+  firmware's, on all 86 takes (46 ms, 40 µs). A file whose exposure record
+  says neither opens without motion, marks or GPS, with a warning.
+- **The frame's time is field 24 + field 28 + the ONE X2's −2.3 ms**, as
+  for the ONE X2 (ONE X2 §9), with the tick read per file. Field 24 is 6-11
+  ms before the nearest exposure stamp on v1 (the ONE X2: 5 ms) and equal
+  to one on v2; field 28 is −12 / −6 ms on v1 (25 / 29.97 fps) and +0.35 /
+  +1.5 ms on v2. ⚠️ The per-clip sync fine-tune (`stitch::MeasureClipSync`)
+  finds −6.1 ms on one v1 take (6 % lower residual) and −1.5 to +1.5 ms
+  with no real gain (0-1 %) on three others; two had too little detail.
+  That doesn't tell the ONE R's lag from the ONE X2's, so the row keeps it
+  and the fine-tune corrects each clip.
+- The readout time (field 25: 35.2 / 23.5 ms on v1 at 25 / 29.97 fps,
+  31.2 / 22.3 ms on v2) is used as read, as on the ONE X2; ❓ not measured
+  on its own here. golblick finds each lens read top to bottom over it on
+  15 ONE R clips with fast turns (Sources).
+
+## 8. GPS ⚠️
+
+Record `0x0700` holds fixes at 1 Hz on 22 takes, but nothing places them on
+the video's clock (no field 98, no flight speed to match), so the app
+doesn't use them and says so. ❓ Their source and how they line up.
+
+## 9. Modes and our clips
+
+The Dual-Lens 360 Mod's modes 📖 (the ONE R manual's video and photo FAQs,
+the firmware notes), with our clips. The status words are the X5's (X5
+§3.4).
 
 | Mode | Spec | Files | Our clips | Status |
 |---|---|---|---|---|
-| 360 Video 5.7K | 5760×2880, 30 / 25 / 24 | `_00_` + `_10_` ⚠️ (+ LRV ❓) | none | **wanted first** |
-| 360 Video 4K | 3840×1920, 50 / 30 | one file or two ❓ | none | **wanted**: the layout below 5.7K |
+| 360 Video 5.7K | 5760×2880, 30 / 25 / 24 | `_00_` + `_10_` + `LRV_…_11_` | 86 takes, 45 at 25 and 41 at 29.97, H.264 and H.265, two cameras | enough at 25 and 30; **24 wanted** |
+| 360 Video 4K | 3840×1920, 50 / 30 | ❓ one file or two | none | **wanted**: the layout below 5.7K |
 | 360 Video 3K | 3008×1504, 100 | ❓ | none | wanted |
-| HDR Video | ❓ resolution | | none | **wanted** |
-| LOG | | | none | **wanted**: no published LUT; the curve to identify |
-| H.265 encoding | | | none | **wanted** (H.264 is the default) |
-| Timelapse | ❓ | | none | wanted |
-| Bullet Time | 3K 100 ❓ | | none | wanted |
-| Loop Recording | since v1.2.64 | | none | wanted, low |
-| Split recording | | ❓ | none | wanted, low: one take over the camera's file limit |
-| Split-Lens 360 Mod (Aerial Edition) | as the Dual-Lens mod | ❓ | none | **wanted**: on the drone and assembled as a camera, for the seam at its long baseline |
-| ONE RS 1-Inch 360 Lens on a ONE R Core | the ONE RS's | ❓ | none | wanted, low: which model string, and the ONE RS's layout |
-| 360 Photo (Standard, HDR, Burst, Interval, Night Shot, Star Shot) | 6080×3040 | `.insp`; RAW | none | wanted, low |
-| Live stream, webcam | not recorded to the card | | | none needed |
-| Lens guards (the 360 mod's lens protectors) | | | none | **one clip with, one without** |
-| IMU axes | | | none | **a moving clip with deliberate turns about each axis**, and one from a flat mod |
+| HDR Video | ❓ | | ❓ (field 26, §1) | **wanted**, labelled |
+| LOG | | | 19 takes (v1.1.43, 29.97) | opens and stitches; ❓ no LUT published for the ONE R |
+| Vivid | | | 7 takes (v2, 29.97) | opens and stitches |
+| Timelapse, TimeShift, Bullet Time | | | none | wanted |
+| Split recording | | ❓ | none: 21 min 8 s is one file | wanted, low |
+| Split-Lens 360 Mod | as the Dual-Lens | ❓ | none | **wanted**: its seam at the long baseline |
+| 360 Photo | 6080×3040 | `.insp`; RAW | none | wanted, low (the app's photo series need the IMU's tick, which a photo doesn't show) |
+| Lens guards | | | ❓ whether ours had them | **one clip with, one without** |
+| IMU axes | | | six takes with turns (§6) | **a clip with deliberate turns about each axis** |
 
-The flat mods are flat video for the app (an overlay, or a main clip on a
-timeline without a 360 one). Their modes 📖 (the manual's video FAQ), for
-the record:
+## 10. What the app reads
 
-| Mod | Video modes | Sizes and frame rates |
-|---|---|---|
-| 4K Wide Angle | Standard, HDR, Timelapse, TimeShift; Slow Motion and Starlapse as their own modes since v1.3.8 | 4000×3000 at 30 / 25 / 24; 3840×2160 at 60 / 50 / 30 / 25 / 24; 2720×1530 at 100 / 60 / 30 / 25 / 24; 1920×1080 at 200 / 120 / 60 / 30 / 25 / 24 |
-| 1-Inch Wide Angle | Standard, Timelapse, TimeShift (no HDR video) | 5312×2988 at 30 / 25 / 24; 3840×2160 at 60 / 50 / 30 / 25 / 24; 2720×1530 at 60 / 30 / 25 / 24; 1920×1080 at 120 / 60 / 30 / 25 / 24 |
+Read (2026-12-10):
+- **The take's three files** as on the ONE X2 (ONE X2 §11), with the row's
+  names; a single-stream `_00_` file whose `_10_` is missing gets the ONE
+  X2's message.
+- **The calibration from field 5**, as an equidistant lens at 194° (§5),
+  the stitch otherwise the ONE X2's.
+- **The telemetry tick per file** (§7).
+- **The preview** from records 0x200 / 0x500, H.264 or HEVC (§3).
+- **The IMU axes `-z,x,-y`** (§6), the ONE X2's capture time (§7), and a
+  lens correction for the model (§5).
 
-One clip from each flat mod (Basic and Pro mode) is enough to see whether
-they carry the trailer; they're low priority.
+## 11. Open questions
 
-The most useful first set, 10–30 s each, straight from the card with the
-whole folder, as in "Sample clips wanted"
-([`README.md`](README.md#sample-clips-wanted)):
+1. What field 26's type says (6 at 25 fps, 0 at 29.97), and which mode
+   `gamma_mode` `linear` is.
+2. The 4K and 3K modes' files.
+3. How much the lens departs from equidistant inside the circle (§5): a
+   comparison with Insta360 Studio's stitch of a frame.
+4. Where the GPS fixes come from and how they line up (§8).
+5. Whether a longer take splits.
 
-1. Dual-Lens 360 Mod, 5.7K 30, hand-held or on a stick, with slow
-   deliberate turns left-right, up-down and a roll.
-2. The same mod at 4K 30, to see the layout below 5.7K.
-3. 5.7K in LOG, and one in H.265.
-4. HDR Video.
-5. A Split-Lens 360 Mod clip, if anyone has the Aerial Edition.
+## Before it's supported
 
-With the camera's firmware version, the mod, and whether lens guards were
-on.
+How far the ONE R is from the checks in [*When a camera is supported*](README.md#when-a-camera-is-supported):
+it stays experimental until all five hold.
 
-## What the app would need
-
-- The 360 mods: if the files are the ONE X2's, the two-file reader exists
-  (ONE X2 §11); the ONE R needs its own row in the Insta360 reader's table
-  (names, proxy, IMU axes, calibration), checked on real clips. The
-  Split-Lens mod's seam will need its own measurement.
-- The flat mods: the flat-video path; their gyro, if the trailer has it,
-  would only matter for stabilizing a flat clip, which the app doesn't do.
+| Check | Where it stands |
+|---|---|
+| Run by the maintainer | **open**: a contributor's clips, measured on the CPU |
+| Stitch measured | **open**: the seam measured on every take (§5); a check against Insta360 Studio's stitch |
+| Motion axes | **open**: `-z,x,-y` from six takes with turns, both cameras (§6); a clip turned deliberately about each axis wanted |
+| Modes | **open**: 5.7K at 25 and 30, LOG and Vivid open; 4K, 3K, HDR and the others have no clip (§9) |
+| Lens guards | **open**: one clip with and one without wanted |
 
 ## Sources
 
-- Insta360 ONE R online manual, FAQ: hardware (mods, focal lengths,
-  apertures, sizes), video (modes, sizes and frame rates per mod, file
-  formats, Basic and Pro mode, bitrate), photo (modes, sizes, formats):
+- Our clips (above), 2026-12-10: `ffprobe`, `insv_trailer_dump`, a trailer
+  and protobuf walk following X5 §4–§5, the app's clip report.
+- Insta360 ONE R online manual, FAQ: hardware, video, photo:
   <https://onlinemanual.insta360.com/oner/en-us/faq/specs/hardware>,
   <https://onlinemanual.insta360.com/oner/en-us/faq/specs/video>,
   <https://onlinemanual.insta360.com/oner/en-us/faq/specs/photo>
 - Insta360 ONE RS online manual, compatibility with the ONE R's mods and
   Core: <https://onlinemanual.insta360.com/oners/en-us/faq/compatibility/modules>
-- Insta360 X-series file formats (two files at 5.7K on the ONE X, ONE X2
-  and X3; the naming scheme; the ONE R not listed):
-  <https://onlinemanual.insta360.com/onex/en-us/operating-tutorials/storage/fileformat>
-- Insta360 forum, ONE R firmware release notes (v1.1.30 to v1.3.8: H.264
-  by default, `.mp4` and Pro mode, Vivid, loop recording, slow motion):
+- Insta360 forum, ONE R firmware release notes (v1.1.30 to v1.3.8):
   <https://forums.insta360.com/section/14/post/1362/>, update highlights
   <https://forums.insta360.com/section/14/post/3255/> and
   <https://forums.insta360.com/section/14/post/11693>
-- Engadget, the launch at CES (editions, the Aerial Edition, H.265):
+- Engadget, the launch at CES (editions, the Aerial Edition):
   <https://www.engadget.com/2020-01-07-insta360-one-r-leica-modular-action-cam.html>
-- Newsshooter, the September 2020 update:
-  <https://www.newsshooter.com/2020/09/15/insta360-one-r-update/>
-- T3, Twin Edition review (codec, bitrate, the 360 mod's lens hood):
-  <https://www.t3.com/reviews/insta360-one-r-twin-edition-review>
-- Digital Photography School, review (`.insv` before the update, `.mp4`
-  after, photos, lens protectors):
-  <https://digital-photography-school.com/insta360-one-r-review-an-action-camera-with-a-twist/>
-- RedShark News, 1-Inch Edition review (8-bit, H.264 / H.265, LOG, DNG):
-  <https://www.redsharknews.com/insta360-one-r-1-inch-edition-review-action-cameras-dont-get-much-better-than-this>
-- Fstoppers, the ONE RS 1-Inch 360 Edition (the ONE R's 360 mod "the same
-  as the ONE X2"):
-  <https://fstoppers.com/reviews/reviews-insta360s-1-inch-sensor-upgrade-609082>
 - Camera House, Aerial Edition for the Mavic 2 (the Split-Lens mod):
   <https://www.camerahouse.com.au/insta360-one-r-aerial-edition-for-dji-mavic-2-including-split-lens-360-mod>
+- Digital Photography School, review (`.insv` before the update, `.mp4`
+  after): <https://digital-photography-school.com/insta360-one-r-review-an-action-camera-with-a-twist/>
+- RedShark News, 1-Inch Edition review:
+  <https://www.redsharknews.com/insta360-one-r-1-inch-edition-review-action-cameras-dont-get-much-better-than-this>
 - 360rumors, Back-Bone's Micro Four Thirds mods:
   <https://360rumors.com/insta360-one-r-micro-four-thirds/>; B&H, Back-Bone's
   DIY kit for the 4K mod:
@@ -222,5 +338,5 @@ on.
   `src/insta360/mod.rs` (model strings, IMU orientation) and
   `src/insta360/rig.rs` (one lens per file):
   <https://github.com/AdrianEddy/telemetry-parser>
-- Gyroflow lens profiles, `Insta360/` (ONE R frame sizes, third-party
-  lenses): <https://github.com/gyroflow/lens_profiles/tree/main/Insta360>
+- golblick, the ONE R's lens curve against Insta360 Studio's stitch:
+  <https://github.com/AkshayRao27/golblick/blob/main/docs/formats/insta360-agent-notes.md>

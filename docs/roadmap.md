@@ -75,6 +75,15 @@ each is in its document in [`formats/`](formats/README.md).
   frame, the IMU axis map confirmed on a clip with deliberate turns, and
   a clip with a lens guard and one without, to see whether the file tells
   them apart ([`formats/insta360-one-x2.md`](formats/insta360-one-x2.md)).
+- **Insta360 ONE R**: built, experimental, from a contributor's 5.7K clips
+  (the Dual-Lens 360 Mod, two cameras, firmware v1 and v2): the ONE X2's
+  three files, its own row in the Insta360 reader's table, the only
+  calibration it writes (field 5) read as an equidistant lens at a
+  measured angle, and the telemetry clock's tick told per file, since it
+  changed with the firmware. Left: the stitch checked against Insta360
+  Studio's, a clip turned deliberately about each axis, the 4K and 3K
+  modes, the flat mods
+  ([`formats/insta360-one-r.md`](formats/insta360-one-r.md)).
 - **Insta360 X3**: two files per take like the ONE X2, so its own row in the
   Insta360 reader's table; see what calibration it carries.
 - **Antigravity A1**: built and supported, from a contributor's 8K clips:
@@ -148,7 +157,7 @@ each is in its document in [`formats/`](formats/README.md).
     acceleration, shown in titles and gauges.
 - **Insta360 Luna**: a flat camera, so the flat-video path; needs the
   10-bit / log handling there, through LUTs.
-- Not planned: the ONE X / ONE R / ONE RS.
+- Not planned: the ONE X / ONE RS.
 
 ## Planned, not scheduled
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 #include <orbis-core/insta360/InsvModels.h>
+#include <orbis-core/insta360/InsvTrailer.h>
 
 #include <utility>
 
@@ -252,6 +253,46 @@ const InsvModel kModels[] = {
         .midExposure = false,
         .captureLagMs = -2.3,
     },
+    // The Dual-Lens 360 Mod (docs/formats/insta360-one-r.md), measured on 86
+    // takes from two cameras (81 and 5), firmware v1.1.43 to v2.0.8. The
+    // ONE X2's three files; lens 0 the LRV's left half on all 70 proxies.
+    // The telemetry tick is the firmware's (ms to v1.2.66, us from v2.0.0),
+    // so each file's is told from its exposure record. Its only calibration
+    // is field 5, read as equidistant lenses whose circle spans 194 deg: the
+    // per-clip seam fit's radius term is +0.06 % (camera A) and +0.03 %
+    // (camera B) at the median, so the angle holds on both units. IMU axes:
+    // "-z,x,-y", the ONE X2's turned 180 deg about sphere Y, from the clip
+    // report's axis fit on six takes with turns, both cameras, v1 and v2
+    // firmware (87-99 % of the picture's turns explained, 2-17 deg off the
+    // permutation); no clip turned about each axis on purpose yet. Capture
+    // time: the ONE X2's lag; the per-clip sync on these takes scatters from
+    // -6 to +2 ms around it and doesn't tell another. Lens correction: lens
+    // 1's turn alone, the median of the per-clip seam fit over all 86 takes,
+    // since the file's calibration leaves the lenses apart at the seam on
+    // every one (0.38 deg mean, 0.08-0.60): with it 0.12 deg on camera A and
+    // 0.19 on camera B, worse on 3 of 86; on 20-30 s, which it wasn't
+    // fitted on, 0.36 -> 0.11 and 0.30 -> 0.18, worse on 4 of 80. The two
+    // units' own medians differ (yaw +0.79 / +0.19, pitch -0.63 / -1.33
+    // deg), so part of it is each camera's own.
+    {
+        .name = "Insta360 OneR",
+        .maker = "Insta360",
+        .imuAxes = "-z,x,-y",
+        .focalRefW = 2880.0,
+        .captureModes = {{2880, "5.7K"}},
+        .mountDeg = {180.0, 0.0, 0.0},
+        .telemetryTickUs = 0.0,
+        .clipToken = "_00_",
+        .secondLensToken = "_10_",
+        .proxyPrefix = "LRV",
+        .proxyToken = "_11_",
+        .proxyExt = ".insv",
+        .proxyLens0Left = true,
+        .lensCorrection = {{0.78, -0.65, 0.05}, {0.0, 0.0}, 1.0},
+        .midExposure = false,
+        .captureLagMs = -2.3,
+        .parametersFovDeg = 194.0,
+    },
     // A 360 drone writing Insta360's .insv (docs/formats/antigravity-a1.md):
     // both lenses in one file, the proxy PRX_….prx with the clip's own name,
     // no lens-guard profiles, field 27 in the file. The 5.2K and 4K lens
@@ -393,6 +434,12 @@ InsvFocalReference FindInsvFocalReference(double cropDstW, const InsvModel& mode
     if (!calib.lensesExt.empty() && calib.lensesExt[0].w > 0)
         return {calib.lensesExt[0].w * 0.5, "calibration"};
     return {};
+}
+
+double FindInsvTelemetryTickUs(const InsvModel& model, const std::string& filePath, double fps) {
+    if (model.telemetryTickUs > 0)
+        return model.telemetryTickUs;
+    return ReadInsvTelemetryTickUs(filePath, fps);
 }
 
 } // namespace orbiscore

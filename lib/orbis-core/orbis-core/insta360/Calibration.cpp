@@ -174,4 +174,43 @@ bool ParseCalibrationV3String(const std::string& s, CameraCalibration& out)
     return true;
 }
 
+bool ParseParametersString(const std::string& s, double fovDeg, CameraCalibration& out)
+{
+    if (!(fovDeg > 90.0 && fovDeg < 360.0))
+        return false;
+    const size_t start = findCalibrationStart(s);
+    if (start == std::string::npos)
+        return false;
+
+    const std::vector<double> t = tokenizeNumbers(s, start);
+    constexpr int kPerLens = 6;
+    // 1 leading count + 2 lenses * 6 + the frame's width and height; the
+    // trailing token may or may not be present.
+    if (static_cast<int>(t.size()) < 1 + 2 * kPerLens + 2)
+        return false;
+    if (static_cast<int>(t[0]) != 2)
+        return false;
+
+    const double w = t[1 + 2 * kPerLens];
+    const double h = t[2 + 2 * kPerLens];
+    const double halfFovRad = 0.5 * fovDeg * std::numbers::pi / 180.0;
+    LensCalibExt lens[2];
+    for (int i = 0; i < 2; ++i) {
+        const double* b = &t[1 + i * kPerLens];
+        if (!(b[0] > 1.0) || !(w > 1.0) || !(h > 1.0))
+            return false;
+        LensCalibExt& L = lens[i];
+        L.fx = L.fy = b[0] / halfFovRad;
+        L.cx = b[1];
+        L.cy = b[2];
+        L.yaw = b[3];
+        L.pitch = b[4];
+        L.roll = b[5];
+        L.w = w;
+        L.h = h;
+    }
+    out.lensesExt.assign(lens, lens + 2);
+    return true;
+}
+
 } // namespace orbiscore

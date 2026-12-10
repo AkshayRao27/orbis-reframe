@@ -45,6 +45,7 @@ test clips, but some of the checks a supported camera passes are still open.
 | Insta360 X4 Air | Experimental | 8K, 6K, 4K | Plays from the camera's preview file. |
 | Insta360 X4 | Next release | 8K, 5.7K, 4K 100 | Experimental from the next release: every 360 mode, plays from the camera's preview file. Standard and premium lens guards, read from the file when set in the camera's menu. |
 | Insta360 ONE X2 | Experimental | 5.7K | One file per lens, opened from either. The stitch isn't checked against Insta360 Studio's yet. |
+| Insta360 ONE R (Dual-Lens 360 Mod) | Experimental | 5.7K | One file per lens, as the ONE X2. The stitch isn't checked against Insta360 Studio's yet. |
 | Antigravity A1 (drone) | **Supported** | 8K, 5.2K, 4K 100 | Leveled by the drone's own flight controller; GPS for titles and gauges. Photos don't open yet. |
 | DJI Avata 360 (drone) | Experimental | 8K, 6K, 4K 100 | `.OSV` clips, D-Log M through DJI's LUT, stabilized from the drone's own attitude record; GPS for titles and gauges. Chart lens calibration doesn't work on its clips. |
 | GoPro MAX | Experimental | 5.6K | `.360` clips, stitched by the camera; chapters open as one clip. GPS and photos not read yet. |
@@ -383,7 +384,7 @@ output), optionally
 scan), and [Lucide](https://lucide.dev/) icons (ISC license; the parts
 derived from [Feather](https://feathericons.com/) MIT).
 
-Insta360, Insta360 Studio, X3, X4, X4 Air, X5, X6 and ONE X2 are trademarks
+Insta360, Insta360 Studio, X3, X4, X4 Air, X5, X6, ONE X2 and ONE R are trademarks
 of Arashi Vision Inc.; Antigravity and A1 are trademarks of their owner;
 DJI, Osmo and Avata are trademarks of SZ DJI Technology Co., Ltd.; GoPro,
 MAX and MAX2 are trademarks of GoPro, Inc. This project is not affiliated with or endorsed by
