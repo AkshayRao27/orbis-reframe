@@ -322,6 +322,14 @@ void ReframeExportController::run(const Request &req)
     // ("Function not implemented") don't point at the usual cause -- with
     // them as the details.
     auto failed = [&](const QString &e) {
+        if (m_cancel.load(std::memory_order_relaxed)) {
+            // Whatever gave up after Cancel was pressed (an overlay's layer
+            // stops waiting for its clip's motion data then) ends the
+            // export as cancelled, not failed.
+            writer.reset(); // closes the file and removes it
+            emit finished(false, QString(), req.outPath);
+            return;
+        }
         const bool encoderFailed = writer->encoderFailed();
         writer.reset();
         if (!encoderFailed) {
@@ -354,6 +362,7 @@ void ReframeExportController::run(const Request &req)
     // clock too).
     auto insets = std::make_shared<exportpipe::InsetCompositor>(req.insets, req.outWidth,
                                                                 req.outHeight, req.fps);
+    insets->setCancel(&m_cancel);
     if (!insets->empty())
         writer->setFrameHook([insets, fps = req.fps, k0](int64_t k, uint8_t *y, int ys,
                                                          uint8_t *uv, int uvs, bool p010,

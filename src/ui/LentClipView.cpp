@@ -21,7 +21,7 @@ LentClipView::~LentClipView()
         m_lease->leave();
 }
 
-bool LentClipView::open(std::string &)
+bool LentClipView::open(std::string &, const std::atomic<bool> *)
 {
     // Asked first, from the layer's start (where it's opened ahead of, as
     // it plays in): the stabilizer takes a few hundred ms to build, and

@@ -37,10 +37,11 @@ public:
     ~ClipViewSource() override;
 
     // prepare() + openOwn().
-    bool open(std::string &err) override;
+    bool open(std::string &err, const std::atomic<bool> *cancel) override;
     // What the view needs besides a source: the stabilizer (waits for the
     // clip's motion data, so not on the GUI thread) and the frame rate.
-    void prepare();
+    // False when `cancel` (optional) ended the wait.
+    bool prepare(const std::atomic<bool> *cancel = nullptr);
     // Open its own stitch of the clip, with the clip's settings on it; with
     // `cpuDecode` decoded on the CPU (NativeStitchSource::SetCpuDecode).
     bool openOwn(std::string &err, bool cpuDecode = false);

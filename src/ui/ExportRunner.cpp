@@ -101,6 +101,7 @@ void ExportRunner::startStill(Still still)
                                                        s.height, err);
         if (!img.isNull() && !s.insets.empty()) {
             exportpipe::InsetCompositor comp(s.insets, s.width, s.height, s.fps);
+            comp.setCancel(&m_stillStop);
             std::string e;
             if (!comp.compositeRgb(exportpipe::TimelineTime::ofMs(s.timelineMs), img.bits(),
                                    int(img.bytesPerLine()), 3, e))

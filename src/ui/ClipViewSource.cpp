@@ -17,17 +17,22 @@ ClipViewSource::ClipViewSource(Spec spec) : m_spec(std::move(spec))
 
 ClipViewSource::~ClipViewSource() = default;
 
-bool ClipViewSource::open(std::string &err)
+bool ClipViewSource::open(std::string &err, const std::atomic<bool> *cancel)
 {
-    prepare();
+    if (!prepare(cancel)) {
+        err.clear();
+        return false;
+    }
     return openOwn(err);
 }
 
-void ClipViewSource::prepare()
+bool ClipViewSource::prepare(const std::atomic<bool> *cancel)
 {
-    m_spec.job.buildStab();
+    if (!m_spec.job.buildStab([cancel](double) { return !cancel || !cancel->load(); }))
+        return false;
     if (m_spec.fps > 0.0)
         m_fps = m_spec.fps;
+    return true;
 }
 
 bool ClipViewSource::openOwn(std::string &err, bool cpuDecode)

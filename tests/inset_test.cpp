@@ -776,7 +776,7 @@ struct FakePicture : exportpipe::PictureSource {
     exportpipe::VideoFrame frame;
     std::string error;
     FakePicture(std::vector<int64_t> *a, bool o) : asked(a), ok(o) {}
-    bool open(std::string &err) override
+    bool open(std::string &err, const std::atomic<bool> *) override
     {
         if (!ok)
             err = "no such clip";

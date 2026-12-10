@@ -100,6 +100,10 @@ public:
     ~InsetCompositor();
 
     bool empty() const { return m_jobs.empty(); }
+    // Set (by whoever runs it) when the user cancels: a layer still opening
+    // stops waiting (PictureSource::open), and composite() fails, its
+    // `err` saying "cancelled".
+    void setCancel(const std::atomic<bool> *cancel) { m_cancel = cancel; }
 
     // Blend every inset showing at timeline time `at` into an NV12
     // frame (BT.709 limited range, like the export's) -- or, with `p010`, a
@@ -149,6 +153,7 @@ private:
     std::vector<std::unique_ptr<State>> m_states;
     int m_outW, m_outH;
     double m_fps;
+    const std::atomic<bool> *m_cancel = nullptr;
 };
 
 } // namespace exportpipe

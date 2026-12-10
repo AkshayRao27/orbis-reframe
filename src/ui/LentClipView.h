@@ -22,7 +22,7 @@ public:
                  int64_t startMs, int64_t endMs, bool leadIn);
     ~LentClipView() override;
 
-    bool open(std::string &err) override;
+    bool open(std::string &err, const std::atomic<bool> *cancel) override;
     double fps() const override { return m_view->fps(); }
     void setOutputSize(int width, int height) override { m_view->setOutputSize(width, height); }
     const exportpipe::VideoFrame *frameAtUs(int64_t us) override;

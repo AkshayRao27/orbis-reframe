@@ -340,7 +340,7 @@ bool InsetFeed::work(Stream &s, qint64 target, bool playing)
         s.picture = clip.picture();
         s.openedPath = clip.pictureKey;
         std::string err;
-        if (!s.picture || !s.picture->open(err)) {
+        if (!s.picture || !s.picture->open(err, nullptr)) {
             if (!s.picture)
                 err = "no picture source: " + clip.path.toStdString();
             std::fprintf(stderr, "[inset] %s\n", err.c_str()); // names the file

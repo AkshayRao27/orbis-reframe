@@ -2,6 +2,7 @@
 
 #include "FlatVideoReader.h" // VideoFrame
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -25,8 +26,10 @@ public:
 
     virtual ~PictureSource() = default;
 
-    // False (with `err`, naming the file) if it can't be read.
-    virtual bool open(std::string &err) = 0;
+    // False (with `err`, naming the file) if it can't be read. Opening may
+    // wait (a clip's motion data still being read); `cancel`, when given,
+    // ends that wait once it's set, and open() then fails with `err` empty.
+    virtual bool open(std::string &err, const std::atomic<bool> *cancel) = 0;
     // The source's frame rate (valid once open).
     virtual double fps() const = 0;
     // Size of the frames handed out from the next one on.

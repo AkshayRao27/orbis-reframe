@@ -298,8 +298,11 @@ bool InsetCompositor::layerAt(size_t i, const TimelineTime &at, bool nv12, Layer
     if (j.picture) { // a 360 clip's view, rendered at the rect's size
         if (!s.picture) {
             s.picture = j.picture();
-            if (!s.picture || !s.picture->open(err)) {
-                err = j.path + ": " + (err.empty() ? std::string("can't be read") : err);
+            if (!s.picture || !s.picture->open(err, m_cancel)) {
+                const bool cancelled = m_cancel && m_cancel->load();
+                err = j.path + ": " +
+                      (cancelled ? std::string("cancelled")
+                                 : err.empty() ? std::string("can't be read") : err);
                 s.picture.reset();
                 s.failed = true;
                 return false;

@@ -5,6 +5,8 @@
 // GPU, no media.
 
 #include "RenderJobs.h"
+#include "ClipViewSource.h"
+#include <InsetCompositor.h>
 #include "PlaybackController.h"
 
 #include "PrivacyBlur.h"
@@ -1911,7 +1913,7 @@ public:
         : m_reads(reads), m_seeks(seeks), m_failures(failures)
     {
     }
-    bool open(std::string &) override { return true; }
+    bool open(std::string &, const std::atomic<bool> *) override { return true; }
     double fps() const override { return 1e6 / kFrameUs; }
     void setOutputSize(int, int) override {}
     const exportpipe::VideoFrame *frameAtUs(int64_t us) override
@@ -2061,6 +2063,50 @@ void testLayerRefusedFrames()
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     CHECK(last >= 1720 / 40 && last <= 1800 / 40);
+}
+
+// An export's crossfade layer waiting for its clip's motion data (a slow
+// card): Cancel ends the wait within the cache's poll, and the compositor
+// fails with "cancelled" instead of waiting for the read to finish.
+void testLayerCancelWhileWaiting()
+{
+    std::atomic<bool> cancel{false}, waiting{false};
+    ReframeExportController::ClipJob clip;
+    clip.clipPath = "/c/slow.insv";
+    clip.stabTrack = [&](const ReframeExportController::WaitProgress &progress)
+        -> std::shared_ptr<const orbiscore::ImuTrack> {
+        waiting = true;
+        while (!progress || progress(0.5)) // a read that doesn't end, polled every 50 ms
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        return nullptr;
+    };
+    exportpipe::InsetClipJob j;
+    j.path = "/c/slow.insv";
+    j.trimOutMs = 1000;
+    j.picture = [clip] {
+        ClipViewSource::Spec spec;
+        spec.job = clip;
+        spec.fps = 30.0;
+        return std::make_unique<ClipViewSource>(spec);
+    };
+    exportpipe::InsetCompositor comp({j}, 64, 36, 30.0);
+    comp.setCancel(&cancel);
+    std::chrono::steady_clock::time_point cancelledAt;
+    std::thread canceller([&] {
+        for (int i = 0; i < 1000 && !waiting; ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        cancelledAt = std::chrono::steady_clock::now();
+        cancel = true;
+    });
+    std::vector<uint8_t> y(64 * 36, 16), uv(64 * 18, 128);
+    std::string err;
+    const bool ok =
+        comp.composite(exportpipe::TimelineTime::ofMs(100), y.data(), 64, uv.data(), 64, err);
+    const auto back = std::chrono::steady_clock::now();
+    canceller.join();
+    CHECK(waiting && !ok && err == "/c/slow.insv: cancelled");
+    CHECK(back - cancelledAt < std::chrono::milliseconds(200));
 }
 
 // A layer read that fails with an error isn't the clip's end: playback
@@ -2564,6 +2610,7 @@ int main(int argc, char **argv)
     testLayerOverMainClip();
     testLayerRefusedFrames();
     testLayerFailedReads();
+    testLayerCancelWhileWaiting();
     testClipJob(tmp.path());
     testSuggestedPaths(tmp.path());
     testProjectFileAt(tmp.path());
