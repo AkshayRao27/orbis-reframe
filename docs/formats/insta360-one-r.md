@@ -10,7 +10,7 @@ forum release notes, reviews and Gyroflow's telemetry-parser (Sources).
 Markers as in [`README.md`](README.md). The facts come from `ffprobe`,
 `insv_trailer_dump` and a trailer and protobuf walk over every take; field
 names are telemetry-parser's (X5 §13). The app reads the 5.7K take since
-2026-12-10; what's still open is in §10 and §11.
+2026-12-10; what's still open is in §9 and §10.
 
 Reference clips (one owner's, not in the repository): two cameras of the
 Dual-Lens 360 Mod, A (81 takes) and B (5 takes, firmware v2.0.8 only), 4.5 s
@@ -264,7 +264,7 @@ Record `0x0700` holds fixes at 1 Hz on 22 takes, but nothing places them on
 the video's clock (no field 98, no flight speed to match), so the app
 doesn't use them and says so. ❓ Their source and how they line up.
 
-## 9. Modes and our clips
+## Modes and sample clips
 
 The Dual-Lens 360 Mod's modes 📖 (the ONE R manual's video and photo FAQs,
 the firmware notes), with our clips. The status words are the X5's (X5
@@ -285,7 +285,7 @@ the firmware notes), with our clips. The status words are the X5's (X5
 | Lens guards | | | ❓ whether ours had them | **one clip with, one without** |
 | IMU axes | | | six takes with turns (§6) | **a clip with deliberate turns about each axis** |
 
-## 10. What the app reads
+## 9. What the app reads
 
 Read (2026-12-10):
 - **The take's three files** as on the ONE X2 (ONE X2 §11), with the row's
@@ -298,7 +298,7 @@ Read (2026-12-10):
 - **The IMU axes `-z,x,-y`** (§6), the ONE X2's capture time (§7), and a
   lens correction for the model (§5).
 
-## 11. Open questions
+## 10. Open questions
 
 1. What field 26's type says (6 at 25 fps, 0 at 29.97), and which mode
    `gamma_mode` `linear` is.
@@ -318,7 +318,7 @@ it stays experimental until all five hold.
 | Run by the maintainer | **open**: a contributor's clips, measured on the CPU |
 | Stitch measured | **open**: the seam measured on every take (§5); a check against Insta360 Studio's stitch |
 | Motion axes | **open**: `-z,x,-y` from six takes with turns, both cameras (§6); a clip turned deliberately about each axis wanted |
-| Modes | **open**: 5.7K at 25 and 30, LOG and Vivid open; 4K, 3K, HDR and the others have no clip (§9) |
+| Modes | **open**: 5.7K at 25 and 30, LOG and Vivid open; 4K, 3K, HDR and the others have no clip (*Modes and sample clips*) |
 | Lens guards | **open**: one clip with and one without wanted |
 
 ## Sources
