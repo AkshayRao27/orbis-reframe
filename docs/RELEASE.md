@@ -133,7 +133,9 @@ still be undone. Either of:
   `gh workflow run release.yml`, then `gh run watch`. It builds and checks
   all three targets' packages like a real run and keeps them as workflow
   artifacts (Actions ▸ the run ▸ Artifacts), but makes no release. The
-  version is a dev one (`Y+N.gabc1234`).
+  version is a dev one (`Y+N.gabc1234`). Run on a tag (`--ref vX.Y.Z`) it
+  checks the tag's version too, and still makes no release: only the tag's
+  push drafts one.
 - **By hand on this machine**, on the bump commit, with the GPU test:
 
   ```sh

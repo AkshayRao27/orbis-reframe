@@ -7,7 +7,8 @@
 # GPU test of the draft's packages (scripts/release_test.sh).
 #
 # By hand (workflow_dispatch) it's a dry run: build and check the packages of
-# the chosen branch, keep them as workflow artifacts, make no release.
+# the chosen branch, keep them as workflow artifacts, make no release -- on a
+# tag too (its version checks run, the draft only comes from a tag push).
 name: Release
 
 on:
@@ -217,7 +218,9 @@ jobs:
   release:
     name: Draft release
     needs: [install, install-appimage]
-    if: github.ref_type == 'tag'
+    # A tag push only: a run by hand on a tag is a dry run like any other,
+    # and would otherwise make the draft again or a second one.
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: write # the release
