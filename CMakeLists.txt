@@ -986,9 +986,72 @@ target_include_directories(user_manual_test PRIVATE src/ui)
 target_link_libraries(user_manual_test PRIVATE Qt6::Core)
 add_test(NAME user_manual_test COMMAND user_manual_test)
 
-# TimelineWidget mouse handling on the offscreen platform.
+# The tests that need the app (FFmpeg) but not Qt Test.
+if(TARGET orbis_app)
+    # The privacy blur's data side against a synthetic plate scan.
+    add_executable(privacy_blur_test tests/privacy_blur_test.cpp)
+    target_link_libraries(privacy_blur_test PRIVATE orbis_app)
+    add_test(NAME privacy_blur_test COMMAND privacy_blur_test)
+
+    # The edit model as the renderers are handed it (mix, overlays, export
+    # jobs, suggested file names).
+    add_executable(render_jobs_test tests/render_jobs_test.cpp)
+    target_link_libraries(render_jobs_test PRIVATE orbis_app)
+    # The GoPro MAX sample clips, where they're there, for the motion
+    # data read once for the stabilizers on real clips.
+    add_test(NAME render_jobs_test COMMAND render_jobs_test
+             ${CMAKE_CURRENT_SOURCE_DIR}/sample_footage)
+
+    # The export's window (a part of the timeline) against the whole
+    # export: the same frames and sound. Needs a hardware encoder (77,
+    # skipped, without).
+    add_executable(export_range_test tests/export_range_test.cpp)
+    target_link_libraries(export_range_test PRIVATE orbis_app test_media PkgConfig::FFMPEG)
+    add_test(NAME export_range_test COMMAND export_range_test)
+    set_tests_properties(export_range_test PROPERTIES SKIP_RETURN_CODE 77)
+
+    # A crossfade's layer borrowing playback's source of its clip and
+    # handing it back (on a blank source: no GPU).
+    add_executable(layer_lease_test tests/layer_lease_test.cpp)
+    target_link_libraries(layer_lease_test PRIVATE orbis_app)
+    add_test(NAME layer_lease_test COMMAND layer_lease_test)
+
+    # A clip faster than the decoder: the clock waits for the picture.
+    add_executable(playback_pace_test tests/playback_pace_test.cpp)
+    target_link_libraries(playback_pace_test PRIVATE orbis_app)
+    add_test(NAME playback_pace_test COMMAND playback_pace_test)
+
+    # A clip at 16x exports every 16th frame of its 1x export. Needs a
+    # hardware encoder (77, skipped, without).
+    add_executable(speed_export_test tests/speed_export_test.cpp)
+    target_link_libraries(speed_export_test PRIVATE orbis_app test_media PkgConfig::FFMPEG)
+    add_test(NAME speed_export_test COMMAND speed_export_test)
+    set_tests_properties(speed_export_test PROPERTIES SKIP_RETURN_CODE 77)
+
+    # A 360 clip whose file ends early: its last picture held over a
+    # frame of rounding, the export failed past that -- also for a part
+    # of the timeline, which a part ending before the file does doesn't
+    # set off. Needs a hardware encoder (77, skipped, without).
+    add_executable(export_end_test tests/export_end_test.cpp)
+    target_link_libraries(export_end_test PRIVATE orbis_app test_media PkgConfig::FFMPEG)
+    target_include_directories(export_end_test PRIVATE lib/orbis-core/tests)
+    add_test(NAME export_end_test COMMAND export_end_test)
+    set_tests_properties(export_end_test PROPERTIES SKIP_RETURN_CODE 77)
+endif()
+
+# The theme's tokens, stylesheet template and icon tinting.
+add_executable(theme_test tests/theme_test.cpp src/ui/Theme.cpp src/ui/Theme.h
+    resources/resources.qrc)
+set_target_properties(theme_test PROPERTIES AUTOMOC ON AUTORCC ON)
+target_include_directories(theme_test PRIVATE src/ui)
+target_link_libraries(theme_test PRIVATE Qt6::Widgets)
+add_test(NAME theme_test COMMAND theme_test)
+
+# Qt Test (QTest, QSignalSpy) is optional: the tests below use it, the ones
+# above run without it.
 find_package(Qt6 QUIET COMPONENTS Test)
 if(Qt6Test_FOUND)
+    # TimelineWidget mouse handling on the offscreen platform.
     add_executable(timeline_widget_test tests/timeline_widget_test.cpp
         src/ui/TimelineWidget.cpp src/ui/TimelineWidget.h
         src/ui/TimelineWidgetInput.cpp src/ui/TimelineWidgetLayout.h src/ui/TimelineWidgetPaint.cpp
@@ -1025,56 +1088,6 @@ if(Qt6Test_FOUND)
         set_target_properties(main_window_test PROPERTIES AUTOMOC ON AUTORCC ON)
         target_link_libraries(main_window_test PRIVATE orbis_app test_media Qt6::Test ZLIB::ZLIB)
         add_test(NAME main_window_test COMMAND main_window_test)
-
-        # The privacy blur's data side against a synthetic plate scan.
-        add_executable(privacy_blur_test tests/privacy_blur_test.cpp)
-        target_link_libraries(privacy_blur_test PRIVATE orbis_app)
-        add_test(NAME privacy_blur_test COMMAND privacy_blur_test)
-
-        # The edit model as the renderers are handed it (mix, overlays, export
-        # jobs, suggested file names).
-        add_executable(render_jobs_test tests/render_jobs_test.cpp)
-        target_link_libraries(render_jobs_test PRIVATE orbis_app)
-        # The GoPro MAX sample clips, where they're there, for the motion
-        # data read once for the stabilizers on real clips.
-        add_test(NAME render_jobs_test COMMAND render_jobs_test
-                 ${CMAKE_CURRENT_SOURCE_DIR}/sample_footage)
-
-        # The export's window (a part of the timeline) against the whole
-        # export: the same frames and sound. Needs a hardware encoder (77,
-        # skipped, without).
-        add_executable(export_range_test tests/export_range_test.cpp)
-        target_link_libraries(export_range_test PRIVATE orbis_app test_media PkgConfig::FFMPEG)
-        add_test(NAME export_range_test COMMAND export_range_test)
-        set_tests_properties(export_range_test PROPERTIES SKIP_RETURN_CODE 77)
-
-        # A crossfade's layer borrowing playback's source of its clip and
-        # handing it back (on a blank source: no GPU).
-        add_executable(layer_lease_test tests/layer_lease_test.cpp)
-        target_link_libraries(layer_lease_test PRIVATE orbis_app)
-        add_test(NAME layer_lease_test COMMAND layer_lease_test)
-
-        # A clip faster than the decoder: the clock waits for the picture.
-        add_executable(playback_pace_test tests/playback_pace_test.cpp)
-        target_link_libraries(playback_pace_test PRIVATE orbis_app)
-        add_test(NAME playback_pace_test COMMAND playback_pace_test)
-
-        # A clip at 16x exports every 16th frame of its 1x export. Needs a
-        # hardware encoder (77, skipped, without).
-        add_executable(speed_export_test tests/speed_export_test.cpp)
-        target_link_libraries(speed_export_test PRIVATE orbis_app test_media PkgConfig::FFMPEG)
-        add_test(NAME speed_export_test COMMAND speed_export_test)
-        set_tests_properties(speed_export_test PROPERTIES SKIP_RETURN_CODE 77)
-
-        # A 360 clip whose file ends early: its last picture held over a
-        # frame of rounding, the export failed past that -- also for a part
-        # of the timeline, which a part ending before the file does doesn't
-        # set off. Needs a hardware encoder (77, skipped, without).
-        add_executable(export_end_test tests/export_end_test.cpp)
-        target_link_libraries(export_end_test PRIVATE orbis_app test_media PkgConfig::FFMPEG)
-        target_include_directories(export_end_test PRIVATE lib/orbis-core/tests)
-        add_test(NAME export_end_test COMMAND export_end_test)
-        set_tests_properties(export_end_test PROPERTIES SKIP_RETURN_CODE 77)
 
         # The export dialog's Export row: the part or the whole timeline,
         # its × and From / To.
@@ -1116,13 +1129,6 @@ if(Qt6Test_FOUND)
     target_link_libraries(player_bar_test PRIVATE Qt6::Widgets Qt6::Test)
     add_test(NAME player_bar_test COMMAND player_bar_test)
 
-    # The theme's tokens, stylesheet template and icon tinting.
-    add_executable(theme_test tests/theme_test.cpp src/ui/Theme.cpp src/ui/Theme.h
-        resources/resources.qrc)
-    set_target_properties(theme_test PROPERTIES AUTOMOC ON AUTORCC ON)
-    target_include_directories(theme_test PRIVATE src/ui)
-    target_link_libraries(theme_test PRIVATE Qt6::Widgets)
-    add_test(NAME theme_test COMMAND theme_test)
 endif()
 
 # orbiscore::FisheyeDemux with a file per lens, on generated videos -- needs FFmpeg.
