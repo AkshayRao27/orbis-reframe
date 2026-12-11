@@ -426,7 +426,8 @@ project does.
 
 ```sh
 scripts/build_site.sh            # the working tree's manual, into tmp/site
-scripts/build_site.sh v0.9.1     # a release's manual, as published
+scripts/build_site.sh v0.9.1     # a release's manual
+scripts/build_site.sh --newest v0.9.1  # ... named the newest release, as published
 python3 -m http.server -d tmp/site
 ```
 

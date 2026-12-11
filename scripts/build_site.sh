@@ -4,11 +4,13 @@
 # format documents rendered from their Markdown (scripts/site/), a sitemap,
 # then checks every internal link.
 #
-#   scripts/build_site.sh [TAG] [OUT]
+#   scripts/build_site.sh [--newest] [TAG] [OUT]
 #
 # TAG: the release whose manual goes up (v0.9.1); the published site
-# always shows the newest release's, so it matches what people download.
-# Without it, the manual in the working tree (a preview). The formats come
+# shows the newest release's, so it matches what people download.
+# --newest: TAG is the newest release, and the manual says so (the workflow
+# looks that up; an older release's manual only names its version).
+# Without TAG, the manual in the working tree (a preview). The formats come
 # from the working tree either way: they describe the cameras' files, not
 # the app. OUT: default tmp/site. Look at it with
 #   python3 -m http.server -d tmp/site
@@ -17,6 +19,11 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+newest=()
+if [[ "${1:-}" == --newest ]]; then
+    newest=(--manual-newest)
+    shift
+fi
 tag="${1:-}"
 out="${2:-tmp/site}"
 
@@ -33,5 +40,5 @@ if [[ -n "$tag" ]]; then
 fi
 
 python3 scripts/site/build.py --site site --manual "$manual" --manual-ref "$ref" \
-    --formats docs/formats --out "$out"
+    "${newest[@]}" --formats docs/formats --out "$out"
 python3 scripts/site/check_links.py "$out"

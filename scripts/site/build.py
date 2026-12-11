@@ -112,6 +112,8 @@ def main():
     ap.add_argument("--site", type=Path, required=True, help="the project page's folder (site/)")
     ap.add_argument("--manual", type=Path, required=True, help="docs/manual/ of the version to publish")
     ap.add_argument("--manual-ref", required=True, help="its tag, or main")
+    ap.add_argument("--manual-newest", action="store_true",
+                    help="the tag is the newest release (the manual says so)")
     ap.add_argument("--formats", type=Path, required=True, help="docs/formats/")
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
@@ -126,8 +128,9 @@ def main():
     def manual_note(name):
         main_url = f"{REPO}/blob/main/docs/manual/{name}"
         if release:
-            return (f"The manual of orbis-reframe {html.escape(args.manual_ref[1:])}, the "
-                    f'newest release. What has changed since is in the '
+            newest = ", the newest release" if args.manual_newest else ""
+            return (f"The manual of orbis-reframe {html.escape(args.manual_ref[1:])}{newest}. "
+                    f'What has changed since is in the '
                     f'<a href="{main_url}">development version on GitHub</a>.')
         return (f'The manual of the development version, not yet released. '
                 f'<a href="{main_url}">On GitHub</a>.')

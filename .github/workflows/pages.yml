@@ -93,15 +93,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           WANTED: ${{ inputs.tag }}
         run: |
-          tag="$WANTED"
-          if [ -z "$tag" ]; then
-            tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
-          fi
-          echo "Manual of $tag"
+          newest="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          tag="${WANTED:-$newest}"
+          echo "Manual of $tag (the newest release: $newest)"
           git fetch --no-tags --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [ "$tag" = "$newest" ]; then echo "newest=1" >> "$GITHUB_OUTPUT"; fi
+      # The tag goes in through the environment: expanded into the script
+      # itself, a quote in it would be shell code.
       - name: Build
-        run: scripts/build_site.sh "${{ steps.tag.outputs.tag }}" tmp/site
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          NEWEST: ${{ steps.tag.outputs.newest }}
+        run: scripts/build_site.sh ${NEWEST:+--newest} "$TAG" tmp/site
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
