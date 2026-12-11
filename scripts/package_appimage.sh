@@ -120,7 +120,7 @@ PKG_CONFIG_PATH="$FFMPEG/lib/pkgconfig" cmake -B "$BUILD_DIR" -S "$REPO_ROOT" -G
 cmake --build "$BUILD_DIR" -j"$(nproc)"
 # Our FFmpeg's libraries have no RUNPATH, and the build's RPATH only names
 # the folders of what a program links directly.
-LD_LIBRARY_PATH="$FFMPEG/lib" QT_QPA_PLATFORM=offscreen ctest --test-dir "$BUILD_DIR" --output-on-failure
+LD_LIBRARY_PATH="$FFMPEG/lib" QT_QPA_PLATFORM=offscreen ctest --test-dir "$BUILD_DIR" --output-on-failure --no-tests=error
 version=$(sed -nE 's/.*ORBIS_VERSION_STRING "([^"]+)".*/\1/p' "$BUILD_DIR/generated/OrbisVersion.h")
 [[ -n "$version" ]] || die "no version in $BUILD_DIR/generated/OrbisVersion.h"
 echo "== orbis-reframe $version (appimage)"

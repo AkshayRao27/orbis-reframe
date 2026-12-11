@@ -68,7 +68,7 @@ cmake --build "$BUILD_DIR" -j"$(nproc)"
 # Vulkan device is present. ctest exits non-zero on failure, so `set -e`
 # fails the build. They run in parallel: no two write the same files (each
 # has its own temporary folder, settings or Qt test-mode folder).
-ctest --test-dir "$BUILD_DIR" --output-on-failure -j"$(nproc)"
+ctest --test-dir "$BUILD_DIR" --output-on-failure --no-tests=error -j"$(nproc)"
 
 if [[ "$RUN_AFTER" -eq 1 ]]; then
     "$BUILD_DIR/orbis-reframe"

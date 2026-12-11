@@ -38,7 +38,7 @@ cd "$src" || exit 1
 step fetch_ncnn scripts/fetch_ncnn.sh
 step configure cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DORBIS_REQUIRE_ALL_FEATURES=ON
 step build cmake --build build -j"$(nproc)"
-QT_QPA_PLATFORM=offscreen step ctest ctest --test-dir build --output-on-failure
+QT_QPA_PLATFORM=offscreen step ctest ctest --test-dir build --output-on-failure --no-tests=error
 
 # The headless GPU tools on the test clip (they write their own results).
 "$src/tests/release/gpu_tools.sh" "$src/build" $W /work/smoke.orp

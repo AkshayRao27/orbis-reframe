@@ -141,7 +141,7 @@ cmake -B "$BUILD_DIR" -S "$REPO_ROOT" -G Ninja \
     ${ONNXRUNTIME_ROOT:+-DONNXRUNTIME_ROOT="$ONNXRUNTIME_ROOT"} \
     ${NCNN_ROOT:+-DNCNN_ROOT="$NCNN_ROOT"}
 cmake --build "$BUILD_DIR" -j"$(nproc)"
-QT_QPA_PLATFORM=offscreen ctest --test-dir "$BUILD_DIR" --output-on-failure
+QT_QPA_PLATFORM=offscreen ctest --test-dir "$BUILD_DIR" --output-on-failure --no-tests=error
 
 (cd "$BUILD_DIR" && cpack -B "$DIST_DIR" \
     -D CPACK_PACKAGE_VERSION="$version" \

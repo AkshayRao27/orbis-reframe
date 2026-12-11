@@ -88,7 +88,7 @@ jobs:
       - name: Test
         env:
           QT_QPA_PLATFORM: offscreen
-        run: ctest --test-dir build --output-on-failure -j"$(nproc)"
+        run: ctest --test-dir build --output-on-failure --no-tests=error -j"$(nproc)"
 
   # Arch's packages, every feature on. Allowed to fail: a rolling release
   # breaks on its own updates, so a red job is an early warning of what the
@@ -122,4 +122,4 @@ jobs:
       - name: Test
         env:
           QT_QPA_PLATFORM: offscreen
-        run: ctest --test-dir build --output-on-failure -j"$(nproc)"
+        run: ctest --test-dir build --output-on-failure --no-tests=error -j"$(nproc)"
