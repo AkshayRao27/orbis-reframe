@@ -26,21 +26,26 @@ jobs:
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends curl ca-certificates jq > /dev/null
       # The latest published release (no drafts or pre-releases), as the
-      # AppImage's update information finds it.
+      # AppImage's update information finds it. A lookup that fails after
+      # its retries fails the run: a skipped check would look like a pass.
       - name: The latest release's bundled.txt
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          json=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
-              "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/latest" || true)
+          json=$(curl -fsSL --retry 3 --retry-all-errors -H "Authorization: Bearer $GH_TOKEN" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/latest")
+          if ! printf %s "$json" | jq -e '.tag_name | strings' > /dev/null; then
+              echo "::error::The release lookup returned no release"
+              exit 1
+          fi
           url=$(printf %s "$json" | jq -r '[.assets[]? | select(.name | endswith("-x86_64.AppImage"))][0].browser_download_url // empty')
           if [ -z "$url" ]; then
-              echo "::notice::The latest release ($(printf %s "$json" | jq -r '.tag_name // "none"')) has no AppImage"
+              echo "::notice::The latest release ($(printf %s "$json" | jq -r .tag_name)) has no AppImage"
               exit 0
           fi
           echo "Checking $url"
-          curl -fsSL -o app.AppImage "$url"
+          curl -fsSL --retry 3 --retry-all-errors -o app.AppImage "$url"
           chmod +x app.AppImage
           ./app.AppImage --appimage-extract usr/share/doc/orbis-reframe/bundled.txt > /dev/null
           echo "bundled=squashfs-root/usr/share/doc/orbis-reframe/bundled.txt" >> "$GITHUB_OUTPUT"
