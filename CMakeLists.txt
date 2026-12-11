@@ -1191,6 +1191,11 @@ if(TARGET orbis-core::media)
     # is off (package builds, scripts/package.sh).
     set_tests_properties(audio_mix_test PROPERTIES ENVIRONMENT
         "ORBIS_DFN_MODEL_DIR=${CMAKE_CURRENT_SOURCE_DIR}/resources/models/deepfilternet3")
+    # The voice model with its two decoders swapped isn't ready: a process of
+    # its own, as the model loads once per process.
+    add_test(NAME voice_model_ports_test COMMAND audio_mix_test --swapped-decoders)
+    set_tests_properties(voice_model_ports_test PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT
+        "ORBIS_DFN_MODEL_DIR=${CMAKE_CURRENT_SOURCE_DIR}/resources/models/deepfilternet3")
 endif()
 
 # The right sidebar (settings tabs and sections) and the Project settings

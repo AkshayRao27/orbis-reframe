@@ -109,8 +109,9 @@ what's left sound thin or watery.
 **The voice modes** look 3.5 seconds ahead in the sound, so jumping to
 another part of the video takes a moment longer while one of them is on.
 They need ONNX Runtime (`libonnxruntime1.21` on Debian 13, `libonnxruntime1.23` on Testing and Ubuntu 26.04)
-and a speech model that comes with orbis-reframe. If either is missing,
-choosing a voice mode says so, and the clip keeps its previous setting.
+and a speech model that comes with orbis-reframe. If either is missing or
+the model's files are damaged, choosing a voice mode says so, and the clip
+keeps its previous setting.
 A project made where they work keeps its clips' voice modes when you open
 it where they don't: the Audio tab shows the mode with a warning under it
 that the clip plays and exports with its background sound (in an

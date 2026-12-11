@@ -24,6 +24,7 @@
 #include <filesystem>
 #include <mutex>
 #include <numbers>
+#include <span>
 #include <vector>
 
 namespace orbiscore {
@@ -98,6 +99,16 @@ std::string modelDir()
 
 constexpr const char* kFiles[3] = {"enc.onnx", "erb_dec.onnx", "df_dec.onnx"};
 
+// The ports runModel uses, in the order it passes the values. A graph must
+// take exactly these inputs (one it isn't given fails the run) and have
+// these outputs among its own (others, like df_dec's "235", are fine).
+constexpr const char* kEncIn[] = {"feat_erb", "feat_spec"};
+constexpr const char* kEncOut[] = {"e0", "e1", "e2", "e3", "emb", "c0", "lsnr"};
+constexpr const char* kErbIn[] = {"emb", "e3", "e2", "e1", "e0"};
+constexpr const char* kErbOut[] = {"m"};
+constexpr const char* kDfIn[] = {"emb", "c0"};
+constexpr const char* kDfOut[] = {"coefs"};
+
 // Runs `f` with stderr pointed at /dev/null.
 template <typename F>
 void quietly(F&& f)
@@ -157,6 +168,34 @@ std::string loadRuntime()
     return {};
 }
 
+// Empty if `s`, loaded from `file`, has the ports runModel uses; else which
+// one doesn't fit. Loading isn't enough: DeepFilterNet's three graphs all
+// load, from any of the three file names.
+std::string portsError(Ort::Session& s, const std::filesystem::path& file,
+                       std::span<const char* const> in, std::span<const char* const> out)
+{
+    Ort::AllocatorWithDefaultOptions alloc;
+    std::vector<std::string> ins, outs;
+    for (size_t i = 0; i < s.GetInputCount(); ++i)
+        ins.emplace_back(s.GetInputNameAllocated(i, alloc).get());
+    for (size_t i = 0; i < s.GetOutputCount(); ++i)
+        outs.emplace_back(s.GetOutputNameAllocated(i, alloc).get());
+    const auto has = [](const auto& names, const std::string& n) {
+        return std::find(names.begin(), names.end(), n) != names.end();
+    };
+    const std::string notIt = file.string() + " isn't the model expected there: ";
+    for (const char* n : in)
+        if (!has(ins, n))
+            return notIt + "it has no input \"" + n + "\"";
+    for (const std::string& n : ins)
+        if (!has(in, n))
+            return notIt + "it takes an input \"" + n + "\" it isn't given";
+    for (const char* n : out)
+        if (!has(outs, n))
+            return notIt + "it has no output \"" + n + "\"";
+    return {};
+}
+
 struct Model {
     std::unique_ptr<Ort::Env> env;
     std::unique_ptr<Ort::Session> enc, erb, df;
@@ -191,6 +230,16 @@ const Model& model()
                 md->erb = std::make_unique<Ort::Session>(*md->env, (dir / kFiles[1]).c_str(), so);
                 md->df = std::make_unique<Ort::Session>(*md->env, (dir / kFiles[2]).c_str(), so);
             });
+            for (std::string e : {portsError(*md->enc, dir / kFiles[0], kEncIn, kEncOut),
+                                  portsError(*md->erb, dir / kFiles[1], kErbIn, kErbOut),
+                                  portsError(*md->df, dir / kFiles[2], kDfIn, kDfOut)})
+                if (md->error.empty())
+                    md->error = std::move(e);
+            if (!md->error.empty()) {
+                md->enc.reset();
+                md->erb.reset();
+                md->df.reset();
+            }
         } catch (const std::exception& e) {
             md->enc.reset();
             md->erb.reset();
@@ -345,9 +394,7 @@ struct VoiceIsolator::Impl {
             std::array<Ort::Value, 2> encIn{
                 Ort::Value::CreateTensor<float>(mem, featErb.data(), featErb.size(), erbShape.data(), 4),
                 Ort::Value::CreateTensor<float>(mem, featSpec.data(), featSpec.size(), specShape.data(), 4)};
-            const char* encInNames[] = {"feat_erb", "feat_spec"};
-            const char* encOutNames[] = {"e0", "e1", "e2", "e3", "emb", "c0", "lsnr"};
-            auto enc = md.enc->Run(Ort::RunOptions{nullptr}, encInNames, encIn.data(), 2, encOutNames, 7);
+            auto enc = md.enc->Run(Ort::RunOptions{nullptr}, kEncIn, encIn.data(), 2, kEncOut, 7);
             // The decoders take the encoder's outputs; views onto them, since
             // emb goes to both.
             auto view = [&](Ort::Value& v) {
@@ -357,13 +404,9 @@ struct VoiceIsolator::Impl {
                                                        info.GetElementCount(), shape.data(), shape.size());
             };
             std::array<Ort::Value, 5> erbIn{view(enc[4]), view(enc[3]), view(enc[2]), view(enc[1]), view(enc[0])};
-            const char* erbInNames[] = {"emb", "e3", "e2", "e1", "e0"};
-            const char* erbOutNames[] = {"m"};
-            auto mOut = md.erb->Run(Ort::RunOptions{nullptr}, erbInNames, erbIn.data(), 5, erbOutNames, 1);
+            auto mOut = md.erb->Run(Ort::RunOptions{nullptr}, kErbIn, erbIn.data(), 5, kErbOut, 1);
             std::array<Ort::Value, 2> dfIn{view(enc[4]), view(enc[5])};
-            const char* dfInNames[] = {"emb", "c0"};
-            const char* dfOutNames[] = {"coefs"};
-            auto cOut = md.df->Run(Ort::RunOptions{nullptr}, dfInNames, dfIn.data(), 2, dfOutNames, 1);
+            auto cOut = md.df->Run(Ort::RunOptions{nullptr}, kDfIn, dfIn.data(), 2, kDfOut, 1);
 
             const float* mp = mOut[0].GetTensorData<float>();
             const float* cp = cOut[0].GetTensorData<float>();

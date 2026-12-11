@@ -4,7 +4,9 @@
 // reports a WAV's duration (what "Add audio file" relies on). The per-clip
 // noise filters (orbiscore::WindReducer, GeneralWindReducer, HissHumReducer) on
 // synthetic signals, and ClipAudioReader's alignment with them on. Exit code is
-// the failure count.
+// the failure count. With --swapped-decoders (its own ctest entry, as the voice
+// model loads once per process): a model whose two decoders are swapped
+// isn't ready, and says which file doesn't fit (77, skipped, without voice).
 
 #include <orbis-core/audio/AudioMixer.h>
 #include <orbis-core/audio/AudioPeaks.h>
@@ -768,6 +770,9 @@ void testVoice()
     CHECK(VI::available(&why));
     if (!VI::available())
         std::printf("voice: model not available (%s)\n", why.c_str());
+    CHECK(VI::ready(&why)); // the shipped files in their own slots fit
+    if (!why.empty())
+        std::printf("voice: model not ready (%s)\n", why.c_str());
     VI probe(kRate, kCh, VI::Kind::VoiceOnly);
     const int lat = probe.latency();
     CHECK(lat > 0 && lat < 4 * kRate);
@@ -844,8 +849,41 @@ void testReaderWithWind(const std::string& sine5k, orbiscore::NoiseMode mode, fl
 
 } // namespace
 
-int main()
+// The shipped model with erb_dec.onnx and df_dec.onnx swapped: all three
+// graphs load, but a decoder in the other's place would fail its first run,
+// so the model isn't ready and the reason names the file.
+int testSwappedDecoders()
 {
+#ifdef ORBISCORE_HAVE_VOICE
+    using VI = orbiscore::VoiceIsolator;
+    namespace fs = std::filesystem;
+    const char* env = std::getenv("ORBIS_DFN_MODEL_DIR");
+    const fs::path shipped = env ? fs::path(env) : fs::path(core::paths::modelDir("deepfilternet3"));
+    const fs::path dir = fs::temp_directory_path() / "orbis_audio_mix_test_swapped";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    fs::create_symlink(fs::absolute(shipped / "enc.onnx"), dir / "enc.onnx");
+    fs::create_symlink(fs::absolute(shipped / "df_dec.onnx"), dir / "erb_dec.onnx");
+    fs::create_symlink(fs::absolute(shipped / "erb_dec.onnx"), dir / "df_dec.onnx");
+    VI::setModelDirectory(dir.string());
+    std::string why;
+    CHECK(VI::available(&why));
+    CHECK(!VI::ready(&why));
+    std::printf("swapped decoders: %s\n", why.c_str());
+    CHECK(why.find("erb_dec.onnx") != std::string::npos);
+    CHECK(why.find("no input") != std::string::npos);
+    fs::remove_all(dir);
+    return g_failures;
+#else
+    std::printf("audio_mix_test: built without the voice modes, skipped\n");
+    return 77;
+#endif
+}
+
+int main(int argc, char** argv)
+{
+    if (argc > 1 && std::string(argv[1]) == "--swapped-decoders")
+        return testSwappedDecoders();
 #ifdef ORBISCORE_HAVE_VOICE
     // The DeepFilterNet model as the app finds it (ORBIS_DFN_MODEL_DIR wins).
     if (!std::getenv("ORBIS_DFN_MODEL_DIR"))
