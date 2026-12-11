@@ -20,6 +20,11 @@ std::string installedDataDir();
 // where it should be.
 std::string modelDir(const std::string& name);
 
+// `path` is a model file that can be loaded: a regular file with something
+// in it. An emptied or truncated-to-nothing file left by a broken install
+// exists all the same, and would only fail later, inside the model loader.
+bool modelFileUsable(const std::string& path);
+
 // The folder of the LUTs the app ships (resources/luts in the source tree),
 // found the same way as modelDir().
 std::string lutsDir();

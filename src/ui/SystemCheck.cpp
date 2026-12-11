@@ -103,7 +103,7 @@ QString trackUnavailableReason()
 #ifdef ORBIS_REFRAME_HAVE_TRACKING
     if (track::modelsAvailable(track::TrackerParams{}))
         return {};
-    return tr("Track subject needs the VitTrack model, which is missing from %1. Reinstall "
+    return tr("Track subject needs the VitTrack model, which is missing or empty in %1. Reinstall "
               "orbis-reframe to get it back.")
         .arg(QString::fromStdString(track::defaultModelDir()));
 #else

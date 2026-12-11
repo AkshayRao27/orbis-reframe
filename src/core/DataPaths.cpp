@@ -31,6 +31,15 @@ std::string modelDir(const std::string& name)
     return installed.string();
 }
 
+bool modelFileUsable(const std::string& path)
+{
+    std::error_code ec;
+    if (!fs::is_regular_file(path, ec))
+        return false;
+    const std::uintmax_t bytes = fs::file_size(path, ec);
+    return !ec && bytes > 0;
+}
+
 std::string lutsDir()
 {
     std::error_code ec;

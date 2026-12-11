@@ -969,6 +969,11 @@ add_executable(audio_output_test tests/audio_output_test.cpp)
 target_link_libraries(audio_output_test PRIVATE audio_output Threads::Threads)
 add_test(NAME audio_output_test COMMAND audio_output_test)
 
+# Which model files the data paths count as usable (present, not empty).
+add_executable(data_paths_test tests/data_paths_test.cpp)
+target_link_libraries(data_paths_test PRIVATE orbis_paths)
+add_test(NAME data_paths_test COMMAND data_paths_test)
+
 # The playback controller's measure of a decoder that can't keep up.
 add_executable(decode_pace_test tests/decode_pace_test.cpp src/ui/DecodePace.h)
 target_include_directories(decode_pace_test PRIVATE src/ui)

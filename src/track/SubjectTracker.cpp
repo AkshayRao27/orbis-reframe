@@ -15,7 +15,6 @@
 #include <cmath>
 #include <cstdlib>
 #include <deque>
-#include <filesystem>
 #include <numbers>
 
 namespace track {
@@ -121,17 +120,16 @@ std::string defaultModelDir()
 
 bool modelsAvailable(const TrackerParams& params)
 {
-    namespace fs = std::filesystem;
+    using core::paths::modelFileUsable;
     const std::string dir = modelDirOf(params);
-    std::error_code ec;
     switch (params.kind) {
     case TrackerKind::Csrt:
         return true;
     case TrackerKind::Nano:
-        return fs::exists(nanoBackbonePath(dir), ec) && fs::exists(nanoHeadPath(dir), ec);
+        return modelFileUsable(nanoBackbonePath(dir)) && modelFileUsable(nanoHeadPath(dir));
     case TrackerKind::Vit:
     case TrackerKind::Hybrid:
-        return fs::exists(vitPath(dir), ec);
+        return modelFileUsable(vitPath(dir));
     }
     return false;
 }

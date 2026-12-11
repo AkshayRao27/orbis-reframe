@@ -411,8 +411,9 @@ over that stretch and press `Delete` to clear it (see
 track that part again or set keyframes yourself.
 
 **If Track subject is greyed out.** With a note under the button, the
-tracking model is missing from the installation: install orbis-reframe
-again. Without a note, the timeline is empty or an export is running.
+tracking model is missing from the installation or damaged: install
+orbis-reframe again. Without a note, the timeline is empty or an export is
+running.
 
 Tracking works on the stabilized picture, so a shaking camera doesn't throw
 it off. It works best with a subject that stands out from its background

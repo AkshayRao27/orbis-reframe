@@ -54,7 +54,7 @@ struct TrackerParams {
 // the installed (or, in a dev build, the source tree's) models/vittrack --
 // core::paths::modelDir.
 std::string defaultModelDir();
-// The model files the kind needs are there (CSRT needs none).
+// The model files the kind needs are there and not empty (CSRT needs none).
 bool modelsAvailable(const TrackerParams& params);
 
 struct TrackSample {
