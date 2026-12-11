@@ -1,7 +1,8 @@
 // src/privacy/PlateScanner: a detector that fails -- an ncnn error on a head,
 // at warm-up or on a scanned frame -- fails the init or the scan instead of
 // reading as a frame without plates. A blank picture is the control: it has
-// no plates and no error.
+// no plates and no error. A model whose file is empty counts as missing, so
+// the scan shows as unavailable instead of failing at its start.
 
 #include "PlateScanner.h"
 
@@ -160,6 +161,25 @@ void testMissingHead()
     std::filesystem::remove_all(dir);
 }
 
+void testEmptyModel()
+{
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::current_path() / "plate_scanner_test.empty";
+    fs::create_directories(dir);
+    const fs::path param = dir / "plates.ncnn.param", bin = dir / "plates.ncnn.bin";
+    fs::copy_file(PLATE_MODEL_PARAM, param, fs::copy_options::overwrite_existing);
+    std::string realBin = PLATE_MODEL_PARAM;
+    realBin = realBin.substr(0, realBin.size() - 6) + ".bin";
+
+    fs::copy_file(realBin, bin, fs::copy_options::overwrite_existing);
+    CHECK(privacy::modelAvailable(param.string()));
+    std::ofstream(bin, std::ios::binary | std::ios::trunc).flush();
+    CHECK(!privacy::modelAvailable(param.string()));
+    fs::remove(bin);
+    CHECK(!privacy::modelAvailable(param.string()));
+    fs::remove_all(dir);
+}
+
 } // namespace
 
 int main()
@@ -169,6 +189,7 @@ int main()
     testScanFault();
     testFollowFault();
     testMissingHead();
+    testEmptyModel();
     if (g_failures == 0)
         std::printf("plate_scanner_test: all checks passed\n");
     else

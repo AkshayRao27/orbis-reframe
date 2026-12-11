@@ -18,7 +18,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
-#include <filesystem>
 #include <future>
 #include <map>
 #include <numbers>
@@ -196,8 +195,7 @@ bool modelAvailable(const std::string& param)
     if (param.size() < 6 || param.compare(param.size() - 6, 6, ".param") != 0)
         return false;
     const std::string bin = param.substr(0, param.size() - 6) + ".bin";
-    std::error_code ec;
-    return std::filesystem::exists(param, ec) && std::filesystem::exists(bin, ec);
+    return core::paths::modelFileUsable(param) && core::paths::modelFileUsable(bin);
 }
 
 struct PlateScanner::Impl {

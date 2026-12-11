@@ -105,7 +105,7 @@ struct FollowResult {
 // $ORBIS_PLATE_MODEL, else <model>.ncnn.param in the installed (or, in a dev
 // build, the source tree's) models/plates -- core::paths::modelDir.
 std::string defaultModelParam();
-// The .param and its .bin are there.
+// The .param and its .bin are there and not empty.
 bool modelAvailable(const std::string& param);
 
 // A view of the frame, in the levelled frame: centred at lon / lat (deg; lon
