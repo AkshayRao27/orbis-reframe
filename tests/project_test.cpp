@@ -1077,6 +1077,35 @@ void testTakeFiles()
     CHECK(q.mediaPool()->item(lead)->missing); // that one isn't there
 }
 
+// A bare clip opened with a range (--in / --out on the command line) starts
+// trimmed to it: not an edit to undo or a change to save, but saved with the
+// project once it is, and its edges still drag out to the whole clip.
+void testResetWithClipTrimmed()
+{
+    QTemporaryDir tmp;
+    const QString lead = tmp.path() + "/VID_20250816_103807_00_001.insv";
+    MediaItem item{lead, MediaItem::Kind::Clip360, 30000, 2880, 2880, 25.0};
+    Project p;
+    const int id = p.resetWithClip(item, 0, stitch::LensGuardProfiles::all(),
+                                   std::make_pair(qint64(4000), qint64(12000)));
+    const ClipItem *c = p.timeline()->clipById(id);
+    CHECK(c && c->trimInMs == 4000 && c->trimOutMs == 12000);
+    CHECK(!p.modified() && !p.canUndo());
+    const QString orp = tmp.path() + "/ride.orp";
+    CHECK(p.save(orp));
+    Project q;
+    CHECK(q.load(orp) && q.timeline()->count() == 1 && q.timeline()->clipAt(0).trimInMs == 4000 &&
+          q.timeline()->clipAt(0).trimOutMs == 12000);
+    p.timeline()->setClipTrimIn(id, 0);
+    p.timeline()->setClipTrimOut(id, 30000);
+    c = p.timeline()->clipById(id);
+    CHECK(c && c->trimInMs == 0 && c->trimOutMs == 30000);
+    // Without a range, the whole clip.
+    const int whole = p.resetWithClip(item, 0);
+    c = p.timeline()->clipById(whole);
+    CHECK(c && c->trimInMs == 0 && c->trimOutMs == 30000);
+}
+
 // A bare clip opened (resetWithClip, a file from the command line) keeps
 // the files it was probed with, as an import does: a take's other file and
 // a split recording's parts are in the pool, saved, and checked.
@@ -4095,6 +4124,7 @@ int main(int argc, char **argv)
     testMediaPool();
     testTakeFiles();
     testResetWithClipKeepsFiles();
+    testResetWithClipTrimmed();
     testRecordingParts();
     testProjectFolder();
     testChangeCount();

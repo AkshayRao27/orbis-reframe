@@ -50,16 +50,16 @@
 #include "../core/Timeline.h"
 #include "../render/EquirectViewportWindow.h"
 
-void MainWindow::openPath(const QString &path)
+void MainWindow::openPath(const QString &path, const openrange::Asked &range)
 {
     if (QFileInfo(path).suffix().compare(QLatin1String(Project::kFileExtension),
                                          Qt::CaseInsensitive) == 0)
         openProject(path);
     else
-        openClip(path);
+        openClip(path, range);
 }
 
-void MainWindow::openClip(const QString &clipPath)
+void MainWindow::openClip(const QString &clipPath, const openrange::Asked &range)
 {
     // The clip is known by its absolute path everywhere (the pool, saved
     // measurements, caches); a command-line argument may be relative.
@@ -81,7 +81,14 @@ void MainWindow::openClip(const QString &clipPath)
     m_fps = probe.fps;
     m_rebindingModel = true;
     m_clipFacts->set(path, probe);
-    m_clipId = m_project->resetWithClip(item, audioStreamCount(path), probe.lens_guards);
+    // The range counts from the named file's first frame, which may be a
+    // later part of the recording opened.
+    const openrange::Placed placed =
+        openrange::place(range, probe.file_start_ms, item.durationMs);
+    std::optional<std::pair<qint64, qint64>> trim;
+    if (range.any() && !placed.whole)
+        trim = std::make_pair(placed.inMs, placed.outMs);
+    m_clipId = m_project->resetWithClip(item, audioStreamCount(path), probe.lens_guards, trim);
     m_rebindingModel = false;
     if (const ClipItem *c = m_timeline->clipById(m_clipId))
         applyColorGrade(*c);
@@ -96,6 +103,20 @@ void MainWindow::openClip(const QString &clipPath)
                                   QString::fromStdString(probe.untested_mode)}] {
                            untestedcamera::tell(this, {untested});
                        });
+    QString moved;
+    if (range.any() && placed.reversed)
+        moved = tr("The out point given isn't after the in point, so the whole clip is open.");
+    else if (range.any() && placed.whole)
+        moved = tr("The range given is outside the clip, so the whole clip is open.");
+    else if (placed.inMoved && placed.outMoved)
+        moved = tr("The in and out points given are outside the clip, so it runs from its first "
+                   "frame to its last.");
+    else if (placed.inMoved)
+        moved = tr("The in point given is before the clip's start, so it starts at its first frame.");
+    else if (placed.outMoved)
+        moved = tr("The out point given is past the clip's end, so it runs to its last frame.");
+    if (!moved.isEmpty())
+        QTimer::singleShot(0, this, [this, moved] { m_editToolbar->showNotice(moved); });
 }
 
 void MainWindow::bindEmptyTimeline()

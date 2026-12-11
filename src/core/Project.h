@@ -9,7 +9,9 @@
 #include <functional>
 #include <limits>
 #include <map>
+#include <optional>
 #include <string>
+#include <utility>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
@@ -331,9 +333,12 @@ public slots:
     // take's other files and a split recording's parts with it, so a file
     // gone later is found); the clip plays its path, which is absolute.
     // Clears the file path and the modified flag. Returns the new clip's id.
-    // `audioStreams`, `lensGuards`: as Timeline::insertClip.
+    // `audioStreams`, `lensGuards`: as Timeline::insertClip. `trim`, in the
+    // clip's source ms, is the clip's trim from the start, as a project's saved
+    // one is: not an edit to undo, and not a change to save.
     int resetWithClip(const MediaItem &source, int audioStreams = 0,
-                      stitch::LensGuardProfiles lensGuards = stitch::LensGuardProfiles::all());
+                      stitch::LensGuardProfiles lensGuards = stitch::LensGuardProfiles::all(),
+                      std::optional<std::pair<qint64, qint64>> trim = std::nullopt);
 
     // Write the timeline to `path` as JSON. On success records `path` as the
     // current file and clears modified. Returns false with *error set on

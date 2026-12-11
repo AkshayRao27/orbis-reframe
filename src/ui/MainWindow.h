@@ -35,6 +35,7 @@
 #include "ExportOptionsDialog.h"      // ExportOptionsDialog::Scope
 #include "../core/ClipItem.h"         // ColorGrade (the copied grade)
 #include "../core/InsetGeometry.h"    // inset::Look (overlays)
+#include "../core/OpenRange.h"        // openrange::Asked (--in / --out)
 #include "../core/ProjectFolder.h"    // projectfolder::LutUse
 
 class QAction;
@@ -117,10 +118,13 @@ public:
     bool fullScreenView() const { return m_fullScreen; }
 
     // Open a path given on the command line: a *.orp project file loads the
-    // project, anything else is treated as a loose source clip.
-    void openPath(const QString &path);
+    // project, anything else is treated as a loose source clip, trimmed to
+    // `range` when one is given.
+    void openPath(const QString &path, const openrange::Asked &range = {});
     // Probe a bare source clip, make it a fresh one-clip project, and play it.
-    void openClip(const QString &clipPath);
+    // `range` (--in / --out) becomes the clip's trim; an edge outside the
+    // clip is moved to its end, with a notice.
+    void openClip(const QString &clipPath, const openrange::Asked &range = {});
     // Load a project file and start playing its timeline.
     void openProject(const QString &projectPath);
     // The start screen (no project open): the project library.

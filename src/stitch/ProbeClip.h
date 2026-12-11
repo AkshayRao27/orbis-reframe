@@ -34,6 +34,10 @@ struct ClipProbe {
         int64_t duration_ms = 0;
     };
     std::vector<Part> parts;
+    // Where the file probed starts in the clip, ms: a later part's first
+    // frame, or that of the part a lens file or proxy belongs to; 0 for the
+    // clip's first part and for a clip in one file.
+    int64_t file_start_ms = 0;
     // The lens-guard profiles the clip's file carries.
     LensGuardProfiles lens_guards;
     // The highlight marks set while recording, video ms in time order

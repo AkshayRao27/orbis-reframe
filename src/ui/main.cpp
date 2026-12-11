@@ -3,6 +3,7 @@
 #include <vulkan/vulkan.h>
 
 #include <QApplication>
+#include <QFileInfo>
 #include <QSettings>
 #include <QLoggingCategory>
 #include <QMessageBox>
@@ -21,6 +22,8 @@
 #include "ClipReportMeasure.h"
 #include "../core/DataPaths.h"
 #include "../core/GpuChoice.h"
+#include "../core/OpenRange.h"
+#include "../core/Project.h"
 #include "../core/Log.h"
 #include "../core/Version.h"
 #include "../export/ReframeFlatten.h"
@@ -184,10 +187,15 @@ int main(int argc, char *argv[])
         }
         if (std::strcmp(argv[i], "--help") == 0 || std::strcmp(argv[i], "-h") == 0) {
             std::printf("Usage: orbis-reframe [clip.insv | project.orp]\n"
+                        "       orbis-reframe [--in SECONDS] [--out SECONDS] clip.insv\n"
                         "       orbis-reframe --clip-report FILE... [--measure] [--pictures] [-o report.json]\n"
                         "\n"
                         "Video editor for 360-degree camera footage.\n"
                         "\n"
+                        "  --in, --out SECONDS    open the clip trimmed to start or end there:\n"
+                        "                         seconds from the first frame of the file named,\n"
+                        "                         with '.' as the decimal point (12.345). A time\n"
+                        "                         past either end of the clip is moved to that end\n"
                         "  --clip-report FILE...  write a clip report on FILE's recording (its\n"
                         "                         files, metadata and what the app makes of it;\n"
                         "                         no pictures, positions or folder names) to\n"
@@ -215,6 +223,31 @@ int main(int argc, char *argv[])
         qputenv("QT_VULKAN_LIB", "libvulkan.so.1");
 
     QApplication app(argc, argv);
+    // What to open, read once Qt has taken its own options out of argv: a
+    // clip or a project, and for a clip the range another app hands over.
+    QString opened;
+    openrange::Asked range;
+    for (int i = 1; i < argc; ++i) {
+        const bool in = std::strcmp(argv[i], "--in") == 0;
+        if (in || std::strcmp(argv[i], "--out") == 0) {
+            const auto ms = i + 1 < argc ? openrange::parseSeconds(argv[i + 1]) : std::nullopt;
+            if (!ms) {
+                std::fprintf(stderr, "orbis-reframe: %s takes a time in seconds, such as 12.345\n",
+                             argv[i]);
+                return 2;
+            }
+            (in ? range.inMs : range.outMs) = ms;
+            ++i;
+        } else if (opened.isEmpty()) {
+            opened = QString::fromLocal8Bit(argv[i]);
+        }
+    }
+    if (range.any() && (opened.isEmpty() || QFileInfo(opened).suffix().compare(
+                                                 QLatin1String(Project::kFileExtension),
+                                                 Qt::CaseInsensitive) == 0)) {
+        std::fprintf(stderr, "orbis-reframe: --in and --out go with a clip to open\n");
+        return 2;
+    }
     // QApplication has applied the user's locale to the C library; a decimal
     // comma there makes strtod / printf in FFmpeg and the other libraries
     // misread and miswrite '.' numbers (an X5 clip's calibration, filter
@@ -321,8 +354,8 @@ int main(int argc, char *argv[])
         // the playback worker thread, so the window shows immediately with a
         // "Buffering…" indicator until the first frame lands. Without one, the
         // window starts on the project library.
-        if (argc > 1)
-            window.openPath(QString::fromLocal8Bit(argv[1]));
+        if (!opened.isEmpty())
+            window.openPath(opened, range);
         else
             window.showLibrary();
 

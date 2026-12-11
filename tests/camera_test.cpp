@@ -1110,6 +1110,12 @@ void testSplitRecording(const std::filesystem::path& dir)
     CHECK(clip->parts[1].proxyLenses.size() == 2 && clip->parts[1].proxyLenses[0].path == lrv2 &&
           clip->parts[1].proxyLenses[0].rect.x == 0.5 && clip->parts[1].proxyLenses[1].rect.x == 0.0);
     CHECK(clip->durationMs == 3200);
+    // Where each part starts in the recording: a range handed over with a
+    // later part (--in / --out) counts from there.
+    for (const auto& [file, startMs] : {std::pair{p1, int64_t(0)}, std::pair{p2, int64_t(2000)}}) {
+        stitch::ClipProbe probe;
+        CHECK(stitch::ProbeClip(file, probe, err) && probe.file_start_ms == startMs);
+    }
     // Either part names the clip; the first part alone is still a clip.
     CHECK(camera::ClipFileOf(p2) == p1);
     CHECK(camera::ClipFileOf(p1) == p1);

@@ -1,6 +1,7 @@
 #include "ProbeClip.h"
 
 #include <algorithm>
+#include <filesystem>
 
 #include <ClipMetadata.h> // camera::ClipFileOf, ReadClipMetadata
 
@@ -27,6 +28,23 @@ bool ProbeClip(const std::string& clip_path, ClipProbe& out, std::string& err)
         for (const camera::Part& p : clip->parts)
             out.parts.push_back({p.path, p.startUs / 1000,
                                  (p.startUs + p.durationUs) / 1000 - p.startUs / 1000});
+    // The part the probed file is one of: its clip file, a lens's own file,
+    // or its proxy.
+    const auto same = [&](const std::string& other) {
+        std::error_code ec;
+        return !other.empty() && std::filesystem::equivalent(other, clip_path, ec);
+    };
+    for (const camera::Part& p : clip->parts) {
+        bool its = same(p.path);
+        for (const camera::LensSource& l : p.lenses)
+            its = its || same(l.path);
+        for (const camera::LensSource& l : p.proxyLenses)
+            its = its || same(l.path);
+        if (its) {
+            out.file_start_ms = p.startUs / 1000;
+            break;
+        }
+    }
     out.width = clip->lensWidth;
     out.height = clip->lensHeight;
     out.fps = clip->fps;

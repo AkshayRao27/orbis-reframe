@@ -113,6 +113,18 @@ where they are. Their scans, waveforms and thumbnails stay in `~/.cache/orbis-re
 *untitled* project. **Save project** asks for a name and location and makes
 its folder.
 
+Another app can hand over the part of the clip to work on:
+`orbis-reframe --in 12.345 --out 40.5 clip.insv` opens the clip trimmed to
+start 12.345 s and end 40.5 s after the first frame of the file named. The
+times are seconds with `.` as the decimal point, and either can be given
+alone. They count from that file even when it's a later part of a split
+recording, which opens as the whole recording. The trim is an ordinary one:
+it's saved with the project, and the clip's edges can be dragged out to the
+whole recording. A time past either end of the clip is moved to that end,
+and an out point that isn't after the in point opens the whole clip; a
+notice in the toolbar says which. Older versions don't know these options
+and read `--in` as the file to open.
+
 ### Where the clips are
 
 A project doesn't contain the video and audio files: it remembers where they

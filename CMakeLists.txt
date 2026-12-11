@@ -271,6 +271,8 @@ add_library(reframe_model STATIC
     src/core/Log.h
     src/core/MediaPool.cpp
     src/core/MediaPool.h
+    src/core/OpenRange.cpp
+    src/core/OpenRange.h
     src/core/ProjectLock.cpp
     src/core/ProjectLock.h
     src/core/Timeline.cpp
@@ -948,7 +950,7 @@ endif()
 # the binaries directly).
 foreach(model_test clip_item_test timeline_test timeline_tracks_test stabilization_test
         project_test color_lut_test pane_layout_test view_projection_test zip_reader_test
-        telemetry_test)
+        telemetry_test open_range_test)
     add_executable(${model_test} tests/${model_test}.cpp tests/support/ModelTest.h)
     target_include_directories(${model_test} PRIVATE tests)
     target_link_libraries(${model_test} PRIVATE reframe_model)

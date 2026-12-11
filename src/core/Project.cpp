@@ -1770,7 +1770,8 @@ void Project::newProject()
 }
 
 int Project::resetWithClip(const MediaItem &source, int audioStreams,
-                           stitch::LensGuardProfiles lensGuards)
+                           stitch::LensGuardProfiles lensGuards,
+                           std::optional<std::pair<qint64, qint64>> trim)
 {
     m_rebuilding = true;
     m_mediaPool->clear();
@@ -1780,6 +1781,11 @@ int Project::resetWithClip(const MediaItem &source, int audioStreams,
     m_mediaPool->add(source); // before the clip: the timeline would add it from its facts alone
     const int id = m_timeline->appendClip(source.path, source.durationMs, source.fps, source.width,
                                           source.height, audioStreams, false, lensGuards);
+    if (trim) {
+        // In then out, as load() does, so the min-gap clamp doesn't fight a valid pair.
+        m_timeline->setClipTrimIn(id, trim->first);
+        m_timeline->setClipTrimOut(id, trim->second);
+    }
     addTimelineSourcesToPool(true);
     stitchNewClip(0);
     applySourceGaps(); // a part already gone
