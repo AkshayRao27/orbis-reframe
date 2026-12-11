@@ -2,6 +2,8 @@
 """Checks a built site (scripts/build_site.sh) for broken internal links:
 every relative link and image of every page must lead to a file of the
 site, and a link to a #section to a heading or other element with that id.
+A link from the host's root (/orbis-reframe/manual/) is broken too: the
+local preview serves the site at / and a fork's Pages under its own name.
 Links to other sites aren't followed. Exits 1, listing them, if any are
 broken."""
 
@@ -57,6 +59,9 @@ def main():
             else:
                 target = html_file
             where = html_file.relative_to(root)
+            if parts.path.startswith("/"):
+                broken.append(f"{where}: {url} (from the host's root; use a relative link)")
+                continue
             if not target.is_relative_to(root) or not target.exists():
                 broken.append(f"{where}: {url} (no such file)")
                 continue
