@@ -10,6 +10,7 @@
 #include <QPalette>
 #include <QPixmap>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QTemporaryDir>
 
 namespace theme {
@@ -242,6 +243,8 @@ QString cssColor(const QColor &c)
 // A bundled icon in one colour as an SVG file, for the stylesheet's image
 // urls (they take a file, not an icon engine). Written once per name and
 // colour into a directory that lives as long as the app; empty if it can't.
+// The file appears only once it is whole (QSaveFile): one cut short by a
+// full disk would otherwise be taken as written on every later theme change.
 QString tintedIconFile(const QString &name, const QString &color)
 {
     static QTemporaryDir dir;
@@ -251,10 +254,12 @@ QString tintedIconFile(const QString &name, const QString &color)
     if (QFile::exists(path))
         return path;
     QFile in(QStringLiteral(":/icons/%1.svg").arg(name));
-    QFile out(path);
+    QSaveFile out(path);
     if (!in.open(QIODevice::ReadOnly) || !out.open(QIODevice::WriteOnly))
         return {};
     out.write(in.readAll().replace("currentColor", color.toLatin1()));
+    if (!out.commit())
+        return {};
     return path;
 }
 

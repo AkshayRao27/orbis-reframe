@@ -1,7 +1,8 @@
 // The theme (src/ui/Theme): every theme sets every colour token, its text
 // reads on its surfaces, the stylesheet template uses only known tokens,
 // icons are tinted by mode and state, and switching themes re-tints them and
-// says so. Offscreen platform; exit code is the failure count.
+// says so; an icon file cut short is never handed to the stylesheet.
+// Offscreen platform; exit code is the failure count.
 
 #include "Theme.h"
 
@@ -15,7 +16,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <csignal>
 #include <cstdio>
+#include <sys/resource.h>
 
 namespace {
 
@@ -69,6 +72,38 @@ void testStyleSheet()
     }
     CHECK(theme::cssColor(QColor(1, 2, 3)) == "#010203");
     CHECK(theme::cssColor(QColor(0, 0, 0, 77)) == "rgba(0, 0, 0, 77)");
+}
+
+// The down arrow's file in a stylesheet: its url, empty if it has none.
+QString arrowFile(const QString &qss)
+{
+    static const QRegularExpression arrow(QStringLiteral("down-arrow \\{[^}]*url\\(([^)]*)\\)"));
+    return arrow.match(qss).captured(1);
+}
+
+// A tinted icon whose write runs out of room (a file size limit stands in
+// for a full disk) isn't used, and the next stylesheet in that colour
+// writes it again, whole -- not the stub the first write left.
+void testShortWrite()
+{
+    theme::Colors colors = theme::themes().constFirst().colors;
+    colors.icon = QColor(1, 2, 3); // a colour no theme has: not written yet
+
+    std::signal(SIGXFSZ, SIG_IGN); // a write past the limit fails instead
+    rlimit old{};
+    getrlimit(RLIMIT_FSIZE, &old);
+    rlimit small = old;
+    small.rlim_cur = 32;
+    setrlimit(RLIMIT_FSIZE, &small);
+    const QString cut = arrowFile(theme::styleSheet(colors));
+    setrlimit(RLIMIT_FSIZE, &old);
+    std::signal(SIGXFSZ, SIG_DFL);
+    CHECK(cut.isEmpty());
+
+    const QString whole = arrowFile(theme::styleSheet(colors));
+    CHECK(!whole.isEmpty());
+    QImageReader reader(whole);
+    CHECK(reader.canRead() && !reader.read().isNull());
 }
 
 // The colour of the most opaque pixel: the icon's stroke.
@@ -195,6 +230,7 @@ int main(int argc, char **argv)
     testStyleSheet();
     if (canDrawIcons()) {
         testIcons();
+        testShortWrite();
     } else {
         std::printf("FAIL  no SVG image plugin, so no icon draws: install qt6-svg-plugins\n");
         ++g_failures;
