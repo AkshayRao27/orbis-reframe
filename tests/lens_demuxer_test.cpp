@@ -287,7 +287,8 @@ void testSideBySide(const std::string& dir)
     CHECK(d.open(path, err));
     CHECK(d.lensWidth(0) == 128 && d.lensHeight(0) == 64);
     // ... and cut again when opened with halves.
-    CHECK(d.open({{path, 0, right}, {path, 0, left}}, err) && d.lensWidth(0) == 64);
+    CHECK(d.open({{path, 0, right}, {path, 0, left}}, err));
+    CHECK(d.lensWidth(0) == 64);
 }
 
 // What a decoded pair holds: a picture per stream (both lenses in one stream
